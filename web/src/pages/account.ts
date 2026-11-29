@@ -4,11 +4,15 @@ import { api, del, post } from "../api/http";
 import type { ApiToken, Telegram, TelegramLink } from "../api/types";
 import { date } from "../format";
 import { act, app, me } from "../state";
+import { browserNotifications } from "./web-push";
 import { Button, Card, Confirm, el, Field, Form, FormGrid, PageHead, safeUrl, Secret, StackTable, Toolbar, type Child } from "@hh-autoapplier/ui";
 
 export async function account(): Promise<Child> {
   const user = me();
-  const [tokens, telegram] = await Promise.all([api<ApiToken[]>("/api/tokens"), api<Telegram>("/api/telegram")]);
+  const [tokens, telegram, webPush] = await Promise.all([
+    api<ApiToken[]>("/api/tokens"), api<Telegram>("/api/telegram"),
+    user.viaApiKey ? null : browserNotifications(),
+  ]);
 
   // Пароль
   const current = el("input", { type: "password", autocomplete: "current-password", required: true });
@@ -76,6 +80,7 @@ export async function account(): Promise<Child> {
     user.viaApiKey ? el("p", { className: "card", textContent: "Вход по токену: пароль, токены и Telegram меняются только после входа по паролю." }) : passwordForm,
     Card({ title: "Токены расширения", id: "tokens" }, tokenForm, issued, tokensTable),
     Card({ title: "Telegram", id: "telegram" }, el("div", {}, telegramView(telegram))),
+    webPush,
     Card({ title: "Отчёт", id: "report" }, el("a", { href: "/api/report?format=csv", textContent: "Скачать отчёт по откликам (CSV)" })),
   ];
 }

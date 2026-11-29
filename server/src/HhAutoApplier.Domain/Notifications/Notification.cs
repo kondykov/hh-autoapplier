@@ -26,10 +26,11 @@ public enum NotificationKind
     ExternalLink = 10,
 }
 
-// Агрегат: уведомление пользователю в Telegram (outbox). Сценарий записывает его вместе со своими данными,
-// фоновая отправка доставляет. Key — защита от повторов: одно событие (отклик на проверке, капча за час) — одно сообщение
+// Агрегат уведомления (outbox). Key защищает от повторов, а канал Web Push хранит свою доставку для каждого устройства.
 public class Notification
 {
+    private readonly List<WebPushDelivery> _webPushDeliveries = [];
+
     // Для EF
     private Notification()
     {
@@ -55,6 +56,8 @@ public class Notification
     public int Attempts { get; private set; }
 
     public string? Error { get; private set; }
+
+    public IReadOnlyCollection<WebPushDelivery> WebPushDeliveries => _webPushDeliveries;
 
     // Попытки кончились из-за связи (#132): уведомление ждёт, пока проверка снова увидит Telegram
     public DateTimeOffset? WaitingSince { get; private set; }
@@ -88,6 +91,12 @@ public class Notification
     }
 
     public void MarkSent(DateTimeOffset at) => (SentAt, Error, WaitingSince) = (at, null, null);
+
+    public void AddWebPushDeliveries(IEnumerable<Guid> subscriptionIds)
+    {
+        foreach (var subscriptionId in subscriptionIds)
+            _webPushDeliveries.Add(new WebPushDelivery(subscriptionId, CreatedAt));
+    }
 
     // Неудачная попытка, Telegram ответил отказом; после MaxAttempts уведомление больше не отправляется
     public void MarkFailed(string error)
@@ -142,6 +151,7 @@ public class Notification
     private static string Cut(string text) => text.Length > 500 ? text[..500] : text;
 
     public const string Expired = "устарело";
+    public const string NoTelegram = "Telegram не подключён";
 
     public const string InMissedDigest = "в сводке пропущенного";
 

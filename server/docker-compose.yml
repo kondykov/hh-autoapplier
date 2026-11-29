@@ -38,6 +38,9 @@ services:
       Admin__Password: ${ADMIN_PASSWORD:-}
       Cors__Origins: ${CORS_ORIGINS:-}
       Telegram__BotToken: ${TELEGRAM_BOT_TOKEN:-}
+      WebPush__PublicKey: ${WEB_PUSH_PUBLIC_KEY:-}
+      WebPush__PrivateKey: ${WEB_PUSH_PRIVATE_KEY:-}
+      WebPush__Subject: ${WEB_PUSH_SUBJECT:-}
       # Метка тестового стенда (#124): пусто — боевой сервер; задана — плашка в вебе и строка в боте
       Stage__Label: ${STAGE_LABEL:-}
       Hh__Enabled: ${HH_ENABLED:-true}

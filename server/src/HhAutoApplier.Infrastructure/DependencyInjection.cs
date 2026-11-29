@@ -4,6 +4,7 @@ using HhAutoApplier.Application;
 using HhAutoApplier.Application.Abstractions;
 using HhAutoApplier.Application.Commands.Collecting;
 using HhAutoApplier.Application.Llm;
+using HhAutoApplier.Application.Notifications;
 using HhAutoApplier.Domain.Llm;
 using HhAutoApplier.Infrastructure.Collecting;
 using HhAutoApplier.Infrastructure.Identity;
@@ -12,6 +13,7 @@ using HhAutoApplier.Infrastructure.Llm;
 using HhAutoApplier.Infrastructure.Persistence;
 using HhAutoApplier.Infrastructure.Sources.Hh;
 using HhAutoApplier.Infrastructure.Telegram;
+using HhAutoApplier.Infrastructure.WebPush;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -144,6 +146,13 @@ public static class DependencyInjection
         services.AddSingleton<TelegramBot>();
         services.AddSingleton<ITelegramBot>(sp => sp.GetRequiredService<TelegramBot>());
         services.AddHostedService<TelegramHostedService>();
+
+        services.Configure<WebPushOptions>(config.GetSection(WebPushOptions.Section));
+        services.AddHttpClient(WebPushTransport.ClientName, client => client.Timeout = TimeSpan.FromSeconds(10))
+            .RemoveAllLoggers()
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
+        services.AddTransient<IWebPushTransport, WebPushTransport>();
+        services.AddHostedService<WebPushHostedService>();
 
         // Проверка связи по направлениям (#132): Bot API и провайдеры LLM с ключом — тем же прокси, что у HTTP-клиентов
         services.Configure<LinkOptions>(config.GetSection(LinkOptions.Section));
