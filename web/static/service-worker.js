@@ -1,3 +1,5 @@
+importScripts("/push-events.js");
+
 const offlinePage = `<!doctype html>
 <html lang="ru">
 <head>

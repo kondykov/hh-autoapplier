@@ -6,7 +6,7 @@ using HhAutoApplier.Domain.Notifications;
 
 namespace HhAutoApplier.Application.Commands.Notifications;
 
-// Notified = false — некому доставить: бот не настроен, чат не привязан или такое сообщение уже было
+// Notified = false — нет доступного канала или такое сообщение уже записано.
 public class ReportEventCommandHandler(ICurrentUser current, Notifier notifier, TimeProvider clock) : ICommandHandler<ReportEventCommand, ReportEventResultDto>
 {
     public async Task<ReportEventResultDto> Handle(ReportEventCommand command, CancellationToken ct = default)

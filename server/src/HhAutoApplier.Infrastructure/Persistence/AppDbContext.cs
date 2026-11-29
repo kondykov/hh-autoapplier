@@ -41,6 +41,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
 
     public DbSet<Notification> Notifications => Set<Notification>();
 
+    public DbSet<WebPushSubscription> WebPushSubscriptions => Set<WebPushSubscription>();
+    public DbSet<WebPushDelivery> WebPushDeliveries => Set<WebPushDelivery>();
+
     public DbSet<EmployerMessage> EmployerMessages => Set<EmployerMessage>();
 
     public DbSet<LinkOutage> LinkOutages => Set<LinkOutage>();

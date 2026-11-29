@@ -11,16 +11,15 @@ namespace HhAutoApplier.Application.Commands.Notifications;
 // Возвращает, сколько уведомлений записано. Ключ — отклик: повторный проход его не продублирует.
 // Больше трёх новых откликов на проверке за проход — одна сводка (решение владельца 2026-10-28: 18 сообщений разом — шум);
 // отклики сводки помечаются отменёнными уведомлениями, чтобы не прийти потом по одному
-public class NotifyReviewsCommandHandler(IAppDbContext db, ITelegramBot bot, Notifier notifier, TimeProvider clock) : ICommandHandler<NotifyReviewsCommand, int>
+public class NotifyReviewsCommandHandler(IAppDbContext db, Notifier notifier, TimeProvider clock) : ICommandHandler<NotifyReviewsCommand, int>
 {
     public const int DigestFrom = 4;
 
     public async Task<int> Handle(NotifyReviewsCommand command, CancellationToken ct = default)
     {
-        if (!bot.IsConfigured)
+        var linked = await notifier.Recipients(NotificationKind.Review).ToListAsync(ct);
+        if (linked.Count == 0)
             return 0;
-
-        var linked = await db.TelegramChats.Where(c => c.ChatId != null).Select(c => c.UserId).ToListAsync(ct);
         var waiting = await db.AllApplications().AsNoTracking()
             .Where(a => a.Status == VacancyStatus.Review && a.UserId != null && linked.Contains(a.UserId.Value))
             .OrderBy(a => a.Id).ToListAsync(ct);
