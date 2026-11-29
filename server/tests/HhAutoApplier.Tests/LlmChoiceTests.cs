@@ -83,8 +83,12 @@ public class LlmChoiceTests
     }
 
     // Подключение из конфигурации доходит до своего адреса, ключа и модели; список подключений — без ключей
-    [Fact]
-    public async Task Registration_ConnectionFromConfig_UsesOwnKey_AndIsListed()
+    [Theory]
+    [InlineData("fast", "https://fast.example.test/v1", "fast-model", "json_object", "json_object")]
+    [InlineData("gemini", "https://generativelanguage.googleapis.com/v1beta/openai/", "gemini-test", "json_object", "json_object")]
+    [InlineData("gemini", "https://generativelanguage.googleapis.com/v1beta/openai/", "gemini-test", "none", null)]
+    public async Task Registration_ConnectionFromConfig_UsesOwnKey_AndIsListed(
+        string name, string baseUrl, string model, string jsonMode, string? responseFormat)
     {
         var main = new Recorder();
         var fast = new Recorder();
@@ -97,35 +101,41 @@ public class LlmChoiceTests
             ["Hh:Enabled"] = "false",
             ["Llm:ApiKey"] = "groq-key",
             ["Llm:BaseUrl"] = "https://main.example.test/v1",
-            ["Llm:Providers:fast:BaseUrl"] = "https://fast.example.test/v1",
-            ["Llm:Providers:fast:ApiKey"] = "fast-key",
-            ["Llm:Providers:fast:Model"] = "fast-model",
-            ["Llm:Providers:fast:DailyRequestLimit"] = "50",
+            [$"Llm:Providers:{name}:Provider"] = "openai",
+            [$"Llm:Providers:{name}:BaseUrl"] = baseUrl,
+            [$"Llm:Providers:{name}:ApiKey"] = "named-key",
+            [$"Llm:Providers:{name}:Model"] = model,
+            [$"Llm:Providers:{name}:JsonMode"] = jsonMode,
+            [$"Llm:Providers:{name}:DailyRequestLimit"] = "50",
         }).Build());
         // Счётчики без журнала: базы в тесте нет
         services.AddSingleton(new LlmBudget(TimeProvider.System));
-        services.AddKeyedSingleton("llm-provider:fast", new LlmBudget(TimeProvider.System));
+        var clientName = $"llm-provider:{name}";
+        services.AddKeyedSingleton(clientName, new LlmBudget(TimeProvider.System));
         services.AddHttpClient(nameof(ILlmClient)).ConfigurePrimaryHttpMessageHandler(() => main);
-        services.AddHttpClient("llm-provider:fast").ConfigurePrimaryHttpMessageHandler(() => fast);
+        services.AddHttpClient(clientName).ConfigurePrimaryHttpMessageHandler(() => fast);
         await using var sp = services.BuildServiceProvider();
 
-        var result = await sp.GetRequiredService<ILlmClient>().CompleteAsync(Ask(CoverLetterWriting.Purpose, "fast"), default);
+        var request = new LlmRequest([LlmMessage.User("?")], Json: true, Purpose: VacancyAssessment.Purpose, Provider: name);
+        var result = await sp.GetRequiredService<ILlmClient>().CompleteAsync(request, default);
 
-        Assert.Equal("fast", result.Connection);
-        Assert.Equal(("https://fast.example.test/v1/chat/completions", "Bearer fast-key", "fast-model"), Assert.Single(fast.Requests));
+        Assert.Equal((name, "m", 1, 1), (result.Connection, result.Model, result.PromptTokens, result.CompletionTokens));
+        Assert.Equal(($"{baseUrl.TrimEnd('/')}/chat/completions", "Bearer named-key", model, responseFormat), Assert.Single(fast.Requests));
         Assert.Empty(main.Requests);
         var listed = Assert.Single(sp.GetRequiredService<ILlmConnections>().Named());
-        Assert.Equal(("fast", "openai", "fast-model", true, 1, 50), (listed.Name, listed.Provider, listed.Model, listed.Available, listed.UsedToday, listed.DailyLimit));
+        Assert.Equal((name, "openai", model, true, 1, 50), (listed.Name, listed.Provider, listed.Model, listed.Available, listed.UsedToday, listed.DailyLimit));
     }
 
     private sealed class Recorder : HttpMessageHandler
     {
-        public List<(string Url, string? Authorization, string Model)> Requests { get; } = [];
+        public List<(string Url, string? Authorization, string Model, string? ResponseFormat)> Requests { get; } = [];
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
-            var body = System.Text.Json.JsonDocument.Parse(await request.Content!.ReadAsStringAsync(ct));
-            Requests.Add((request.RequestUri!.ToString(), request.Headers.Authorization?.ToString(), body.RootElement.GetProperty("model").GetString()!));
+            using var body = System.Text.Json.JsonDocument.Parse(await request.Content!.ReadAsStringAsync(ct));
+            var root = body.RootElement;
+            Requests.Add((request.RequestUri!.ToString(), request.Headers.Authorization?.ToString(), root.GetProperty("model").GetString()!,
+                root.TryGetProperty("response_format", out var format) ? format.GetProperty("type").GetString() : null));
             return new HttpResponseMessage(System.Net.HttpStatusCode.OK)
             {
                 Content = new StringContent("""{"model":"m","choices":[{"message":{"role":"assistant","content":"ok"}}],"usage":{"prompt_tokens":1,"completion_tokens":1}}"""),

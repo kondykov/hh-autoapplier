@@ -1,7 +1,20 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { api, apiChanges, del, post, put } from "../src/api/http";
+import { api, apiChanges, del, post, put, ServerUnreachable } from "../src/api/http";
 
 afterEach(() => vi.unstubAllGlobals());
+
+it("shows a friendly connection error without hiding API or cancellation errors", async () => {
+  const cancelled = new DOMException("cancelled", "AbortError");
+  vi.stubGlobal("fetch", vi.fn()
+    .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+    .mockResolvedValueOnce(new Response("<h1>Bad gateway</h1>", { status: 502 }))
+    .mockResolvedValueOnce(new Response('{"message":"LLM недоступна"}', { status: 503 }))
+    .mockRejectedValueOnce(cancelled));
+  await expect(api("/api/stats")).rejects.toBeInstanceOf(ServerUnreachable);
+  await expect(api("/api/stats")).rejects.toBeInstanceOf(ServerUnreachable);
+  await expect(api("/api/llm")).rejects.toThrow("LLM недоступна");
+  await expect(api("/api/stats")).rejects.toBe(cancelled);
+});
 
 it("emits an event only for successful writes", async () => {
   const paths: string[] = [];

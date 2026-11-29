@@ -35,6 +35,7 @@ public interface IAppDbContext
     DbSet<TelegramChat> TelegramChats { get; }
 
     DbSet<Notification> Notifications { get; }
+    DbSet<WebPushSubscription> WebPushSubscriptions { get; }
 
     DbSet<EmployerMessage> EmployerMessages { get; }
 
