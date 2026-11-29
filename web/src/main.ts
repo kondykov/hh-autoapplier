@@ -5,6 +5,7 @@ import iconsUrl from "@hh-autoapplier/ui/icons.svg";
 import { api, apiChanges, post, Unauthorized } from "./api/http";
 import type { Dialog, LlmOverview, Me, Stats, User, Vacancy } from "./api/types";
 import { llmAlert, paletteGroups, vacancySource, visibleSections, type Section } from "./commands";
+import { startLiveRefresh, type RefreshView, type WatchView } from "./live-refresh";
 import { account } from "./pages/account";
 import { candidate } from "./pages/candidate";
 import { dashboard } from "./pages/dashboard";
@@ -32,7 +33,7 @@ const nav = byId<HTMLElement>("nav");
 const tabbar = byId<HTMLElement>("tabbar");
 const viewAs = byId<HTMLSelectElement>("view-as");
 
-const routes: Record<RouteName, (route: Route) => Promise<Child>> = { dashboard, overview, vacancies, review, dialogs, searches, candidate, account, system, llm, kit };
+const routes: Record<RouteName, (route: Route, watch: WatchView) => Promise<Child>> = { dashboard, overview, vacancies, review, dialogs, searches, candidate, account, system, llm, kit };
 
 const counts = { review: 0, dialogs: 0 };
 // «!» у LLM (#128) — по «Требует внимания» обзора LLM
@@ -171,6 +172,7 @@ document.addEventListener("visibilitychange", () => {
 // Скелетон (#128): пока раздел грузится, вместо пустого экрана — его каркас. Только при смене раздела:
 // перерисовка того же раздела (фильтр, сохранение) не мигает, старое содержимое остаётся до прихода нового
 let shownRoute: RouteName | null = null;
+let stopLiveRefresh: (() => void) | undefined;
 const loading = (): Node[] => [
   el("div", { className: "page-skel" }, Skeleton({ lines: 2, label: "Загрузка раздела" })),
   ...[3, 3, 2].map((lines, i) => Card({}, Skeleton({ lines, block: i === 2, label: "Загрузка" }))),
@@ -178,6 +180,8 @@ const loading = (): Node[] => [
 
 async function render() {
   if (!session.me) return;
+  stopLiveRefresh?.();
+  stopLiveRefresh = undefined;
   const current = ++page.renders;
   // Старые адреса переименованных разделов (#128): /resumes → /candidate, /admin → /system
   const renamed = renamedPath(location.pathname, location.search);
@@ -186,10 +190,12 @@ async function render() {
   buildNav(route.name);
   if (route.name !== shownRoute) view.replaceChildren(...loading());
   try {
-    const content = await routes[route.name](route);
+    let refresh: RefreshView | undefined;
+    const content = await routes[route.name](route, (update) => { refresh = update; });
     if (current !== page.renders) return;
     view.replaceChildren(...nodes(content));
     shownRoute = route.name;
+    if (refresh) stopLiveRefresh = startLiveRefresh(refresh, () => { void loadCounts(); }, showLogin);
     // ?section= — блок раздела (пункты меню аккаунта)
     const section = route.query.get("section");
     if (section) document.getElementById(section)?.scrollIntoView({ block: "start" });
@@ -226,6 +232,9 @@ async function loadUsers() {
 }
 
 function showLogin() {
+  page.renders++;
+  stopLiveRefresh?.();
+  stopLiveRefresh = undefined;
   session.me = null;
   session.viewedUser = null;
   resetIndicators();
@@ -274,6 +283,7 @@ loginForm.onsubmit = async (e) => {
 
 viewAs.onchange = () => {
   session.viewedUser = viewAs.value || null;
+  shownRoute = null;
   setStatus(session.viewedUser ? `Данные ${viewAs.selectedOptions[0].textContent} — только просмотр` : "");
   resetIndicators();
   void loadCounts();
