@@ -310,3 +310,8 @@ api<{ stage?: string | null }>("/api/version").then((v) => {
 
 // Сессия могла остаться с прошлого раза
 api<Me>("/api/auth/me").then(showSession).catch(() => showLogin());
+
+if (window.isSecureContext && "serviceWorker" in navigator) {
+  void navigator.serviceWorker.register("/service-worker.js", { updateViaCache: "none" })
+    .catch((error: unknown) => console.warn("Не удалось зарегистрировать service worker", error));
+}
