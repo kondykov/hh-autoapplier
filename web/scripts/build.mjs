@@ -48,4 +48,10 @@ if (html.includes("{{")) throw new Error("web/index.html: осталась не�
 writeFileSync(join(out, "index.html"), html);
 if (existsSync("static")) cpSync("static", out, { recursive: true });
 
+// Заглушка и её стили доступны даже при первом офлайн-переходе: worker отдаёт их одним документом.
+const offline = readFileSync("offline.html", "utf8").replace("{{css}}", () => readFileSync(js.cssBundle, "utf8"));
+const workerPath = join(out, "service-worker.js");
+const worker = readFileSync(workerPath, "utf8").replace('"__PWA_OFFLINE_PAGE__"', () => JSON.stringify(offline));
+writeFileSync(workerPath, worker);
+
 console.log(`веб собран в ${relative(process.cwd(), out)}: index.html, ${basename(jsFile)}, ${basename(js.cssBundle)}`);
