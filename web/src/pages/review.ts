@@ -3,21 +3,45 @@
 import { api, post, Unauthorized } from "../api/http";
 import type { Question, Vacancy } from "../api/types";
 import { options, responsesPill, salary, vacancyRegions } from "../format";
+import type { WatchView } from "../live-refresh";
+import type { Route } from "../router";
 import { act, app, readOnly, scoped, setStatus } from "../state";
-import { Actions, Button, Callout, Card, Disclosure, el, EmptyState, Field, KeyHints, Meta, PageHead, Pre, Result, safeUrl, type Child } from "@hh-autoapplier/ui";
+import { Actions, Button, Callout, Card, Disclosure, el, Field, KeyHints, Meta, nodes, PageHead, Pre, Result, safeUrl, type Child } from "@hh-autoapplier/ui";
+import { liveField, liveVacancyList } from "./live-vacancy-list";
 import { bindReviewKeys, REVIEW_KEY_HINTS } from "./review-keys";
 import { letterRequestLine, letterRequestsBlock, vacancyPath } from "./vacancies";
 
-export async function review(): Promise<Child> {
-  const items = (await api<Vacancy[]>(scoped("/api/vacancies?status=Review&take=200"))).sort((a, b) => b.score - a.score);
-  const keys = items.length > 0 && !readOnly();
-  const list = el("div", { className: "review-list" }, items.length ? items.map(reviewCard) : EmptyState("На проверке ничего нет."));
-  if (keys) bindReviewKeys(list);
-  return [
-    PageHead("Проверка", `Вакансии, в которых LLM сомневается, и анкеты с ответами LLM: ${items.length}. Письмо и текстовые ответы можно поправить перед одобрением.`,
-      keys ? KeyHints(REVIEW_KEY_HINTS, { label: "Клавиши проверки" }) : undefined),
-    list,
-  ];
+export async function review(_route: Route, watch: WatchView): Promise<Child> {
+  const endpoint = scoped("/api/vacancies?status=Review&take=200");
+  const load = async (signal?: AbortSignal) =>
+    (await api<Vacancy[]>(endpoint, { signal, cache: "no-store" })).sort((a, b) => b.score - a.score);
+  const items = await load();
+  const list = el("div", { className: "review-list" });
+  const update = liveVacancyList(list, reviewCard, { empty: "На проверке ничего нет.", keepDecided: true });
+  const summary = (count: number) =>
+    `Вакансии, в которых LLM сомневается, и анкеты с ответами LLM: ${count}. Письмо и текстовые ответы можно поправить перед одобрением.`;
+  const hints = readOnly() ? undefined : KeyHints(REVIEW_KEY_HINTS, { label: "Клавиши проверки" });
+  const head = nodes(PageHead("Проверка", summary(items.length), hints));
+  const subtitle = head[0] instanceof HTMLElement && hints
+    ? head[0].querySelector(".muted")
+    : head[1] instanceof HTMLElement ? head[1] : null;
+  if (hints) {
+    hints.hidden = !items.length;
+    bindReviewKeys(list);
+  }
+  update(items);
+  let count = items.length;
+  watch(async (signal) => {
+    const fresh = await load(signal);
+    signal.throwIfAborted();
+    const changed = update(fresh);
+    if (fresh.length === count) return changed;
+    count = fresh.length;
+    if (subtitle) subtitle.textContent = summary(count);
+    if (hints) hints.hidden = !count;
+    return true;
+  });
+  return [head, list];
 }
 
 interface AnswerField {
@@ -62,13 +86,21 @@ function reviewCard(v: Vacancy): HTMLElement {
     placeholder: awaitsLetter ? "LLM ещё не написала письмо. Без письма одобрить нельзя: шаблон расширения не ответит на просьбы работодателя." : "LLM ещё не написала письмо. Напишите своё или одобрите без письма — расширение возьмёт шаблон." });
   letter.id = `letter-${v.id}`;
   letter.dataset.key = "letter";
+  liveField(letter, "letter");
   const reason = el("input", { placeholder: "Причина отказа (необязательно)", "aria-label": "Причина отказа" });
+  liveField(reason, "reason");
   const result = Result();
   // Ответы LLM на анкету (#58) — в полях: уходят работодателю от имени кандидата. Правится каждый вопрос (#115):
   // текст — полем, один вариант — списком, несколько — галочками. Нераспознанный вопрос (Unknown) — только показ
   const questions = v.questions ?? [];
   const answered = questions.some((q) => q.answer.length);
-  const answerFields = questions.map((q, i) => (answered ? answerField(v, q, i) : null));
+  const answerFields = questions.map((q, i) => {
+    const field = answered ? answerField(v, q, i) : null;
+    const matching = questions.slice(0, i).filter((other) => other.type === q.type && other.question === q.question).length;
+    field?.inputs.forEach((input) => liveField(input, JSON.stringify([q.type, q.question, matching,
+      input instanceof HTMLInputElement && input.type === "checkbox" ? input.value : q.options])));
+    return field;
+  });
   const fields = () => [letter, ...answerFields.flatMap((f) => f?.inputs ?? [])];
 
   // Кодовое слово вставляется только по подтверждению, значения из профиля — по кнопке после его заполнения. Ссылки и контакты не выполняются
@@ -83,6 +115,7 @@ function reviewCard(v: Vacancy): HTMLElement {
 
   // Карточка после решения остаётся на месте с итогом: если убрать её, следующая подъедет под курсор и лишний клик решит за неё
   async function decide(body: object, done: string) {
+    node.setAttribute("aria-busy", "true");
     approve.disabled = decline.disabled = reason.disabled = true;
     fields().forEach((f) => (f.disabled = true));
     try {
@@ -95,6 +128,8 @@ function reviewCard(v: Vacancy): HTMLElement {
       setStatus(`«${v.title}»: ${(e as Error).message}`, true);
       approve.disabled = decline.disabled = reason.disabled = false;
       fields().forEach((f) => (f.disabled = false));
+    } finally {
+      node.removeAttribute("aria-busy");
     }
   }
 
@@ -128,5 +163,6 @@ function reviewCard(v: Vacancy): HTMLElement {
   v.letterRequestsState === "Failed" ? letterRequestsBlock(v) : null,
   requestRows.length ? Disclosure(`Просьбы к письму (${requestRows.length})`, [requestRows, refresh ? Actions([refresh]) : null], { open: true }) : null,
   Field(v.coverLetterModel ? `Письмо (${v.coverLetterModel === "manual" ? "ваше" : v.coverLetterModel})` : "Письмо", letter, { stacked: true }));
+  node.dataset.liveVacancy = v.id;
   return node;
 }
