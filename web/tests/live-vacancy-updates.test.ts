@@ -76,6 +76,25 @@ it("отражает уход с проверки и сохраняет несо
   expect(document.body.textContent).toContain("На проверке ничего нет");
 });
 
+it("запаздывающий ответ опроса не возвращает кнопки уже одобренной карточке", async () => {
+  let delayedResponse!: (value: Response) => void;
+  const fetchMock = vi.fn().mockResolvedValueOnce(json([vacancy]))
+    .mockImplementationOnce(() => new Promise((resolve) => { delayedResponse = resolve; }))
+    .mockResolvedValueOnce(json({ status: "Queued" }));
+  const refresh = await mountReview(fetchMock);
+  const polling = refresh(new AbortController().signal);
+  const card = document.querySelector("article")!;
+  const approve = card.querySelector<HTMLButtonElement>('[data-key="approve"]')!;
+  approve.click();
+  await vi.waitFor(() => expect(card.classList.contains("decided")).toBe(true));
+
+  delayedResponse(json([{ ...vacancy, coverLetter: "Запоздавшая версия" }]));
+  await polling;
+  expect(document.querySelector("article")).toBe(card);
+  expect(approve.disabled).toBe(true);
+  expect(card.textContent).toContain("одобрено, в очереди");
+});
+
 it("держит фильтры и страницу, показывая изменение статуса вакансии", async () => {
   const fetchMock = vi.fn().mockResolvedValueOnce(json([])).mockResolvedValueOnce(json([vacancy]))
     .mockResolvedValueOnce(json({ providers: [] })).mockResolvedValueOnce(json([{ ...vacancy, status: "Applied" }]));

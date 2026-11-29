@@ -80,6 +80,7 @@ function keepDraft(node: HTMLElement, message: string, label: string, discard: (
 // по ключам полей, чтобы не вставить ответ в другой вопрос.
 export function liveVacancyList(list: HTMLElement, render: (vacancy: Vacancy) => HTMLElement, options: ListOptions) {
   const versions = new Map<string, string>();
+  const keepLocal = (node: HTMLElement) => busy(node) || options.keepDecided && node.classList.contains("decided");
 
   function card(vacancy: Vacancy) {
     const node = render(vacancy);
@@ -102,7 +103,7 @@ export function liveVacancyList(list: HTMLElement, render: (vacancy: Vacancy) =>
       const old = existing.get(vacancy.id);
       existing.delete(vacancy.id);
       const version = JSON.stringify(vacancy);
-      if (old && (busy(old) || versions.get(vacancy.id) === version && !old.querySelector("[data-live-draft]"))) return old;
+      if (old && (keepLocal(old) || versions.get(vacancy.id) === version && !old.querySelector("[data-live-draft]"))) return old;
       const replacement = card(vacancy);
       if (old && !transferCardState(old, replacement)) {
         keepDraft(old, "Анкета на сервере изменилась. Скопируйте свой черновик перед обновлением карточки.",
@@ -117,7 +118,7 @@ export function liveVacancyList(list: HTMLElement, render: (vacancy: Vacancy) =>
     });
 
     for (const [id, old] of existing) {
-      if (busy(old) || options.keepDecided && old.classList.contains("decided")) {
+      if (keepLocal(old)) {
         next.splice(Math.min(previous.indexOf(old), next.length), 0, old);
       } else if (drafts(old).length) {
         versions.delete(id);
