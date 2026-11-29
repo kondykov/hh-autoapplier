@@ -17,7 +17,7 @@ public class NotifyEmployerLinksCommandHandler(IAppDbContext db, Notifier notifi
         var now = clock.GetUtcNow();
         // Даём разбору один проход. Без ответа модели используем только известные домены.
         var fallbackBefore = llm.IsConfigured ? now.AddMinutes(-2) : now;
-        var linked = db.TelegramChats.Where(chat => chat.ChatId != null).Select(chat => chat.UserId);
+        var linked = notifier.Recipients(NotificationKind.ExternalLink);
         var messages = await db.EmployerMessages.Where(message => linked.Contains(message.UserId)
             && message.ExternalLinks.Any(link => link.State == EmployerLinkState.Pending && link.RequiresAction != false
                 && ((link.NotifiedAt == null && (link.RequiresAction == true || link.DetectedAt <= fallbackBefore))

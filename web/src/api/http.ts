@@ -3,11 +3,22 @@
 
 export class Unauthorized extends Error {}
 
+export class ServerUnreachable extends Error {
+  constructor() { super("Нет связи с сервером. Попробуйте ещё раз."); }
+}
+
 export const apiChanges = new EventTarget();
 
 export async function api<T = unknown>(path: string, options: RequestInit = {}): Promise<T> {
-  const res = await fetch(path, { ...options, headers: { "Content-Type": "application/json" } });
+  let res: Response;
+  try {
+    res = await fetch(path, { ...options, headers: { "Content-Type": "application/json" } });
+  } catch (error) {
+    if (error instanceof TypeError) throw new ServerUnreachable();
+    throw error;
+  }
   const body = res.status === 204 ? null : await res.json().catch(() => null);
+  if (body === null && [502, 503, 504].includes(res.status)) throw new ServerUnreachable();
   if (res.status === 401) throw new Unauthorized(body?.message ?? "нужен вход");
   if (res.status === 403) throw new Error(body?.message ?? "нет прав");
   // Ошибки проверки полей (400) — списком по полям

@@ -4,9 +4,11 @@ import { api, post } from "../api/http";
 import type { LetterRequest, LlmConnection, LlmProviders, Search, Vacancy } from "../api/types";
 import { connectionState } from "./llm";
 import { date, responsesPill, salary, sourcePill, STATUSES, vacancyRegions } from "../format";
+import type { WatchView } from "../live-refresh";
 import { path, type Route } from "../router";
 import { act, app, readOnly, scoped } from "../state";
-import { Actions, Button, Card, Chips, Disclosure, el, EmptyState, Menu, Meta, PageHead, Pill, Pre, Result, safeUrl, StackTable, Tabs, Toast, Toolbar, type Child } from "@hh-autoapplier/ui";
+import { Actions, Button, Card, Chips, Disclosure, el, Menu, Meta, PageHead, Pill, Pre, Result, safeUrl, StackTable, Tabs, Toast, Toolbar, type Child } from "@hh-autoapplier/ui";
+import { liveField, liveVacancyList } from "./live-vacancy-list";
 
 // Подключения LLM сервера — для «Оценить заново через» на карточках текущего списка
 let connections: LlmConnection[] = [];
@@ -72,11 +74,13 @@ export function vacancyApiQuery(f: VacancyFilter, take = VACANCY_PAGE): URLSearc
   return query;
 }
 
-export async function vacancies(route: Route): Promise<Child> {
+export async function vacancies(route: Route, watch: WatchView): Promise<Child> {
   const f = parseVacancyFilter(route.query);
+  const endpoint = scoped(`/api/vacancies?${vacancyApiQuery(f)}`);
+  const load = (signal?: AbortSignal) => api<Vacancy[]>(endpoint, { signal, cache: "no-store" });
   const [searches, items, providers] = await Promise.all([
     api<Search[]>(scoped("/api/searches")),
-    api<Vacancy[]>(scoped(`/api/vacancies?${vacancyApiQuery(f)}`)),
+    load(),
     // Подключения для «Оценить заново через» (#107); недоступен список — кнопки нет, остальное работает
     api<LlmProviders>("/api/llm/providers").catch(() => null),
   ]);
@@ -95,14 +99,29 @@ export async function vacancies(route: Route): Promise<Child> {
     // Текст из палитры: снять — чип «любой»
     f.q ? Chips([{ value: "", label: "любой" }, { value: f.q, label: `«${f.q}»` }], f.q, (q) => go({ q: q || undefined }), { label: "Текст" }) : null);
 
-  const pager = items.length || f.skip ? Toolbar([
+  const pager = (count: number) => count || f.skip ? Toolbar([
     Button("← Назад", { disabled: f.skip === 0, onClick: () => go({ skip: Math.max(0, f.skip - VACANCY_PAGE) }, false) }),
-    Button("Дальше →", { disabled: items.length < VACANCY_PAGE, onClick: () => go({ skip: f.skip + VACANCY_PAGE }, false) }),
-    el("span", { className: "muted", textContent: items.length ? `${f.skip + 1}–${f.skip + items.length}` : "" }),
+    Button("Дальше →", { disabled: count < VACANCY_PAGE, onClick: () => go({ skip: f.skip + VACANCY_PAGE }, false) }),
+    el("span", { className: "muted", textContent: count ? `${f.skip + 1}–${f.skip + count}` : "" }),
   ], { after: true }) : null;
 
-  return [PageHead("Вакансии"), views, chips,
-    el("div", {}, items.length ? items.map(vacancyCard) : EmptyState("Ничего нет.")), pager];
+  const list = el("div");
+  const update = liveVacancyList(list, vacancyCard, { empty: "Ничего нет." });
+  const pagination = el("div", {}, pager(items.length));
+  update(items);
+  let pageCount = items.length;
+  watch(async (signal) => {
+    const fresh = await load(signal);
+    signal.throwIfAborted();
+    const changed = update(fresh);
+    if (fresh.length === pageCount) return changed;
+    pageCount = fresh.length;
+    const nextPager = pager(pageCount);
+    if (nextPager) pagination.replaceChildren(nextPager);
+    else pagination.replaceChildren();
+    return true;
+  });
+  return [PageHead("Вакансии"), views, chips, list, pagination];
 }
 
 // Решения по вакансии вне ручной проверки: пропущенную или упавшую — снова в очередь, ожидающую — пропустить (забыть).
@@ -168,6 +187,7 @@ function vacancyActions(v: Vacancy, pill: HTMLElement): HTMLElement | null {
 
   if (SKIPPABLE.includes(v.status)) {
     const reason = el("input", { placeholder: "Причина (необязательно)", "aria-label": "Причина пропуска" });
+    liveField(reason, "reason");
     const skip = Button("Пропустить", { kind: "danger", onClick: () => {
       const run = () => post(vacancyPath(v, "status"),
         { status: "Skipped", reason: reason.value.trim() ? `пропущено вручную: ${reason.value.trim()}` : "пропущено вручную" });
@@ -194,7 +214,7 @@ export function letterRequestsBlock(v: Vacancy): HTMLElement | null {
 
 function vacancyCard(v: Vacancy): HTMLElement {
   const pill = Pill(STATUSES[v.status] ?? v.status);
-  return Card({ as: "article",
+  return Card({ as: "article", "data-live-vacancy": v.id,
     head: el("div", {}, el("a", { href: safeUrl(v.url), target: "_blank", rel: "noopener", textContent: v.title, title: "Открыть вакансию" }), " ", pill, " ", sourcePill(v),
       responsesPill(v) ? [" ", responsesPill(v)] : null, v.hiddenAt ? [" ", Pill("скрыта")] : null, v.vacancyArchived ? [" ", Pill("в архиве")] : null),
     meta: [v.company, vacancyRegions(v), salary(v), v.workFormat, v.workExperience && `опыт: ${v.workExperience}`, `балл ${v.llmScore ?? v.score}`, v.resumeProfile && `резюме ${v.resumeProfile}`, v.searchName && `поиск ${v.searchName}`, v.appliedAt && `отклик ${date(v.appliedAt)}`] },

@@ -2,9 +2,10 @@
 // Вход — пароль, дальше cookie. Разметка — компонентами UI kit (packages/ui, #129); данные с hh.ru и от LLM — только текстом
 import "./styles.css";
 import iconsUrl from "@hh-autoapplier/ui/icons.svg";
-import { api, apiChanges, post, Unauthorized } from "./api/http";
+import { api, apiChanges, post, ServerUnreachable, Unauthorized } from "./api/http";
 import type { Dialog, LlmOverview, Me, Stats, User, Vacancy } from "./api/types";
 import { llmAlert, paletteGroups, vacancySource, visibleSections, type Section } from "./commands";
+import { startLiveRefresh, type RefreshView, type WatchView } from "./live-refresh";
 import { account } from "./pages/account";
 import { candidate } from "./pages/candidate";
 import { dashboard } from "./pages/dashboard";
@@ -19,7 +20,7 @@ import { vacancies } from "./pages/vacancies";
 import { isAppLink, legacyHashPath, parseRoute, path, renamedPath, type Route, type RouteName } from "./router";
 import { act, app, page, scoped, session, setStatus } from "./state";
 import { cycleTheme, initThemeButton, themeLabel } from "./theme";
-import { Alert, Caption, Card, CommandPalette, Count, el, Icon, Menu, MenuItems, nodes, SearchButton, setIconSprite, Sheet, SheetLinks, TabBar, Tabs, type Child,
+import { Alert, Button, Caption, Card, CommandPalette, Count, el, Icon, Menu, MenuItems, nodes, SearchButton, setIconSprite, Sheet, SheetLinks, TabBar, Tabs, type Child,
   type MenuElement, type MenuEntry, type NavAlert, type NavItem, type PaletteElement, Skeleton } from "@hh-autoapplier/ui";
 
 setIconSprite(iconsUrl);
@@ -32,7 +33,7 @@ const nav = byId<HTMLElement>("nav");
 const tabbar = byId<HTMLElement>("tabbar");
 const viewAs = byId<HTMLSelectElement>("view-as");
 
-const routes: Record<RouteName, (route: Route) => Promise<Child>> = { dashboard, overview, vacancies, review, dialogs, searches, candidate, account, system, llm, kit };
+const routes: Record<RouteName, (route: Route, watch: WatchView) => Promise<Child>> = { dashboard, overview, vacancies, review, dialogs, searches, candidate, account, system, llm, kit };
 
 const counts = { review: 0, dialogs: 0 };
 // «!» у LLM (#128) — по «Требует внимания» обзора LLM
@@ -171,13 +172,25 @@ document.addEventListener("visibilitychange", () => {
 // Скелетон (#128): пока раздел грузится, вместо пустого экрана — его каркас. Только при смене раздела:
 // перерисовка того же раздела (фильтр, сохранение) не мигает, старое содержимое остаётся до прихода нового
 let shownRoute: RouteName | null = null;
+let stopLiveRefresh: (() => void) | undefined;
 const loading = (): Node[] => [
   el("div", { className: "page-skel" }, Skeleton({ lines: 2, label: "Загрузка раздела" })),
   ...[3, 3, 2].map((lines, i) => Card({}, Skeleton({ lines, block: i === 2, label: "Загрузка" }))),
 ];
 
+function showOffline(retry: () => Promise<void>) {
+  shownRoute = null;
+  setStatus("");
+  view.replaceChildren(Card({
+    head: el("h1", { textContent: "Нет связи" }),
+  }, el("p", { className: "sub", textContent: "Сервер недоступен. Проверьте подключение и попробуйте снова." }),
+  Button("Повторить", { kind: "primary", onClick: retry })));
+}
+
 async function render() {
   if (!session.me) return;
+  stopLiveRefresh?.();
+  stopLiveRefresh = undefined;
   const current = ++page.renders;
   // Старые адреса переименованных разделов (#128): /resumes → /candidate, /admin → /system
   const renamed = renamedPath(location.pathname, location.search);
@@ -186,15 +199,21 @@ async function render() {
   buildNav(route.name);
   if (route.name !== shownRoute) view.replaceChildren(...loading());
   try {
-    const content = await routes[route.name](route);
+    let refresh: RefreshView | undefined;
+    const content = await routes[route.name](route, (update) => { refresh = update; });
     if (current !== page.renders) return;
     view.replaceChildren(...nodes(content));
     shownRoute = route.name;
+    if (refresh) stopLiveRefresh = startLiveRefresh(refresh, () => { void loadCounts(); }, showLogin);
     // ?section= — блок раздела (пункты меню аккаунта)
     const section = route.query.get("section");
     if (section) document.getElementById(section)?.scrollIntoView({ block: "start" });
   } catch (e) {
     if (current !== page.renders) return;
+    if (e instanceof ServerUnreachable) {
+      showOffline(render);
+      return;
+    }
     view.replaceChildren();
     shownRoute = null;
     if (e instanceof Unauthorized) showLogin();
@@ -226,6 +245,9 @@ async function loadUsers() {
 }
 
 function showLogin() {
+  page.renders++;
+  stopLiveRefresh?.();
+  stopLiveRefresh = undefined;
   session.me = null;
   session.viewedUser = null;
   resetIndicators();
@@ -274,6 +296,7 @@ loginForm.onsubmit = async (e) => {
 
 viewAs.onchange = () => {
   session.viewedUser = viewAs.value || null;
+  shownRoute = null;
   setStatus(session.viewedUser ? `Данные ${viewAs.selectedOptions[0].textContent} — только просмотр` : "");
   resetIndicators();
   void loadCounts();
@@ -309,4 +332,19 @@ api<{ stage?: string | null }>("/api/version").then((v) => {
 }).catch(() => null);
 
 // Сессия могла остаться с прошлого раза
-api<Me>("/api/auth/me").then(showSession).catch(() => showLogin());
+async function restoreSession() {
+  try {
+    await showSession(await api<Me>("/api/auth/me"));
+  } catch (error) {
+    if (error instanceof ServerUnreachable) showOffline(restoreSession);
+    else showLogin();
+  }
+}
+
+// Если повторная проверка сессии не прошла, экран входа заменяет заглушку в showLogin.
+void restoreSession();
+
+if (window.isSecureContext && "serviceWorker" in navigator) {
+  void navigator.serviceWorker.register("/service-worker.js", { updateViaCache: "none" })
+    .catch((error: unknown) => console.warn("Не удалось зарегистрировать service worker", error));
+}

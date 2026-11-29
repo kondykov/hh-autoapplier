@@ -77,6 +77,23 @@ public class LlmChoiceApiTests(ApiFactory factory) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Settings_CanReplaceAndClearOneModelWithoutChangingAnother()
+    {
+        var (_, user) = await User();
+        await Json(await Choose(user, new { Evaluation = FakeLlmConnections.Fast, Letters = FakeLlmConnections.Fast }));
+
+        await Json(await Choose(user, new { Evaluation = FakeLlmConnections.Fast, Letters = FakeLlmConnections.Giga }));
+        var changed = (await Json(await user.GetAsync("/api/profile/llm"))).GetProperty("choices");
+        Assert.Equal(FakeLlmConnections.Fast, changed.GetProperty("Evaluation").GetString());
+        Assert.Equal(FakeLlmConnections.Giga, changed.GetProperty("Letters").GetString());
+
+        await Json(await Choose(user, new { Evaluation = FakeLlmConnections.Fast, Letters = (string?)null }));
+        var reset = (await Json(await user.GetAsync("/api/profile/llm"))).GetProperty("choices");
+        Assert.Equal(FakeLlmConnections.Fast, reset.GetProperty("Evaluation").GetString());
+        Assert.Equal(JsonValueKind.Null, reset.GetProperty("Letters").ValueKind);
+    }
+
+    [Fact]
     public async Task Settings_UnknownConnectionOrTask_Rejected()
     {
         var (_, b) = await User();

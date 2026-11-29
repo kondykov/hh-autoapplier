@@ -5,6 +5,7 @@ using HhAutoApplier.Application.Errors;
 using HhAutoApplier.Application.Queries.About;
 using HhAutoApplier.Application.Queries.Collecting;
 using HhAutoApplier.Application.Queries.Llm;
+using HhAutoApplier.Domain.Notifications;
 using Microsoft.EntityFrameworkCore;
 
 namespace HhAutoApplier.Application.Queries.Dashboard;
@@ -61,7 +62,7 @@ public class GetSystemDashboardQueryHandler(
             })
             .OrderByDescending(u => u.Sent).ThenByDescending(u => u.Collected).ThenBy(u => u.Email).ToList();
 
-        var unsent = db.Notifications.Where(n => n.SentAt == null);
+        var unsent = db.Notifications.Where(n => n.SentAt == null && n.Error != Notification.NoTelegram);
         var notifications = new SystemNotificationsDto(await unsent.CountAsync(ct), await unsent.CountAsync(n => n.Error != null, ct),
             await unsent.MinAsync(n => (DateTimeOffset?)n.CreatedAt, ct));
 

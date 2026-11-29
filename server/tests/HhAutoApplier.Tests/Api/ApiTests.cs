@@ -636,6 +636,34 @@ public class ApiTests(ApiFactory factory) : IAsyncLifetime
         }
     }
 
+    [Fact]
+    public async Task WebInterface_PwaAssets_ArePublicAndRevalidated()
+    {
+        var client = factory.CreateClient();
+        var page = await client.GetStringAsync("/review");
+        Assert.Contains("<link rel=\"manifest\" href=\"/manifest.webmanifest\">", page);
+
+        var manifest = await client.GetAsync("/manifest.webmanifest");
+        Assert.Equal(HttpStatusCode.OK, manifest.StatusCode);
+        Assert.Equal("application/manifest+json", manifest.Content.Headers.ContentType?.MediaType);
+        Assert.Equal("no-cache", manifest.Headers.CacheControl?.ToString());
+        using var json = JsonDocument.Parse(await manifest.Content.ReadAsStringAsync());
+        Assert.Equal("/", json.RootElement.GetProperty("id").GetString());
+        Assert.Equal("/", json.RootElement.GetProperty("scope").GetString());
+        Assert.Equal("standalone", json.RootElement.GetProperty("display").GetString());
+        foreach (var icon in json.RootElement.GetProperty("icons").EnumerateArray())
+        {
+            var response = await client.GetAsync(icon.GetProperty("src").GetString());
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            Assert.Equal("image/png", response.Content.Headers.ContentType?.MediaType);
+        }
+
+        var worker = await client.GetAsync("/service-worker.js");
+        Assert.Equal(HttpStatusCode.OK, worker.StatusCode);
+        Assert.Contains("javascript", worker.Content.Headers.ContentType?.MediaType ?? "");
+        Assert.Equal("no-cache", worker.Headers.CacheControl?.ToString());
+    }
+
     // Разделы — на путях (#130): обновление страницы на разделе отдаёт ту же страницу, а неизвестный путь API остаётся 404
     [Theory]
     [InlineData("/vacancies")]

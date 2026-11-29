@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Нет связи · hh-autoapplier</title>
+  <script>
+    try { const t = localStorage.getItem("theme"); if (t === "dark" || t === "light") document.documentElement.dataset.theme = t; } catch {}
+  </script>
+  <style>
+    {{css}}
+    .offline { display: grid; place-items: center; min-height: 100svh; padding: var(--sp-4); }
+    .offline .card { width: min(100%, 28rem); }
+    .offline .mark { display: inline-block; margin-bottom: var(--sp-4); }
+  </style>
+</head>
+<body>
+  <main class="offline">
+    <article class="card" aria-labelledby="offline-title">
+      <span class="mark" aria-label="hh-autoapplier">hh<b>=#</b></span>
+      <h1 id="offline-title">Нет связи</h1>
+      <p class="sub">Сервер недоступен. Проверьте подключение и попробуйте снова.</p>
+      <button class="primary" type="button" onclick="location.reload()">Повторить</button>
+    </article>
+  </main>
+</body>
+</html>
