@@ -2,7 +2,7 @@
 // Вход — пароль, дальше cookie. Разметка — компонентами UI kit (packages/ui, #129); данные с hh.ru и от LLM — только текстом
 import "./styles.css";
 import iconsUrl from "@hh-autoapplier/ui/icons.svg";
-import { api, apiChanges, post, Unauthorized } from "./api/http";
+import { api, apiChanges, post, ServerUnreachable, Unauthorized } from "./api/http";
 import type { Dialog, LlmOverview, Me, Stats, User, Vacancy } from "./api/types";
 import { llmAlert, paletteGroups, vacancySource, visibleSections, type Section } from "./commands";
 import { account } from "./pages/account";
@@ -19,7 +19,7 @@ import { vacancies } from "./pages/vacancies";
 import { isAppLink, legacyHashPath, parseRoute, path, renamedPath, type Route, type RouteName } from "./router";
 import { act, app, page, scoped, session, setStatus } from "./state";
 import { cycleTheme, initThemeButton, themeLabel } from "./theme";
-import { Alert, Caption, Card, CommandPalette, Count, el, Icon, Menu, MenuItems, nodes, SearchButton, setIconSprite, Sheet, SheetLinks, TabBar, Tabs, type Child,
+import { Alert, Button, Caption, Card, CommandPalette, Count, el, Icon, Menu, MenuItems, nodes, SearchButton, setIconSprite, Sheet, SheetLinks, TabBar, Tabs, type Child,
   type MenuElement, type MenuEntry, type NavAlert, type NavItem, type PaletteElement, Skeleton } from "@hh-autoapplier/ui";
 
 setIconSprite(iconsUrl);
@@ -176,6 +176,15 @@ const loading = (): Node[] => [
   ...[3, 3, 2].map((lines, i) => Card({}, Skeleton({ lines, block: i === 2, label: "Загрузка" }))),
 ];
 
+function showOffline(retry: () => Promise<void>) {
+  shownRoute = null;
+  setStatus("");
+  view.replaceChildren(Card({
+    head: el("h1", { textContent: "Нет связи" }),
+  }, el("p", { className: "sub", textContent: "Сервер недоступен. Проверьте подключение и попробуйте снова." }),
+  Button("Повторить", { kind: "primary", onClick: retry })));
+}
+
 async function render() {
   if (!session.me) return;
   const current = ++page.renders;
@@ -195,6 +204,10 @@ async function render() {
     if (section) document.getElementById(section)?.scrollIntoView({ block: "start" });
   } catch (e) {
     if (current !== page.renders) return;
+    if (e instanceof ServerUnreachable) {
+      showOffline(render);
+      return;
+    }
     view.replaceChildren();
     shownRoute = null;
     if (e instanceof Unauthorized) showLogin();
@@ -309,7 +322,17 @@ api<{ stage?: string | null }>("/api/version").then((v) => {
 }).catch(() => null);
 
 // Сессия могла остаться с прошлого раза
-api<Me>("/api/auth/me").then(showSession).catch(() => showLogin());
+async function restoreSession() {
+  try {
+    await showSession(await api<Me>("/api/auth/me"));
+  } catch (error) {
+    if (error instanceof ServerUnreachable) showOffline(restoreSession);
+    else showLogin();
+  }
+}
+
+// Если повторная проверка сессии не прошла, экран входа заменяет заглушку в showLogin.
+void restoreSession();
 
 if (window.isSecureContext && "serviceWorker" in navigator) {
   void navigator.serviceWorker.register("/service-worker.js", { updateViaCache: "none" })
