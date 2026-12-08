@@ -6,7 +6,7 @@ import type { Logger } from "../infra/logger";
 import type { ResumeSelector } from "../resume/selector";
 import type { LetterProvider } from "../letters/letter-provider";
 import { fillQuestionnaire } from "../questions/fill";
-import { isAlreadyRespondedOnPage, isOutlineDetected, waitForApplyOutcome, type ApplyOutcome } from "./outcome-detector";
+import { isAlreadyRespondedOnPage, isChatAfterSubmit, isOutlineDetected, waitForApplyOutcome, type ApplyOutcome } from "./outcome-detector";
 import { attachLetterAndSubmit } from "./submit";
 import { humanClick } from "../dom/input";
 
@@ -119,7 +119,7 @@ export class ApplyPipeline {
     while (Date.now() - start < timeoutMs) {
       if (this.deps.captchaHit()) return this.captchaAfterSubmit();
       if (isOutlineDetected()) return this.saveOutline(vacancy);
-      if (isAlreadyRespondedOnPage()) {
+      if (isAlreadyRespondedOnPage() || isChatAfterSubmit()) {
         await this.deps.onApplied(vacancy);
         return "success";
       }

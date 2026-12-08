@@ -1,6 +1,6 @@
 import { describeServer, incompatibleMessage, UNKNOWN_VERSION_MESSAGE } from "../api/version";
 import type { ApplyResult } from "../apply/pipeline";
-import { isAlreadyRespondedOnPage } from "../apply/outcome-detector";
+import { isAlreadyRespondedOnPage, isChatAfterSubmit } from "../apply/outcome-detector";
 import { pauseBetween, RANGES, wait } from "../core/delays";
 import type { AppState, Vacancy } from "../core/state";
 import type { PageType } from "../dom/page-type";
@@ -353,12 +353,12 @@ export class QueueStep implements PageStep {
 const captchaAfterSubmit = (item: QueueItem) =>
   `Капча после нажатия «Отправить»: отклик на "${item.title}" мог уйти, статус не менялся — решите капчу, проверьте отклик на hh.ru и запустите очередь снова`;
 
-// Исход на только что загруженной странице: hh.ru дорисовывает её не сразу
-async function waitSubmitted(captchaHit: () => boolean, timeoutMs = 3000): Promise<"success" | "unclear" | "captcha"> {
+// Исход на только что загруженной странице: hh.ru дорисовывает её не сразу (3 с не хватало, #110)
+export async function waitSubmitted(captchaHit: () => boolean, timeoutMs = 6000): Promise<"success" | "unclear" | "captcha"> {
   const start = Date.now();
   do {
     if (captchaHit()) return "captcha";
-    if (isAlreadyRespondedOnPage()) return "success";
+    if (isAlreadyRespondedOnPage() || isChatAfterSubmit()) return "success";
     if (Date.now() - start >= timeoutMs) return "unclear";
     await wait(300);
   } while (true);

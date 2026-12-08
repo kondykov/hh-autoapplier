@@ -33,6 +33,9 @@ export const SELECTORS = {
   vacancyResponseForm: "#RESPONSE_MODAL_FORM_ID",
 
   alreadyRespondedText: '[data-qa="already-responded-text"]',
+  // Где «Вы откликнулись» говорит не о текущей вакансии: карточки (в том числе похожие), описание, блоки похожих (#110)
+  notCurrentVacancy:
+    '[data-qa="vacancy-serp__vacancy"], [data-qa="vacancy-description"], [data-qa*="similar"], [data-qa*="related"]',
   resumeTitle: '[data-qa="resume-title"]',
   // Список резюме на форме отклика: заголовок внутри кнопки, варианты — элементы listbox (проверено вживую 2026-10-24)
   resumeTrigger: '[role="button"]',
