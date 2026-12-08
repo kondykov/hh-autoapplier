@@ -1,5 +1,5 @@
 import { DELAYS, wait } from "../core/delays";
-import { SELECTORS, TEXT_MARKERS } from "../core/selectors";
+import { HH_LIMIT, SELECTORS, TEXT_MARKERS } from "../core/selectors";
 import { getCoverLetterField } from "../dom/cover-letter";
 import { detectPageType } from "../dom/page-type";
 import { normalizeText, qs, qsa } from "../dom/query";
@@ -27,6 +27,12 @@ export function isAlreadyRespondedOnPage(): boolean {
     if (normalizeText(owner.textContent).length <= RESPONDED_LABEL_MAX) return true;
   }
   return false;
+}
+
+// hh.ru отказал в отклике по дневному лимиту аккаунта (#96): отклик не ушёл, вакансия остаётся в очереди
+export function isHhLimitReached(): boolean {
+  if (qs(HH_LIMIT.selector)) return true;
+  return HH_LIMIT.text.test(pageText());
 }
 
 // После нажатия «Отправить» hh.ru увёл в чаты или отклики: так он открывает переписку по только что отправленному отклику

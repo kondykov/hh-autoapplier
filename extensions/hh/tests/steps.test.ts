@@ -551,6 +551,17 @@ describe("QueueStep", () => {
     expect(disabled.ctx.backend.reportStatus).not.toHaveBeenCalled();
   });
 
+  it("дневной лимит hh.ru: очередь стоит, статус не меняется, свой счётчик исчерпан, событие DailyLimit (#96)", async () => {
+    const env = context({ url: RESPONSE("1"), queue: [item("1"), item("2")], result: "limit", config: { queueDryRun: false } });
+    Object.assign(env.ctx.state, { queueRunning: true, queueCurrent: item("1"), queueTried: ["1"] });
+    await run(new QueueStep(env.ctx).resume());
+    expect(env.ctx.state.queueRunning).toBe(false);
+    expect(env.ctx.backend.reportStatus).not.toHaveBeenCalled();
+    expect(env.visited).toEqual([]);
+    expect(await env.ctx.limit.isReached()).toBe(true);
+    expect(env.ctx.backend.reportEvent).toHaveBeenCalledWith("DailyLimit", expect.stringContaining("hh.ru"));
+  });
+
   describe("вакансия в архиве (#70)", () => {
     const archived = (config: Partial<AppConfig> = { queueDryRun: false }) => {
       const env = queueRun([], config);

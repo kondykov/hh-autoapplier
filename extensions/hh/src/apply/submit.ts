@@ -5,12 +5,12 @@ import { ensureCoverLetterFieldVisible, fillTextarea, getCoverLetterField } from
 import { detectPageType } from "../dom/page-type";
 import { normalizeText, qs, qsa } from "../dom/query";
 import type { Logger } from "../infra/logger";
-import { isAlreadyRespondedOnPage, isOutlineDetected } from "./outcome-detector";
+import { isAlreadyRespondedOnPage, isHhLimitReached, isOutlineDetected } from "./outcome-detector";
 import { humanClick } from "../dom/input";
 
 // dry_run — пробный режим: форма заполнена, кнопка «Отправить» найдена и активна, но не нажата;
-// captcha — капча сразу после нажатия: отклик мог уйти
-export type SubmitResult = "success" | "outline" | "pending_response" | "disabled" | "unclear" | "failed" | "dry_run" | "captcha";
+// captcha — капча сразу после нажатия: отклик мог уйти; limit — hh.ru отказал по дневному лимиту (#96), отклик не ушёл
+export type SubmitResult = "success" | "outline" | "pending_response" | "disabled" | "unclear" | "failed" | "dry_run" | "captcha" | "limit";
 
 function findButtonByText(root: ParentNode, text: string, excludeApply: boolean): HTMLElement | null {
   const isApply = (el: Element) => excludeApply && el.matches(SELECTORS.applyButton);
@@ -63,6 +63,7 @@ async function waitForSubmitResult(
   while (Date.now() - start < timeoutMs) {
     // Первой: капча вместо формы выглядит как «форма закрылась» (#78)
     if (captchaHit()) return "captcha";
+    if (isHhLimitReached()) return "limit";
     if (!questionnaire && isOutlineDetected()) return "outline";
     if (detectPageType() !== startPage) return "pending_response";
     if (isAlreadyRespondedOnPage()) return "success";

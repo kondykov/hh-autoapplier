@@ -1,6 +1,6 @@
 import { describeServer, incompatibleMessage, UNKNOWN_VERSION_MESSAGE } from "../api/version";
 import type { ApplyResult } from "../apply/pipeline";
-import { isAlreadyRespondedOnPage, isChatAfterSubmit } from "../apply/outcome-detector";
+import { isAlreadyRespondedOnPage, isChatAfterSubmit, isHhLimitReached } from "../apply/outcome-detector";
 import { pauseBetween, RANGES, wait } from "../core/delays";
 import type { AppState, Vacancy } from "../core/state";
 import type { PageType } from "../dom/page-type";
@@ -181,6 +181,10 @@ export class QueueStep implements PageStep {
       await this.ctx.persist();
       return;
     }
+    if (result === "limit") {
+      await this.stopByHhLimit(current);
+      return;
+    }
     if (result === "disabled") {
       stopQueue(this.ctx, 'Кнопка "Отправить" неактивна — проверьте форму вручную');
       await this.ctx.persist();
@@ -223,6 +227,10 @@ export class QueueStep implements PageStep {
   // «Отправить» уже нажата, и hh.ru загрузил новую страницу раньше, чем пришёл исход (#52): отклик, скорее всего, ушёл
   private async resumeSubmitted(current: QueueItem): Promise<void> {
     const result = await waitSubmitted(() => this.ctx.captcha.consumeHit());
+    if (result === "limit") {
+      await this.stopByHhLimit(current);
+      return;
+    }
     if (result === "captcha") {
       stopQueue(this.ctx, captchaAfterSubmit(current));
       await this.ctx.persist();
@@ -230,6 +238,15 @@ export class QueueStep implements PageStep {
     }
     this.ctx.logger.log(`После «Отправить» загрузилась новая страница: "${current.title}" — ${result === "success" ? "отклик подтверждён" : "не подтверждён, проверить вручную"}`, "warn");
     await this.finish(current, result);
+  }
+
+  // Дневной лимит откликов hh.ru (#96): отклик не ушёл, статус не меняется — вакансия остаётся в очереди на завтра.
+  // Свой счётчик — «исчерпан»: иначе после перезапуска очередь снова упрётся в отказ hh.ru
+  private async stopByHhLimit(current: QueueItem): Promise<void> {
+    await this.ctx.limit.exhaust();
+    stopQueue(this.ctx, `hh.ru: дневной лимит откликов исчерпан — очередь остановлена, "${current.title}" остаётся в очереди`);
+    reportDailyLimit(this.ctx, `hh.ru: дневной лимит откликов исчерпан, остановлено на "${current.title}"`);
+    await this.ctx.persist();
   }
 
   // Анкета без ответов (или поменялась): вопросы на сервер — LLM ответит, вакансия вернётся в очередь.
@@ -354,10 +371,11 @@ const captchaAfterSubmit = (item: QueueItem) =>
   `Капча после нажатия «Отправить»: отклик на "${item.title}" мог уйти, статус не менялся — решите капчу, проверьте отклик на hh.ru и запустите очередь снова`;
 
 // Исход на только что загруженной странице: hh.ru дорисовывает её не сразу (3 с не хватало, #110)
-export async function waitSubmitted(captchaHit: () => boolean, timeoutMs = 6000): Promise<"success" | "unclear" | "captcha"> {
+export async function waitSubmitted(captchaHit: () => boolean, timeoutMs = 6000): Promise<"success" | "unclear" | "captcha" | "limit"> {
   const start = Date.now();
   do {
     if (captchaHit()) return "captcha";
+    if (isHhLimitReached()) return "limit";
     if (isAlreadyRespondedOnPage() || isChatAfterSubmit()) return "success";
     if (Date.now() - start >= timeoutMs) return "unclear";
     await wait(300);

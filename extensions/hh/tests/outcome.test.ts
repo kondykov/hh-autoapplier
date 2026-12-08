@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { detectApplyOutcome, isAlreadyRespondedOnPage, isChatAfterSubmit, isOutlineDetected } from "../src/apply/outcome-detector";
+import { detectApplyOutcome, isAlreadyRespondedOnPage, isChatAfterSubmit, isHhLimitReached, isOutlineDetected } from "../src/apply/outcome-detector";
 
 describe("outcome detector", () => {
   beforeEach(() => {
@@ -60,6 +60,15 @@ describe("outcome detector", () => {
     expect(isChatAfterSubmit("https://hh.ru/chat/123")).toBe(true);
     expect(isChatAfterSubmit("https://hh.ru/applicant/negotiations")).toBe(true);
     expect(isChatAfterSubmit("https://hh.ru/applicant/vacancy_response?vacancyId=1")).toBe(false);
+  });
+
+  it("распознаёт дневной лимит откликов hh.ru (#96)", () => {
+    document.body.innerHTML = `<div role="alert">Вы исчерпали лимит откликов, попробуйте отправить отклик позднее</div>`;
+    expect(isHhLimitReached()).toBe(true);
+    document.body.innerHTML = `<div data-qa="negotiations-limit-exceeded-error">Ошибка</div>`;
+    expect(isHhLimitReached()).toBe(true);
+    document.body.innerHTML = `<div data-qa="vacancy-description">Без лимита на обучение, много откликов от клиентов</div>`;
+    expect(isHhLimitReached()).toBe(false);
   });
 
   it("returns null on empty page", () => {

@@ -77,3 +77,10 @@ export const TEXT_MARKERS = {
   coverLetterRequired: "Сопроводительное письмо обязательное",
   alreadyResponded: "Вы откликнулись",
 } as const;
+
+// Дневной лимит откликов hh.ru (#96): ошибка negotiations-limit-exceeded. Вживую не снималась —
+// признаки по коду ошибки в data-qa и по формулировкам hh.ru; уточнить на первой живой встрече
+export const HH_LIMIT = {
+  selector: '[data-qa*="negotiations-limit"], [data-qa*="limit-exceeded"]',
+  text: /исчерпали (?:дневной |суточный )?лимит откликов|лимит откликов (?:на сегодня |в сутки )?(?:исчерпан|превышен)|не более \d+ откликов|negotiations-limit-exceeded/i,
+} as const;

@@ -299,6 +299,15 @@ describe("ApplyPipeline.applyOnPage — страница отклика", () => 
     const afterClick = (ms: number, action: () => void) =>
       document.getElementById("submit")!.addEventListener("click", () => setTimeout(action, ms));
 
+    it("отказ hh.ru по дневному лимиту — limit, отклик не засчитан (#96)", async () => {
+      renderResponsePage({ afterSubmit: "limit" });
+      const { deps, pipeline } = setupWithGuard();
+
+      expect(await run(pipeline.applyOnPage(vacancy()))).toBe("limit");
+      expect(submits).toBe(1);
+      expect(deps.onApplied).not.toHaveBeenCalled();
+    });
+
     it("капча вместо формы — не «форма закрылась, отклик ушёл», второго нажатия нет", async () => {
       renderResponsePage({ afterSubmit: "captcha" });
       const { deps, pipeline, messages } = setupWithGuard();

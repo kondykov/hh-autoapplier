@@ -50,8 +50,8 @@ export interface StepContext {
 export const pageOf = (ctx: StepContext): PageType => detectPageType(ctx.nav.url());
 
 // Дневной лимит — владельцу в Telegram (#28). Ответ не ждём: сервер шлёт одно сообщение в сутки, без сервера запрос просто не дойдёт
-export function reportDailyLimit(ctx: StepContext): void {
-  void ctx.backend.reportEvent("DailyLimit", `Лимит: ${ctx.limit.limit} откликов в день`);
+export function reportDailyLimit(ctx: StepContext, details = `Лимит: ${ctx.limit.limit} откликов в день`): void {
+  void ctx.backend.reportEvent("DailyLimit", details);
 }
 
 export function stopQueue(ctx: StepContext, message: string): void {

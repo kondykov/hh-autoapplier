@@ -30,6 +30,11 @@ export class DailyLimit {
     return count;
   }
 
+  // hh.ru сам сказал, что лимит на сегодня исчерпан (#96): свой счётчик — тоже, до полуночи МСК
+  async exhaust(): Promise<void> {
+    await this.storage.set<Counter>(KEY, { date: this.today(), count: Math.max(this.limit, await this.count()) });
+  }
+
   async isReached(): Promise<boolean> {
     return (await this.count()) >= this.limit;
   }
