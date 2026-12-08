@@ -14,7 +14,8 @@ export interface FormOptions {
   submitDisabled?: boolean;
   // Что делает hh.ru после нажатия «Отправить»; navigate — уходит на страницу вакансии, форма остаётся,
   // navigate-responded — на страницу вакансии с «Вы откликнулись», captcha — капча вместо формы, navigate-captcha — переход на /account/captcha
-  afterSubmit?: "responded" | "close" | "nothing" | "navigate" | "navigate-responded" | "captcha" | "navigate-captcha";
+  // limit — отказ hh.ru по дневному лимиту откликов (#96), форма остаётся
+  afterSubmit?: "responded" | "close" | "nothing" | "navigate" | "navigate-responded" | "captcha" | "navigate-captcha" | "limit";
   // Подзаголовок «Для отклика необходимо ответить на несколько вопросов»: на странице отклика он есть и без анкеты,
   // во всплывающем окне — признак анкеты
   outline?: boolean;
@@ -103,6 +104,10 @@ function wire(o: FormOptions, close: () => void): void {
   submit.onclick = () => {
     submits++;
     if (o.afterSubmit === "nothing") return;
+    if (o.afterSubmit === "limit") {
+      submit.insertAdjacentHTML("beforebegin", HH_LIMIT_ERROR);
+      return;
+    }
     if (o.afterSubmit === "captcha" || o.afterSubmit === "navigate-captcha") {
       if (o.afterSubmit === "navigate-captcha") (window as unknown as { happyDOM: { setURL(url: string): void } }).happyDOM.setURL("https://hh.ru/account/captcha");
       document.body.innerHTML = `<main>${CAPTCHA}</main>`;
@@ -117,6 +122,9 @@ function wire(o: FormOptions, close: () => void): void {
     else document.body.innerHTML = `<main>${respondedMarker}</main>`;
   };
 }
+
+// Отказ hh.ru по дневному лимиту (#96) — вживую не снимался, формулировка по ошибке negotiations-limit-exceeded
+export const HH_LIMIT_ERROR = `<div role="alert">В течение 24 часов можно совершить не более 200 откликов. Вы исчерпали лимит откликов, попробуйте отправить отклик позднее</div>`;
 
 // Капча hh.ru (/account/captcha, проверено 2026-10-24)
 const CAPTCHA = `<img data-qa="account-captcha-picture" /><input data-qa="account-captcha-input" />`;

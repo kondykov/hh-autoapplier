@@ -33,6 +33,68 @@ public class ApiTests(ApiFactory factory) : IAsyncLifetime
             .Select(item => item.DuplicateOfVacancyId).SingleAsync()));
         Assert.Equal(HttpStatusCode.Conflict, (await api.PostAsJsonAsync("/api/vacancies/502/status", new { status = "Queued" })).StatusCode);
     }
+    // #161: выдача листается блоками дальше 20 страниц, пока не кончится, но не дальше предела
+    [Fact]
+    public async Task Collect_PagesPastFirstBlock_UntilResultsEnd()
+    {
+        var api = factory.CreateApiClient();
+        (await api.PutAsJsonAsync("/api/searches", new { name = "blocks", query = "dotnet" })).EnsureSuccessStatusCode();
+        for (var page = 0; page <= 41; page++)
+            factory.Source.Add($"8{page:00}", $"C# разработчик {page}", $"Описание {page}", page);
+
+        (await api.PostAsync("/api/collect", null)).EnsureSuccessStatusCode();
+        var ids = (await api.GetFromJsonAsync<JsonElement>("/api/vacancies?take=500")).EnumerateArray()
+            .Select(item => item.GetProperty("id").GetString()).ToHashSet();
+        Assert.Contains("825", ids);
+        Assert.Contains("839", ids);
+        Assert.DoesNotContain("840", ids);
+    }
+
+    [Theory]
+    [InlineData(0, 20, false)]
+    [InlineData(19, 20, false)]
+    [InlineData(20, 20, true)]
+    [InlineData(40, 20, true)]
+    [InlineData(20, 0, false)]
+    public void Collect_BlockStart(int page, int block, bool expected) =>
+        Assert.Equal(expected, HhAutoApplier.Application.Commands.Collecting.CollectVacanciesCommandHandler.IsBlockStart(page, block));
+
+    // #158: повторная публикация уже отправленной вакансии не идёт в очередь — ни новая, ни ждущая в очереди
+    [Fact]
+    public async Task Collect_Repost_OfSentVacancy_IsSkipped()
+    {
+        var api = factory.CreateApiClient();
+        (await api.PutAsJsonAsync("/api/searches", new { name = "reposts", query = "dotnet" })).EnsureSuccessStatusCode();
+        foreach (var id in new[] { "701", "702" })
+        {
+            factory.Source.Add(id, "Backend C# разработчик", "Разработка на .NET и PostgreSQL в команде платежей");
+            factory.Source.RegionalCards[id] = ("Москва", "Гибрид");
+        }
+
+        (await api.PostAsync("/api/collect", null)).EnsureSuccessStatusCode();
+        async Task<JsonElement> Get(string id) => (await api.GetFromJsonAsync<JsonElement>("/api/vacancies"))
+            .EnumerateArray().Single(item => item.GetProperty("id").GetString() == id);
+        Assert.Equal("Queued", (await Get("701")).GetProperty("status").GetString());
+        Assert.Equal("Queued", (await Get("702")).GetProperty("status").GetString());
+
+        // Отклик на 701 убирает из очереди такую же 702
+        (await api.PostAsJsonAsync("/api/vacancies/701/status", new { status = "Applied" })).EnsureSuccessStatusCode();
+        var twin = await Get("702");
+        Assert.Equal("Skipped", twin.GetProperty("status").GetString());
+        Assert.Contains("701", twin.GetProperty("statusReason").GetString());
+
+        // Новая публикация того же текста — сразу пропуск, без оценки
+        factory.Source.Add("703", "Backend C# разработчик", "Разработка на .NET и PostgreSQL в команде платежей");
+        factory.Source.RegionalCards["703"] = ("Тверь", "Гибрид");
+        (await api.PostAsync("/api/collect", null)).EnsureSuccessStatusCode();
+        var repost = await Get("703");
+        Assert.Equal("Skipped", repost.GetProperty("status").GetString());
+        Assert.StartsWith("повторная публикация", repost.GetProperty("statusReason").GetString());
+
+        // Вручную можно вернуть
+        (await api.PostAsJsonAsync("/api/vacancies/703/status", new { status = "Queued" })).EnsureSuccessStatusCode();
+    }
+
     private readonly HttpClient _api = factory.CreateApiClient();
 
     public Task InitializeAsync() => factory.ResetAsync();
@@ -656,6 +718,14 @@ public class ApiTests(ApiFactory factory) : IAsyncLifetime
             var response = await client.GetAsync(icon.GetProperty("src").GetString());
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
             Assert.Equal("image/png", response.Content.Headers.ContentType?.MediaType);
+        }
+
+        // Значки уведомления (#159): push-events.js ссылается на них
+        var pushEvents = await client.GetStringAsync("/push-events.js");
+        foreach (var path in new[] { "/pwa/app-192.png", "/pwa/badge-96.png" })
+        {
+            Assert.Contains(path, pushEvents);
+            Assert.Equal(HttpStatusCode.OK, (await client.GetAsync(path)).StatusCode);
         }
 
         var worker = await client.GetAsync("/service-worker.js");

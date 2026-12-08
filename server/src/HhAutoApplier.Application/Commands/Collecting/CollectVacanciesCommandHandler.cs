@@ -93,6 +93,13 @@ public class CollectVacanciesCommandHandler(
                     if (page > 0)
                         await PauseAsync(ct);
 
+                    // Новый блок (#161): прошлый дошёл до конца, значит выдача длиннее — пауза побольше, как у человека
+                    if (IsBlockStart(page, _opt.PageBlock))
+                    {
+                        logger.LogInformation("Сбор: «{Search}» — выдача не кончилась на {Pages} стр., следующий блок после паузы", search.Name, page);
+                        await Task.Delay(TimeSpan.FromSeconds(Math.Max(0, _opt.BlockPauseSeconds)), ct);
+                    }
+
                     progress.At(search.Name, page + 1, searches.Count);
 
                     // Листаем до конца выдачи (пустая страница): hh.ru показывает часть новых вакансий с задержкой,
@@ -179,7 +186,8 @@ public class CollectVacanciesCommandHandler(
                         if (vacancy.Imported)
                             continue;
 
-                        if (!await RegionalVacancyDuplicates.GroupAsync(db, application, now, ct))
+                        if (!await RepostedVacancies.SkipAsync(db, application, now, ct)
+                            && !await RegionalVacancyDuplicates.GroupAsync(db, application, now, ct))
                             application.Evaluate(evaluator, search.Rules, resumes[search.UserId], now, awaitLlm: llm.IsConfigured);
                         if (application.Status is VacancyStatus.Queued or VacancyStatus.Pending)
                             queued++;
@@ -197,6 +205,7 @@ public class CollectVacanciesCommandHandler(
             }
 
             await EvaluateConfirmedAsync(blocked, resumes, confirmations, unavailable, archived, ct);
+            await SkipRepostsAsync(blocked, ct);
             await CheckArchiveAsync(blocked, ct);
         }
         catch (SourceBlockedException e)
@@ -256,7 +265,8 @@ public class CollectVacanciesCommandHandler(
                     application.CloseVacancyArchived(now);
                 else if (state == VacancyPageState.Unavailable)
                     application.MarkVacancyUnavailable(now);
-                else if (!await RegionalVacancyDuplicates.GroupAsync(db, application, now, ct))
+                else if (!await RepostedVacancies.SkipAsync(db, application, now, ct)
+                    && !await RegionalVacancyDuplicates.GroupAsync(db, application, now, ct))
                     application.Evaluate(evaluator, application.Rules, resumes[application.UserId], now, awaitLlm: llm.IsConfigured);
             }
 
@@ -272,6 +282,26 @@ public class CollectVacanciesCommandHandler(
                 logger.LogWarning(e, "Сбор: подтверждение вакансии {Vacancy} не сохранено", vacancy.Id);
                 return;
             }
+        }
+    }
+
+    // Ждущие отклики с уже отправленным двойником (#158) — до проверки архива: она дорогая, а эти отклики не нужны.
+    // Конфликт с параллельным изменением — не ошибка сбора: повторится в следующем проходе
+    private async Task SkipRepostsAsync(IReadOnlyList<Guid> blocked, CancellationToken ct)
+    {
+        var count = await RepostedVacancies.SweepAsync(db, blocked, clock.GetUtcNow(), ct);
+        if (count == 0)
+            return;
+
+        try
+        {
+            await db.SaveChangesAsync(ct);
+            logger.LogInformation("Сбор: повторных публикаций убрано из очереди: {Count}", count);
+        }
+        catch (DbUpdateException e)
+        {
+            db.ChangeTracker.Clear();
+            logger.LogWarning(e, "Сбор: повторные публикации не убраны");
         }
     }
 
@@ -371,6 +401,9 @@ public class CollectVacanciesCommandHandler(
             return false;
         }
     }
+
+    // Первая страница нового блока: не нулевая и кратная шагу (шаг 0 — блоков нет)
+    public static bool IsBlockStart(int page, int block) => block > 0 && page > 0 && page % block == 0;
 
     private Task PauseAsync(CancellationToken ct) =>
         Task.Delay(Random.Shared.Next(_opt.DelayMinMs, Math.Max(_opt.DelayMinMs, _opt.DelayMaxMs) + 1), ct);

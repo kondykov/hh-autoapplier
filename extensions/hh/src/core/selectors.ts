@@ -33,6 +33,9 @@ export const SELECTORS = {
   vacancyResponseForm: "#RESPONSE_MODAL_FORM_ID",
 
   alreadyRespondedText: '[data-qa="already-responded-text"]',
+  // Где «Вы откликнулись» говорит не о текущей вакансии: карточки (в том числе похожие), описание, блоки похожих (#110)
+  notCurrentVacancy:
+    '[data-qa="vacancy-serp__vacancy"], [data-qa="vacancy-description"], [data-qa*="similar"], [data-qa*="related"]',
   resumeTitle: '[data-qa="resume-title"]',
   // Список резюме на форме отклика: заголовок внутри кнопки, варианты — элементы listbox (проверено вживую 2026-10-24)
   resumeTrigger: '[role="button"]',
@@ -73,4 +76,11 @@ export const SELECTORS = {
 export const TEXT_MARKERS = {
   coverLetterRequired: "Сопроводительное письмо обязательное",
   alreadyResponded: "Вы откликнулись",
+} as const;
+
+// Дневной лимит откликов hh.ru (#96): ошибка negotiations-limit-exceeded. Вживую не снималась —
+// признаки по коду ошибки в data-qa и по формулировкам hh.ru; уточнить на первой живой встрече
+export const HH_LIMIT = {
+  selector: '[data-qa*="negotiations-limit"], [data-qa*="limit-exceeded"]',
+  text: /исчерпали (?:дневной |суточный )?лимит откликов|лимит откликов (?:на сегодня |в сутки )?(?:исчерпан|превышен)|не более \d+ откликов|negotiations-limit-exceeded/i,
 } as const;

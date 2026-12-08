@@ -451,6 +451,35 @@ public class TelegramSectionsTests(ApiFactory factory) : IAsyncLifetime
         Assert.Same(small, BotHtml.Fit(small));
     }
 
+    // #133: сводка «Новое» удаляется при открытии раздела из неё и по «Понятно»; нажатие под другим сообщением её не трогает
+    [Fact]
+    public async Task Digest_OpenOrDismiss_DeletesDigest()
+    {
+        await Link(_admin, OwnerChat);
+        Task ShowDigest(int id) => factory.WithDbAsync(async db =>
+        {
+            var c = await db.TelegramChats.SingleAsync(x => x.ChatId == OwnerChat);
+            c.ShowDigest(id, "🔔 Новое\nстрока", DateTimeOffset.UtcNow, started: true);
+            await db.SaveChangesAsync();
+            return 0;
+        });
+        Task<int?> DigestId() => factory.WithDbAsync(db => db.TelegramChats.Where(c => c.ChatId == OwnerChat).Select(c => c.DigestMessageId).SingleAsync());
+
+        await ShowDigest(700);
+        var other = await Press(OwnerChat, $"{BotTexts.Open}:{MenuSection.Show}:", messageId: 701);
+        Assert.False(other.DeletePressed);
+        Assert.Equal(700, await DigestId());
+
+        var opened = await Press(OwnerChat, $"{BotTexts.Open}:{MenuSection.Show}:", messageId: 700);
+        Assert.True(opened.DeletePressed);
+        Assert.NotNull(opened.Screen);
+        Assert.Null(await DigestId());
+
+        await ShowDigest(702);
+        Assert.True((await Press(OwnerChat, $"{BotTexts.Dismiss}:", messageId: 702)).DeletePressed);
+        Assert.Null(await DigestId());
+    }
+
     // Сводка обычных уведомлений (#115): дописывается, пока свежая, помещается и не открыта
     [Fact]
     public void Digest_AppendsWhileFresh_ResetOnOpen()

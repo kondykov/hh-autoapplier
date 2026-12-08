@@ -1,5 +1,5 @@
 import { DELAYS, wait } from "../core/delays";
-import { SELECTORS, TEXT_MARKERS } from "../core/selectors";
+import { HH_LIMIT, SELECTORS, TEXT_MARKERS } from "../core/selectors";
 import { getCoverLetterField } from "../dom/cover-letter";
 import { detectPageType } from "../dom/page-type";
 import { normalizeText, qs, qsa } from "../dom/query";
@@ -13,14 +13,30 @@ const HYBRID_GRACE_MS = 2500;
 
 const pageText = () => normalizeText(document.body.textContent);
 
-export function isAlreadyRespondedOnPage(): boolean {
-  if (qsa(SELECTORS.alreadyRespondedText).some(marker => !marker.closest(SELECTORS.vacancyCard))) return true;
+// Метка «Вы откликнулись» короткая (кнопка, плашка): длинный текст с этими словами — описание или подсказка, а не статус
+const RESPONDED_LABEL_MAX = 60;
 
-  // Запасной поиск по тексту только там, где hh.ru показывает действие по текущей вакансии.
-  const { responseModal, vacancyResponseForm, vacancyApplyTop, vacancyApplyBottom } = SELECTORS;
-  return qsa([responseModal, vacancyResponseForm, vacancyApplyTop, vacancyApplyBottom].join(", "))
-    .some(element => !element.closest(SELECTORS.vacancyCard) && normalizeText(element.textContent).includes(TEXT_MARKERS.alreadyResponded));
+export function isAlreadyRespondedOnPage(): boolean {
+  if (qsa(SELECTORS.alreadyRespondedText).some(marker => !marker.closest(SELECTORS.notCurrentVacancy))) return true;
+
+  // Запасной поиск по тексту — по всей странице, кроме карточек других вакансий, описания и похожих (#110).
+  // Только кнопки отклика было мало: после отправки hh.ru показывает метку в другом блоке и отклик считался неудачей
+  for (const owner of qsa("body *")) {
+    const own = Array.from(owner.childNodes).some(n => n.nodeType === 3 && normalizeText(n.textContent).includes(TEXT_MARKERS.alreadyResponded));
+    if (!own || owner.closest(SELECTORS.notCurrentVacancy)) continue;
+    if (normalizeText(owner.textContent).length <= RESPONDED_LABEL_MAX) return true;
+  }
+  return false;
 }
+
+// hh.ru отказал в отклике по дневному лимиту аккаунта (#96): отклик не ушёл, вакансия остаётся в очереди
+export function isHhLimitReached(): boolean {
+  if (qs(HH_LIMIT.selector)) return true;
+  return HH_LIMIT.text.test(pageText());
+}
+
+// После нажатия «Отправить» hh.ru увёл в чаты или отклики: так он открывает переписку по только что отправленному отклику
+export const isChatAfterSubmit = (url: string = location.href) => detectPageType(url) === "chat";
 
 export function isOutlineDetected(): boolean {
   // На странице отклика подзаголовок «Для отклика необходимо ответить на несколько вопросов» есть всегда,

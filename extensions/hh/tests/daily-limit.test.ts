@@ -14,6 +14,15 @@ describe("DailyLimit", () => {
     expect(await limit.remaining()).toBe(0);
   });
 
+  it("exhaust: отказ hh.ru по лимиту делает счётчик исчерпанным до конца суток (#96)", async () => {
+    const storage = new MemoryStorage();
+    const limit = new DailyLimit(storage, 150, () => "2026-01-01");
+    await limit.increment();
+    await limit.exhaust();
+    expect(await limit.isReached()).toBe(true);
+    expect(await new DailyLimit(storage, 150, () => "2026-01-02").isReached()).toBe(false);
+  });
+
   it("resets on a new day", async () => {
     const storage = new MemoryStorage();
     await new DailyLimit(storage, 5, () => "2026-01-01").increment();
