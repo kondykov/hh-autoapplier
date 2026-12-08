@@ -720,6 +720,14 @@ public class ApiTests(ApiFactory factory) : IAsyncLifetime
             Assert.Equal("image/png", response.Content.Headers.ContentType?.MediaType);
         }
 
+        // Значки уведомления (#159): push-events.js ссылается на них
+        var pushEvents = await client.GetStringAsync("/push-events.js");
+        foreach (var path in new[] { "/pwa/app-192.png", "/pwa/badge-96.png" })
+        {
+            Assert.Contains(path, pushEvents);
+            Assert.Equal(HttpStatusCode.OK, (await client.GetAsync(path)).StatusCode);
+        }
+
         var worker = await client.GetAsync("/service-worker.js");
         Assert.Equal(HttpStatusCode.OK, worker.StatusCode);
         Assert.Contains("javascript", worker.Content.Headers.ContentType?.MediaType ?? "");
