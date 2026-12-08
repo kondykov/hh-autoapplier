@@ -93,6 +93,13 @@ public class CollectVacanciesCommandHandler(
                     if (page > 0)
                         await PauseAsync(ct);
 
+                    // Новый блок (#161): прошлый дошёл до конца, значит выдача длиннее — пауза побольше, как у человека
+                    if (IsBlockStart(page, _opt.PageBlock))
+                    {
+                        logger.LogInformation("Сбор: «{Search}» — выдача не кончилась на {Pages} стр., следующий блок после паузы", search.Name, page);
+                        await Task.Delay(TimeSpan.FromSeconds(Math.Max(0, _opt.BlockPauseSeconds)), ct);
+                    }
+
                     progress.At(search.Name, page + 1, searches.Count);
 
                     // Листаем до конца выдачи (пустая страница): hh.ru показывает часть новых вакансий с задержкой,
@@ -394,6 +401,9 @@ public class CollectVacanciesCommandHandler(
             return false;
         }
     }
+
+    // Первая страница нового блока: не нулевая и кратная шагу (шаг 0 — блоков нет)
+    public static bool IsBlockStart(int page, int block) => block > 0 && page > 0 && page % block == 0;
 
     private Task PauseAsync(CancellationToken ct) =>
         Task.Delay(Random.Shared.Next(_opt.DelayMinMs, Math.Max(_opt.DelayMinMs, _opt.DelayMaxMs) + 1), ct);

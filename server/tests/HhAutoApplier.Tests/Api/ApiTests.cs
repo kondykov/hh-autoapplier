@@ -33,6 +33,32 @@ public class ApiTests(ApiFactory factory) : IAsyncLifetime
             .Select(item => item.DuplicateOfVacancyId).SingleAsync()));
         Assert.Equal(HttpStatusCode.Conflict, (await api.PostAsJsonAsync("/api/vacancies/502/status", new { status = "Queued" })).StatusCode);
     }
+    // #161: выдача листается блоками дальше 20 страниц, пока не кончится, но не дальше предела
+    [Fact]
+    public async Task Collect_PagesPastFirstBlock_UntilResultsEnd()
+    {
+        var api = factory.CreateApiClient();
+        (await api.PutAsJsonAsync("/api/searches", new { name = "blocks", query = "dotnet" })).EnsureSuccessStatusCode();
+        for (var page = 0; page <= 41; page++)
+            factory.Source.Add($"8{page:00}", $"C# разработчик {page}", $"Описание {page}", page);
+
+        (await api.PostAsync("/api/collect", null)).EnsureSuccessStatusCode();
+        var ids = (await api.GetFromJsonAsync<JsonElement>("/api/vacancies?take=500")).EnumerateArray()
+            .Select(item => item.GetProperty("id").GetString()).ToHashSet();
+        Assert.Contains("825", ids);
+        Assert.Contains("839", ids);
+        Assert.DoesNotContain("840", ids);
+    }
+
+    [Theory]
+    [InlineData(0, 20, false)]
+    [InlineData(19, 20, false)]
+    [InlineData(20, 20, true)]
+    [InlineData(40, 20, true)]
+    [InlineData(20, 0, false)]
+    public void Collect_BlockStart(int page, int block, bool expected) =>
+        Assert.Equal(expected, HhAutoApplier.Application.Commands.Collecting.CollectVacanciesCommandHandler.IsBlockStart(page, block));
+
     // #158: повторная публикация уже отправленной вакансии не идёт в очередь — ни новая, ни ждущая в очереди
     [Fact]
     public async Task Collect_Repost_OfSentVacancy_IsSkipped()

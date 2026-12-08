@@ -4,8 +4,15 @@ public class CollectorOptions
 {
     public const string Section = "Collector";
 
-    // Страниц выдачи на поиск за проход (по 50 вакансий): обычно выдача кончается раньше
-    public int MaxPages { get; set; } = 20;
+    // Предел страниц выдачи на поиск за проход (по 50 вакансий): hh.ru отдаёт по запросу не больше 2000 вакансий — 40 страниц.
+    // Листается блоками по PageBlock (#161): следующий блок — только если выдача не кончилась, перед ним — BlockPauseSeconds
+    public int MaxPages { get; set; } = 40;
+
+    // Шаг листания: страниц в блоке; 0 или больше MaxPages — без блоков
+    public int PageBlock { get; set; } = 20;
+
+    // Пауза перед следующим блоком, в дополнение к обычной паузе между запросами
+    public int BlockPauseSeconds { get; set; } = 60;
 
     // Импортных карточек за проход подтверждается по странице вакансии: каждая — запрос к источнику с паузой
     public int MaxConfirmations { get; set; } = 20;
