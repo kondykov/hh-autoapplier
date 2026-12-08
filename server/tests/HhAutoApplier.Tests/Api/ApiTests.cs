@@ -33,6 +33,42 @@ public class ApiTests(ApiFactory factory) : IAsyncLifetime
             .Select(item => item.DuplicateOfVacancyId).SingleAsync()));
         Assert.Equal(HttpStatusCode.Conflict, (await api.PostAsJsonAsync("/api/vacancies/502/status", new { status = "Queued" })).StatusCode);
     }
+    // #158: повторная публикация уже отправленной вакансии не идёт в очередь — ни новая, ни ждущая в очереди
+    [Fact]
+    public async Task Collect_Repost_OfSentVacancy_IsSkipped()
+    {
+        var api = factory.CreateApiClient();
+        (await api.PutAsJsonAsync("/api/searches", new { name = "reposts", query = "dotnet" })).EnsureSuccessStatusCode();
+        foreach (var id in new[] { "701", "702" })
+        {
+            factory.Source.Add(id, "Backend C# разработчик", "Разработка на .NET и PostgreSQL в команде платежей");
+            factory.Source.RegionalCards[id] = ("Москва", "Гибрид");
+        }
+
+        (await api.PostAsync("/api/collect", null)).EnsureSuccessStatusCode();
+        async Task<JsonElement> Get(string id) => (await api.GetFromJsonAsync<JsonElement>("/api/vacancies"))
+            .EnumerateArray().Single(item => item.GetProperty("id").GetString() == id);
+        Assert.Equal("Queued", (await Get("701")).GetProperty("status").GetString());
+        Assert.Equal("Queued", (await Get("702")).GetProperty("status").GetString());
+
+        // Отклик на 701 убирает из очереди такую же 702
+        (await api.PostAsJsonAsync("/api/vacancies/701/status", new { status = "Applied" })).EnsureSuccessStatusCode();
+        var twin = await Get("702");
+        Assert.Equal("Skipped", twin.GetProperty("status").GetString());
+        Assert.Contains("701", twin.GetProperty("statusReason").GetString());
+
+        // Новая публикация того же текста — сразу пропуск, без оценки
+        factory.Source.Add("703", "Backend C# разработчик", "Разработка на .NET и PostgreSQL в команде платежей");
+        factory.Source.RegionalCards["703"] = ("Тверь", "Гибрид");
+        (await api.PostAsync("/api/collect", null)).EnsureSuccessStatusCode();
+        var repost = await Get("703");
+        Assert.Equal("Skipped", repost.GetProperty("status").GetString());
+        Assert.StartsWith("повторная публикация", repost.GetProperty("statusReason").GetString());
+
+        // Вручную можно вернуть
+        (await api.PostAsJsonAsync("/api/vacancies/703/status", new { status = "Queued" })).EnsureSuccessStatusCode();
+    }
+
     private readonly HttpClient _api = factory.CreateApiClient();
 
     public Task InitializeAsync() => factory.ResetAsync();

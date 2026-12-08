@@ -28,6 +28,8 @@ public class SetVacancyStatusCommandHandler(
             {
                 case VacancyStatus.Applied:
                     application.MarkApplied(command.Resume, now, command.Responses);
+                    // Такие же вакансии в очереди — повторные публикации (#158): второй отклик тому же работодателю не нужен
+                    await RepostedVacancies.SkipTwinsAsync(db, application, now, ct);
                     break;
                 case VacancyStatus.Skipped:
                     application.Skip(command.Reason, now);

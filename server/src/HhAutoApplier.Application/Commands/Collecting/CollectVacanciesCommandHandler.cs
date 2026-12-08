@@ -179,7 +179,8 @@ public class CollectVacanciesCommandHandler(
                         if (vacancy.Imported)
                             continue;
 
-                        if (!await RegionalVacancyDuplicates.GroupAsync(db, application, now, ct))
+                        if (!await RepostedVacancies.SkipAsync(db, application, now, ct)
+                            && !await RegionalVacancyDuplicates.GroupAsync(db, application, now, ct))
                             application.Evaluate(evaluator, search.Rules, resumes[search.UserId], now, awaitLlm: llm.IsConfigured);
                         if (application.Status is VacancyStatus.Queued or VacancyStatus.Pending)
                             queued++;
@@ -197,6 +198,7 @@ public class CollectVacanciesCommandHandler(
             }
 
             await EvaluateConfirmedAsync(blocked, resumes, confirmations, unavailable, archived, ct);
+            await SkipRepostsAsync(blocked, ct);
             await CheckArchiveAsync(blocked, ct);
         }
         catch (SourceBlockedException e)
@@ -256,7 +258,8 @@ public class CollectVacanciesCommandHandler(
                     application.CloseVacancyArchived(now);
                 else if (state == VacancyPageState.Unavailable)
                     application.MarkVacancyUnavailable(now);
-                else if (!await RegionalVacancyDuplicates.GroupAsync(db, application, now, ct))
+                else if (!await RepostedVacancies.SkipAsync(db, application, now, ct)
+                    && !await RegionalVacancyDuplicates.GroupAsync(db, application, now, ct))
                     application.Evaluate(evaluator, application.Rules, resumes[application.UserId], now, awaitLlm: llm.IsConfigured);
             }
 
@@ -272,6 +275,26 @@ public class CollectVacanciesCommandHandler(
                 logger.LogWarning(e, "Сбор: подтверждение вакансии {Vacancy} не сохранено", vacancy.Id);
                 return;
             }
+        }
+    }
+
+    // Ждущие отклики с уже отправленным двойником (#158) — до проверки архива: она дорогая, а эти отклики не нужны.
+    // Конфликт с параллельным изменением — не ошибка сбора: повторится в следующем проходе
+    private async Task SkipRepostsAsync(IReadOnlyList<Guid> blocked, CancellationToken ct)
+    {
+        var count = await RepostedVacancies.SweepAsync(db, blocked, clock.GetUtcNow(), ct);
+        if (count == 0)
+            return;
+
+        try
+        {
+            await db.SaveChangesAsync(ct);
+            logger.LogInformation("Сбор: повторных публикаций убрано из очереди: {Count}", count);
+        }
+        catch (DbUpdateException e)
+        {
+            db.ChangeTracker.Clear();
+            logger.LogWarning(e, "Сбор: повторные публикации не убраны");
         }
     }
 
