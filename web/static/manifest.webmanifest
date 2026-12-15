@@ -2,6 +2,7 @@
   "id": "/",
   "name": "hh-autoapplier",
   "short_name": "hh-autoapplier",
+  "description": "Отклики на hh.ru: проверка, очередь и ответы работодателей",
   "lang": "ru",
   "start_url": "/dashboard",
   "scope": "/",

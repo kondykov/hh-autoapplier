@@ -25,19 +25,28 @@ public class HandleTelegramCallbackCommandHandler(BotChat bot, IEnumerable<IBotS
             return BotResults.Notice("Неизвестная кнопка");
 
         var press = BotPress.Parse(command.Data);
+        // Сводка «Новое» (#133): после «Понятно» или открытия раздела она устарела — счётчики в кнопках застыли. Сообщение удаляется,
+        // следующее событие начнёт новую сводку
+        var fromDigest = command.MessageId != 0 && command.MessageId == chat.DigestMessageId;
         if (press.Action == BotTexts.Dismiss)
+        {
+            if (fromDigest)
+            {
+                chat.ResetDigest();
+                await bot.SaveAsync(ct);
+            }
             return new BotResult { DeletePressed = true };
+        }
 
         if (press.Action == BotTexts.Open || (OpenFromNotification.Contains(press.Action) && command.MessageId != chat.ScreenMessageId))
         {
-            // Сводку открыли — следующее событие начнёт новую
-            if (command.MessageId != 0 && command.MessageId == chat.DigestMessageId)
+            if (fromDigest)
                 chat.ResetDigest();
             chat.ClearInput();
             await bot.SaveAsync(ct);
             var inner = press.Action == BotTexts.Open ? BotPress.Parse(string.Join(':', press.Args)) : press;
             var opened = await RouteAsync(inner, ct);
-            return opened with { MoveScreen = opened.Screen is not null, ScreenMessageId = chat.ScreenMessageId };
+            return opened with { MoveScreen = opened.Screen is not null, ScreenMessageId = chat.ScreenMessageId, DeletePressed = fromDigest };
         }
 
         // «Отменить» в режиме ввода — вернуться туда, откуда пришли

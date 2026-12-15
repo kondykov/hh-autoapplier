@@ -45,7 +45,9 @@ services:
       Stage__Label: ${STAGE_LABEL:-}
       Hh__Enabled: ${HH_ENABLED:-true}
       Collector__IntervalMinutes: ${COLLECT_INTERVAL_MINUTES:-60}
-      Collector__MaxPages: ${COLLECT_MAX_PAGES:-20}
+      Collector__MaxPages: ${COLLECT_MAX_PAGES:-40}
+      Collector__PageBlock: ${COLLECT_PAGE_BLOCK:-20}
+      Collector__BlockPauseSeconds: ${COLLECT_BLOCK_PAUSE_SECONDS:-60}
       Collector__MaxArchiveChecks: ${COLLECT_MAX_ARCHIVE_CHECKS:-10}
       Llm__Provider: ${LLM_PROVIDER:-openai}
       Llm__Scope: ${LLM_SCOPE:-GIGACHAT_API_PERS}

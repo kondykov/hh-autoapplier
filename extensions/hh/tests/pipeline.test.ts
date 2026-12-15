@@ -299,6 +299,15 @@ describe("ApplyPipeline.applyOnPage — страница отклика", () => 
     const afterClick = (ms: number, action: () => void) =>
       document.getElementById("submit")!.addEventListener("click", () => setTimeout(action, ms));
 
+    it("отказ hh.ru по дневному лимиту — limit, отклик не засчитан (#96)", async () => {
+      renderResponsePage({ afterSubmit: "limit" });
+      const { deps, pipeline } = setupWithGuard();
+
+      expect(await run(pipeline.applyOnPage(vacancy()))).toBe("limit");
+      expect(submits).toBe(1);
+      expect(deps.onApplied).not.toHaveBeenCalled();
+    });
+
     it("капча вместо формы — не «форма закрылась, отклик ушёл», второго нажатия нет", async () => {
       renderResponsePage({ afterSubmit: "captcha" });
       const { deps, pipeline, messages } = setupWithGuard();
@@ -411,6 +420,29 @@ describe("attachLetterAndSubmit", () => {
     await vi.runAllTimersAsync();
     expect(await result).toBe("failed");
     expect(letterValue()).toBe("Письмо");
+  });
+
+  // #168: кнопка ищется только в форме и по точному тексту
+  it("не нажимает «Отправить» вне формы и кнопку со словом «Отправить» в составе текста", async () => {
+    document.body.innerHTML = `<header><button id="header">Отправить</button></header>
+      <main><textarea data-qa="vacancy-response-popup-form-letter-input"></textarea><button id="other">Отправить резюме другу</button></main>`;
+    let clicked = 0;
+    for (const b of Array.from(document.querySelectorAll("button"))) b.onclick = () => clicked++;
+    const result = attachLetterAndSubmit("Письмо", new Logger());
+    await vi.runAllTimersAsync();
+    expect(await result).toBe("failed");
+    expect(clicked).toBe(0);
+  });
+
+  it("на странице отклика нажимает «Откликнуться» формы, а не ссылку на вакансию", async () => {
+    document.body.innerHTML = `<main><a data-qa="vacancy-response-link-top" id="link">Откликнуться</a>
+      <textarea data-qa="vacancy-response-popup-form-letter-input"></textarea><button id="form-submit">Откликнуться</button></main>`;
+    const clicks: string[] = [];
+    for (const el of Array.from(document.querySelectorAll<HTMLElement>("a, button"))) el.onclick = (e) => { e.preventDefault(); clicks.push(el.id); };
+    const result = attachLetterAndSubmit("Письмо", new Logger());
+    await vi.runAllTimersAsync();
+    await result;
+    expect(clicks).toEqual(["form-submit"]);
   });
 
   it("находит кнопку по data-qa окна отклика", async () => {

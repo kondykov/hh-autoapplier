@@ -1,8 +1,9 @@
 import { DELAYS, wait } from "../core/delays";
-import { SELECTORS, TEXT_MARKERS } from "../core/selectors";
+import { HH_LIMIT, SELECTORS, TEXT_MARKERS } from "../core/selectors";
 import { getCoverLetterField } from "../dom/cover-letter";
 import { detectPageType } from "../dom/page-type";
 import { normalizeText, qs, qsa } from "../dom/query";
+import { noticeBlocks, visibleText } from "./response-scope";
 
 export type ApplyOutcome = "outline" | "modal" | "response" | "letter" | "responded" | "none";
 
@@ -13,14 +14,42 @@ const HYBRID_GRACE_MS = 2500;
 
 const pageText = () => normalizeText(document.body.textContent);
 
-export function isAlreadyRespondedOnPage(): boolean {
-  if (qsa(SELECTORS.alreadyRespondedText).some(marker => !marker.closest(SELECTORS.vacancyCard))) return true;
+// Метка «Вы откликнулись» короткая (кнопка, плашка): длинный текст с этими словами — описание или подсказка, а не статус
+const RESPONDED_LABEL_MAX = 60;
 
-  // Запасной поиск по тексту только там, где hh.ru показывает действие по текущей вакансии.
-  const { responseModal, vacancyResponseForm, vacancyApplyTop, vacancyApplyBottom } = SELECTORS;
-  return qsa([responseModal, vacancyResponseForm, vacancyApplyTop, vacancyApplyBottom].join(", "))
-    .some(element => !element.closest(SELECTORS.vacancyCard) && normalizeText(element.textContent).includes(TEXT_MARKERS.alreadyResponded));
+// Точный признак hh.ru «Вы откликнулись» о текущей вакансии. До нажатия «Отправить» доверяем только ему (#168):
+// короткая метка где-то на странице (уведомление, история) может говорить о другой вакансии
+export const hasRespondedMarker = () =>
+  qsa(SELECTORS.alreadyRespondedText).some(marker => !marker.closest(SELECTORS.notCurrentVacancy));
+
+// После нажатия «Отправить»: точный признак или короткая метка вне чужих блоков
+export function isAlreadyRespondedOnPage(): boolean {
+  if (hasRespondedMarker()) return true;
+
+  // Запасной поиск по тексту — по всей странице, кроме карточек других вакансий, описания и похожих (#110).
+  // Только кнопки отклика было мало: после отправки hh.ru показывает метку в другом блоке и отклик считался неудачей
+  for (const owner of qsa("body *")) {
+    const own = Array.from(owner.childNodes).some(n => n.nodeType === 3 && normalizeText(n.textContent).includes(TEXT_MARKERS.alreadyResponded));
+    if (!own || owner.closest(SELECTORS.notCurrentVacancy)) continue;
+    if (normalizeText(owner.textContent).length <= RESPONDED_LABEL_MAX) return true;
+  }
+  return false;
 }
+
+// hh.ru отказал в отклике по дневному лимиту аккаунта (#96): отклик не ушёл, вакансия остаётся в очереди.
+// code — блок ошибки с кодом лимита; text — только формулировка в видимом тексте формы или уведомления (#168):
+// по ней очередь останавливается, но свой счётчик не исчерпывается
+export type HhLimitSignal = "code" | "text";
+
+export function hhLimitSignal(): HhLimitSignal | null {
+  if (qs(HH_LIMIT.selector)) return "code";
+  return noticeBlocks().some(block => HH_LIMIT.text.test(visibleText(block))) ? "text" : null;
+}
+
+export const isHhLimitReached = () => hhLimitSignal() !== null;
+
+// После нажатия «Отправить» hh.ru увёл в чаты или отклики: так он открывает переписку по только что отправленному отклику
+export const isChatAfterSubmit = (url: string = location.href) => detectPageType(url) === "chat";
 
 export function isOutlineDetected(): boolean {
   // На странице отклика подзаголовок «Для отклика необходимо ответить на несколько вопросов» есть всегда,
@@ -41,7 +70,7 @@ export const hasLetterPlace = () =>
 export function detectApplyOutcome(): ApplyOutcome | null {
   if (isOutlineDetected()) return "outline";
   if (qs(SELECTORS.responseModal)) return "modal";
-  if (detectPageType() === "response") return isAlreadyRespondedOnPage() ? "responded" : "response";
+  if (detectPageType() === "response") return hasRespondedMarker() ? "responded" : "response";
   if (hasLetterPlace()) return "letter";
   return null;
 }

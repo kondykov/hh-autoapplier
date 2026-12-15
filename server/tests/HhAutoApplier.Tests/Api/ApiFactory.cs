@@ -55,6 +55,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting("Collector:IntervalMinutes", "10080");
         builder.UseSetting("Collector:DelayMinMs", "0");
         builder.UseSetting("Collector:DelayMaxMs", "0");
+        builder.UseSetting("Collector:BlockPauseSeconds", "0");
 
         builder.ConfigureTestServices(services =>
         {

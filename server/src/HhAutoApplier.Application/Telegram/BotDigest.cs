@@ -27,6 +27,7 @@ public class BotDigest(IAppDbContext db, ICurrentUser current)
         if (dialogs > 0)
             buttons.Add(new BotButton($"💬 Ответы ({dialogs})", $"{BotTexts.Open}:{DialogsSection.List}:0:o"));
         buttons.Add(new BotButton("☰ Меню", $"{BotTexts.Open}:{MenuSection.Show}:"));
-        return [buttons];
+        // «Понятно» убирает сводку (#133), как у важных уведомлений
+        return [buttons, [new BotButton("✔ Понятно", $"{BotTexts.Dismiss}:")]];
     }
 }

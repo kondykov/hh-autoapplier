@@ -63,6 +63,18 @@ it("сохраняет черновик, ответ, раскрытие и фо�
   expect(current.value).toBe("Новое письмо");
 });
 
+// #186: живое обновление по другому полю не предлагает «версию с сервера» с тем же старым письмом
+it("не предлагает письмо с сервера, если на сервере изменилось другое поле", async () => {
+  const initial = { ...vacancy, coverLetter: "Письмо A" };
+  const updated = { ...initial, score: 70 };
+  const refresh = await mountReview(vi.fn().mockResolvedValueOnce(json([initial])).mockResolvedValueOnce(json([updated])));
+  document.querySelector<HTMLTextAreaElement>("#letter-42")!.value = "Моя правка";
+
+  expect(await refresh(new AbortController().signal)).toBe(true);
+  expect(document.querySelector<HTMLTextAreaElement>("#letter-42")!.value).toBe("Моя правка");
+  expect(document.body.textContent).not.toContain("Письмо с сервера");
+});
+
 it("отражает уход с проверки и сохраняет несохранённый черновик до закрытия карточки", async () => {
   const refresh = await mountReview(vi.fn().mockResolvedValueOnce(json([vacancy])).mockResolvedValueOnce(json([])));
   document.querySelector<HTMLTextAreaElement>("#letter-42")!.value = "Черновик";
