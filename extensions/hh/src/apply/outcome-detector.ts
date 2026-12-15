@@ -3,6 +3,7 @@ import { HH_LIMIT, SELECTORS, TEXT_MARKERS } from "../core/selectors";
 import { getCoverLetterField } from "../dom/cover-letter";
 import { detectPageType } from "../dom/page-type";
 import { normalizeText, qs, qsa } from "../dom/query";
+import { noticeBlocks, visibleText } from "./response-scope";
 
 export type ApplyOutcome = "outline" | "modal" | "response" | "letter" | "responded" | "none";
 
@@ -16,8 +17,14 @@ const pageText = () => normalizeText(document.body.textContent);
 // Метка «Вы откликнулись» короткая (кнопка, плашка): длинный текст с этими словами — описание или подсказка, а не статус
 const RESPONDED_LABEL_MAX = 60;
 
+// Точный признак hh.ru «Вы откликнулись» о текущей вакансии. До нажатия «Отправить» доверяем только ему (#168):
+// короткая метка где-то на странице (уведомление, история) может говорить о другой вакансии
+export const hasRespondedMarker = () =>
+  qsa(SELECTORS.alreadyRespondedText).some(marker => !marker.closest(SELECTORS.notCurrentVacancy));
+
+// После нажатия «Отправить»: точный признак или короткая метка вне чужих блоков
 export function isAlreadyRespondedOnPage(): boolean {
-  if (qsa(SELECTORS.alreadyRespondedText).some(marker => !marker.closest(SELECTORS.notCurrentVacancy))) return true;
+  if (hasRespondedMarker()) return true;
 
   // Запасной поиск по тексту — по всей странице, кроме карточек других вакансий, описания и похожих (#110).
   // Только кнопки отклика было мало: после отправки hh.ru показывает метку в другом блоке и отклик считался неудачей
@@ -29,11 +36,17 @@ export function isAlreadyRespondedOnPage(): boolean {
   return false;
 }
 
-// hh.ru отказал в отклике по дневному лимиту аккаунта (#96): отклик не ушёл, вакансия остаётся в очереди
-export function isHhLimitReached(): boolean {
-  if (qs(HH_LIMIT.selector)) return true;
-  return HH_LIMIT.text.test(pageText());
+// hh.ru отказал в отклике по дневному лимиту аккаунта (#96): отклик не ушёл, вакансия остаётся в очереди.
+// code — блок ошибки с кодом лимита; text — только формулировка в видимом тексте формы или уведомления (#168):
+// по ней очередь останавливается, но свой счётчик не исчерпывается
+export type HhLimitSignal = "code" | "text";
+
+export function hhLimitSignal(): HhLimitSignal | null {
+  if (qs(HH_LIMIT.selector)) return "code";
+  return noticeBlocks().some(block => HH_LIMIT.text.test(visibleText(block))) ? "text" : null;
 }
+
+export const isHhLimitReached = () => hhLimitSignal() !== null;
 
 // После нажатия «Отправить» hh.ru увёл в чаты или отклики: так он открывает переписку по только что отправленному отклику
 export const isChatAfterSubmit = (url: string = location.href) => detectPageType(url) === "chat";
@@ -57,7 +70,7 @@ export const hasLetterPlace = () =>
 export function detectApplyOutcome(): ApplyOutcome | null {
   if (isOutlineDetected()) return "outline";
   if (qs(SELECTORS.responseModal)) return "modal";
-  if (detectPageType() === "response") return isAlreadyRespondedOnPage() ? "responded" : "response";
+  if (detectPageType() === "response") return hasRespondedMarker() ? "responded" : "response";
   if (hasLetterPlace()) return "letter";
   return null;
 }

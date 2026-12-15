@@ -1,5 +1,8 @@
-import { beforeEach, describe, expect, it } from "vitest";
-import { detectApplyOutcome, isAlreadyRespondedOnPage, isChatAfterSubmit, isHhLimitReached, isOutlineDetected } from "../src/apply/outcome-detector";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { detectApplyOutcome, hhLimitSignal, isAlreadyRespondedOnPage, isChatAfterSubmit, isHhLimitReached, isOutlineDetected } from "../src/apply/outcome-detector";
+import { renderResponsePage } from "./fixtures/response-form";
+
+const setUrl = (url: string) => (window as unknown as { happyDOM: { setURL(url: string): void } }).happyDOM.setURL(url);
 
 describe("outcome detector", () => {
   beforeEach(() => {
@@ -69,6 +72,40 @@ describe("outcome detector", () => {
     expect(isHhLimitReached()).toBe(true);
     document.body.innerHTML = `<div data-qa="vacancy-description">Без лимита на обучение, много откликов от клиентов</div>`;
     expect(isHhLimitReached()).toBe(false);
+  });
+
+  describe("#168: признаки страницы без ложных срабатываний", () => {
+    beforeEach(() => setUrl("https://hh.ru/applicant/vacancy_response?vacancyId=1"));
+    afterEach(() => setUrl("about:blank"));
+
+    it("до клика короткая метка «Вы откликнулись» вне data-qa не даёт исход «откликнулись»", () => {
+      renderResponsePage();
+      document.body.insertAdjacentHTML("afterbegin", `<div class="notice"><span>Вы откликнулись</span></div>`);
+      expect(detectApplyOutcome()).toBe("response");
+      // После клика тот же текст — подтверждение (#110)
+      expect(isAlreadyRespondedOnPage()).toBe(true);
+    });
+
+    it("до клика точный признак hh.ru — «откликнулись»", () => {
+      renderResponsePage({ responded: true });
+      expect(detectApplyOutcome()).toBe("responded");
+    });
+
+    it("лимит не ищется в скриптах, скрытых блоках и тексте работодателя", () => {
+      renderResponsePage({ questionnaire: true });
+      document.body.insertAdjacentHTML("beforeend", `<script>window.i18n = {"limit": "Вы исчерпали лимит откликов"}</script>
+        <div hidden>Вы исчерпали лимит откликов</div>`);
+      document.querySelector('[data-qa="task-question"]')!.insertAdjacentHTML("beforeend", " Мы принимаем не более 3 откликов от кандидата");
+      expect(isHhLimitReached()).toBe(false);
+    });
+
+    it("лимит в видимом уведомлении — текстовый признак, блок с кодом ошибки — точный", () => {
+      renderResponsePage();
+      document.body.insertAdjacentHTML("beforeend", `<div role="alert">Вы исчерпали лимит откликов</div>`);
+      expect(hhLimitSignal()).toBe("text");
+      document.body.insertAdjacentHTML("beforeend", `<div data-qa="negotiations-limit-exceeded">Ошибка</div>`);
+      expect(hhLimitSignal()).toBe("code");
+    });
   });
 
   it("returns null on empty page", () => {

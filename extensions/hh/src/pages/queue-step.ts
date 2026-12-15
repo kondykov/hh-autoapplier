@@ -1,6 +1,6 @@
 import { describeServer, incompatibleMessage, UNKNOWN_VERSION_MESSAGE } from "../api/version";
 import type { ApplyResult } from "../apply/pipeline";
-import { isAlreadyRespondedOnPage, isChatAfterSubmit, isHhLimitReached } from "../apply/outcome-detector";
+import { hhLimitSignal, isAlreadyRespondedOnPage, isChatAfterSubmit, isHhLimitReached } from "../apply/outcome-detector";
 import { pauseBetween, RANGES, wait } from "../core/delays";
 import type { AppState, Vacancy } from "../core/state";
 import type { PageType } from "../dom/page-type";
@@ -241,11 +241,17 @@ export class QueueStep implements PageStep {
   }
 
   // Дневной лимит откликов hh.ru (#96): отклик не ушёл, статус не меняется — вакансия остаётся в очереди на завтра.
-  // Свой счётчик — «исчерпан»: иначе после перезапуска очередь снова упрётся в отказ hh.ru
+  // Блок ошибки с кодом лимита — свой счётчик «исчерпан», иначе после перезапуска очередь снова упрётся в отказ hh.ru.
+  // Одна формулировка в тексте может быть не об этом (#168): очередь стоит, счётчик не трогаем — решает человек
   private async stopByHhLimit(current: QueueItem): Promise<void> {
-    await this.ctx.limit.exhaust();
-    stopQueue(this.ctx, `hh.ru: дневной лимит откликов исчерпан — очередь остановлена, "${current.title}" остаётся в очереди`);
-    reportDailyLimit(this.ctx, `hh.ru: дневной лимит откликов исчерпан, остановлено на "${current.title}"`);
+    if (hhLimitSignal() === "code") {
+      await this.ctx.limit.exhaust();
+      stopQueue(this.ctx, `hh.ru: дневной лимит откликов исчерпан — очередь остановлена, "${current.title}" остаётся в очереди`);
+      reportDailyLimit(this.ctx, `hh.ru: дневной лимит откликов исчерпан, остановлено на "${current.title}"`);
+    } else {
+      stopQueue(this.ctx, `hh.ru: похоже на дневной лимит откликов — очередь остановлена, "${current.title}" остаётся в очереди; свой счётчик не тронут, проверьте страницу и запустите снова`);
+      reportDailyLimit(this.ctx, `hh.ru: текст о лимите откликов без кода ошибки, остановлено на "${current.title}"`);
+    }
     await this.ctx.persist();
   }
 

@@ -552,6 +552,7 @@ describe("QueueStep", () => {
   });
 
   it("дневной лимит hh.ru: очередь стоит, статус не меняется, свой счётчик исчерпан, событие DailyLimit (#96)", async () => {
+    document.body.innerHTML = `<main><div data-qa="negotiations-limit-exceeded-error">Ошибка</div></main>`;
     const env = context({ url: RESPONSE("1"), queue: [item("1"), item("2")], result: "limit", config: { queueDryRun: false } });
     Object.assign(env.ctx.state, { queueRunning: true, queueCurrent: item("1"), queueTried: ["1"] });
     await run(new QueueStep(env.ctx).resume());
@@ -560,6 +561,17 @@ describe("QueueStep", () => {
     expect(env.visited).toEqual([]);
     expect(await env.ctx.limit.isReached()).toBe(true);
     expect(env.ctx.backend.reportEvent).toHaveBeenCalledWith("DailyLimit", expect.stringContaining("hh.ru"));
+  });
+
+  // #168: одна формулировка без кода ошибки — очередь стоит, но счётчик до полуночи не исчерпывается
+  it("текст о лимите без кода ошибки: очередь стоит, свой счётчик не исчерпан", async () => {
+    document.body.innerHTML = `<main><div role="alert">Вы исчерпали лимит откликов, попробуйте отправить отклик позднее</div></main>`;
+    const env = context({ url: RESPONSE("1"), queue: [item("1"), item("2")], result: "limit", config: { queueDryRun: false } });
+    Object.assign(env.ctx.state, { queueRunning: true, queueCurrent: item("1"), queueTried: ["1"] });
+    await run(new QueueStep(env.ctx).resume());
+    expect(env.ctx.state.queueRunning).toBe(false);
+    expect(env.ctx.backend.reportStatus).not.toHaveBeenCalled();
+    expect(await env.ctx.limit.isReached()).toBe(false);
   });
 
   describe("вакансия в архиве (#70)", () => {

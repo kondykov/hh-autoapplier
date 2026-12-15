@@ -31,6 +31,11 @@ export const SELECTORS = {
   radioInput: 'input[type="radio"]',
   checkboxInput: 'input[type="checkbox"]',
   vacancyResponseForm: "#RESPONSE_MODAL_FORM_ID",
+  // Уведомления и ошибки страницы: где hh.ru может показать отказ по лимиту (#168)
+  pageNotice: '[role="alert"], [role="status"], [aria-live], [data-qa*="notification"], [data-qa*="snackbar"], [data-qa*="error"]',
+  // Текст не от hh.ru: вопросы и описание работодателя, вакансии рядом — признаки статуса в нём не ищутся
+  foreignText:
+    '[data-qa="vacancy-serp__vacancy"], [data-qa="vacancy-description"], [data-qa*="similar"], [data-qa*="related"], [data-qa="task-body"], [data-qa="test-description"]',
 
   alreadyRespondedText: '[data-qa="already-responded-text"]',
   // Где «Вы откликнулись» говорит не о текущей вакансии: карточки (в том числе похожие), описание, блоки похожих (#110)
