@@ -28,8 +28,6 @@ public class SetVacancyStatusCommandHandler(
             {
                 case VacancyStatus.Applied:
                     application.MarkApplied(command.Resume, now, command.Responses);
-                    // Такие же вакансии в очереди — повторные публикации (#158): второй отклик тому же работодателю не нужен
-                    await RepostedVacancies.SkipTwinsAsync(db, application, now, ct);
                     break;
                 case VacancyStatus.Skipped:
                     application.Skip(command.Reason, now);
@@ -53,6 +51,13 @@ public class SetVacancyStatusCommandHandler(
         }
 
         await db.SaveChangesAsync(ct);
+
+        // Такие же вакансии в очереди — повторные публикации (#158): второй отклик тому же работодателю не нужен.
+        // Отдельным сохранением (#170): отклик уже записан, конфликт версий на двойнике его не отменяет —
+        // двойник, изменённый в это время конвейером, уберёт проход сбора
+        if (command.Status == VacancyStatus.Applied && await RepostedVacancies.SkipTwinsAsync(db, application, now, ct) > 0)
+            await db.SaveOrDiscardPendingAsync(ct);
+
         return extractor.Extract(application);
     }
 }
