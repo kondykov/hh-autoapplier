@@ -6,7 +6,7 @@ import type { Logger } from "../infra/logger";
 import type { ResumeSelector } from "../resume/selector";
 import type { LetterProvider } from "../letters/letter-provider";
 import { fillQuestionnaire } from "../questions/fill";
-import { isAlreadyRespondedOnPage, isOutlineDetected, waitForApplyOutcome, type ApplyOutcome } from "./outcome-detector";
+import { isAlreadyRespondedOnPage, isChatAfterSubmit, isHhLimitReached, isOutlineDetected, waitForApplyOutcome, type ApplyOutcome } from "./outcome-detector";
 import { attachLetterAndSubmit } from "./submit";
 import { humanClick } from "../dom/input";
 
@@ -14,7 +14,8 @@ import { humanClick } from "../dom/input";
 // captcha — посреди отклика появилась капча: дальше без человека не идём. «Отправить» не нажата, либо капча появилась сразу после нажатия и отклик мог уйти.
 // archived — вакансия в архиве (#70): определяет очередь до конвейера, «Отправить» не нажимается
 // unavailable — вакансию закрыл hh.ru (#99), тоже до конвейера
-export type ApplyResult = "success" | "outline" | "skipped" | "disabled" | "unclear" | "failed" | "dry_run" | "stopped" | "captcha" | "archived" | "unavailable";
+// limit — дневной лимит откликов hh.ru (#96): отклик не ушёл, очередь останавливается
+export type ApplyResult = "limit" | "success" | "outline" | "skipped" | "disabled" | "unclear" | "failed" | "dry_run" | "stopped" | "captcha" | "archived" | "unavailable";
 
 type Halt = "stopped" | "captcha";
 
@@ -40,6 +41,7 @@ export class ApplyPipeline {
 
   async applyOnPage(vacancy: Vacancy): Promise<ApplyResult> {
     const outcome = await waitForApplyOutcome();
+    if (isHhLimitReached()) return this.limitReached();
     return this.resolve(vacancy, outcome);
   }
 
@@ -92,6 +94,8 @@ export class ApplyPipeline {
     switch (result) {
       case "captcha":
         return this.captchaAfterSubmit();
+      case "limit":
+        return this.limitReached();
       case "outline":
         return this.saveOutline(vacancy);
       case "success":
@@ -118,8 +122,9 @@ export class ApplyPipeline {
     const start = Date.now();
     while (Date.now() - start < timeoutMs) {
       if (this.deps.captchaHit()) return this.captchaAfterSubmit();
+      if (isHhLimitReached()) return this.limitReached();
       if (isOutlineDetected()) return this.saveOutline(vacancy);
-      if (isAlreadyRespondedOnPage()) {
+      if (isAlreadyRespondedOnPage() || isChatAfterSubmit()) {
         await this.deps.onApplied(vacancy);
         return "success";
       }
@@ -133,6 +138,11 @@ export class ApplyPipeline {
   private captchaAfterSubmit(): ApplyResult {
     this.deps.logger.log("Капча после нажатия «Отправить» — отклик мог уйти, повторно не отправляю", "warn");
     return "captcha";
+  }
+
+  private limitReached(): ApplyResult {
+    this.deps.logger.log("hh.ru: дневной лимит откликов исчерпан — отклик не ушёл", "warn");
+    return "limit";
   }
 
   private halt(vacancy: Vacancy): Halt | null {

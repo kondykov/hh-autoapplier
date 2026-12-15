@@ -83,6 +83,7 @@ export function toStatusReport(result: ApplyResult): StatusReport | null {
       return { status: "Skipped", reason: VACANCY_ARCHIVED };
     case "unavailable":
       return { status: "Skipped", reason: VACANCY_UNAVAILABLE };
+    case "limit":
     case "disabled":
     case "dry_run":
     case "stopped":

@@ -1,5 +1,7 @@
 using System.Net.Http.Json;
 using System.Text.Json;
+using HhAutoApplier.Application.Abstractions;
+using Microsoft.EntityFrameworkCore;
 
 namespace HhAutoApplier.Tests.Api;
 
@@ -90,5 +92,30 @@ public class ConcurrencyTests(ApiFactory factory) : IAsyncLifetime
         Assert.Equal((1, 0), (first.GetProperty("evaluated").GetInt32(), other.GetProperty("evaluated").GetInt32()));
         Assert.Equal(1, factory.Llm.Calls);
         Assert.Equal("Queued", (await Vacancy("1")).GetProperty("status").GetString());
+    }
+
+    // #170: двойник отправленной вакансии изменили в другом запросе — его пропуск отбрасывается без ошибки,
+    // чужое изменение остаётся
+    [Fact]
+    public async Task TwinChangedConcurrently_SkipIsDiscarded_WithoutError()
+    {
+        await Pending("1", "2");
+
+        var saved = await factory.WithDbAsync(async first =>
+        {
+            var stale = await first.JobApplications.SingleAsync(a => a.VacancyId == "2");
+            await factory.WithDbAsync(async second =>
+            {
+                var fresh = await second.JobApplications.SingleAsync(a => a.VacancyId == "2");
+                fresh.Skip("пропущена в другом запросе", DateTimeOffset.UtcNow);
+                return await second.SaveChangesAsync();
+            });
+            stale.SkipRepost("1", DateTimeOffset.UtcNow);
+            return await first.SaveOrDiscardPendingAsync(default);
+        });
+
+        Assert.False(saved);
+        var twin = await Vacancy("2");
+        Assert.Equal(("Skipped", "пропущена в другом запросе"), (twin.GetProperty("status").GetString(), twin.GetProperty("statusReason").GetString()));
     }
 }

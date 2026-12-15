@@ -31,8 +31,16 @@ export const SELECTORS = {
   radioInput: 'input[type="radio"]',
   checkboxInput: 'input[type="checkbox"]',
   vacancyResponseForm: "#RESPONSE_MODAL_FORM_ID",
+  // Уведомления и ошибки страницы: где hh.ru может показать отказ по лимиту (#168)
+  pageNotice: '[role="alert"], [role="status"], [aria-live], [data-qa*="notification"], [data-qa*="snackbar"], [data-qa*="error"]',
+  // Текст не от hh.ru: вопросы и описание работодателя, вакансии рядом — признаки статуса в нём не ищутся
+  foreignText:
+    '[data-qa="vacancy-serp__vacancy"], [data-qa="vacancy-description"], [data-qa*="similar"], [data-qa*="related"], [data-qa="task-body"], [data-qa="test-description"]',
 
   alreadyRespondedText: '[data-qa="already-responded-text"]',
+  // Где «Вы откликнулись» говорит не о текущей вакансии: карточки (в том числе похожие), описание, блоки похожих (#110)
+  notCurrentVacancy:
+    '[data-qa="vacancy-serp__vacancy"], [data-qa="vacancy-description"], [data-qa*="similar"], [data-qa*="related"]',
   resumeTitle: '[data-qa="resume-title"]',
   // Список резюме на форме отклика: заголовок внутри кнопки, варианты — элементы listbox (проверено вживую 2026-10-24)
   resumeTrigger: '[role="button"]',
@@ -73,4 +81,11 @@ export const SELECTORS = {
 export const TEXT_MARKERS = {
   coverLetterRequired: "Сопроводительное письмо обязательное",
   alreadyResponded: "Вы откликнулись",
+} as const;
+
+// Дневной лимит откликов hh.ru (#96): ошибка negotiations-limit-exceeded. Вживую не снималась —
+// признаки по коду ошибки в data-qa и по формулировкам hh.ru; уточнить на первой живой встрече
+export const HH_LIMIT = {
+  selector: '[data-qa*="negotiations-limit"], [data-qa*="limit-exceeded"]',
+  text: /исчерпали (?:дневной |суточный )?лимит откликов|лимит откликов (?:на сегодня |в сутки )?(?:исчерпан|превышен)|не более \d+ откликов|negotiations-limit-exceeded/i,
 } as const;

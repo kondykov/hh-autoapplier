@@ -118,6 +118,20 @@ public class JobApplication
         MoveTo(VacancyStatus.Skipped, "региональный дубль", at);
     }
 
+    // Повторная публикация вакансии, на которую отклик уже отправлен (#158): в очередь не идёт, «В очередь» вернёт вручную
+    public void SkipRepost(string sentVacancyId, DateTimeOffset at)
+    {
+        EnsureNotRegionalDuplicate();
+        if (Status is not (VacancyStatus.New or VacancyStatus.Pending or VacancyStatus.Review or VacancyStatus.Questionnaire or VacancyStatus.Queued))
+            throw new DomainException($"Отклик в статусе {Status} не убрать как повторную публикацию");
+        if (sentVacancyId == VacancyId)
+            throw new DomainException("Повторная публикация — это другая вакансия");
+
+        MoveTo(VacancyStatus.Skipped, $"{RepostReason} {sentVacancyId}", at);
+    }
+
+    public const string RepostReason = "повторная публикация: отклик уже отправлен на вакансию";
+
     private void EnsureNotRegionalDuplicate()
     {
         if (DuplicateOfVacancyId is not null)

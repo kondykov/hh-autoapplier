@@ -24,6 +24,24 @@ public static class ConcurrencyExtensions
         }
     }
 
+    // Сохранить второстепенные изменения после основного сохранения (#170): при конфликте версий они отбрасываются
+    // и больше не отслеживаются, ошибки нет. false — отброшено
+    public static async Task<bool> SaveOrDiscardPendingAsync(this IAppDbContext db, CancellationToken ct)
+    {
+        try
+        {
+            await db.SaveChangesAsync(ct);
+            return true;
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            foreach (var entry in db.ChangeTracker.Entries()
+                         .Where(e => e.State is EntityState.Modified or EntityState.Added or EntityState.Deleted).ToList())
+                entry.State = EntityState.Detached;
+            return false;
+        }
+    }
+
     private static bool OwnedBy(Microsoft.EntityFrameworkCore.ChangeTracking.EntityEntry entry, JobApplication application) =>
         entry.Metadata.FindOwnership() is { } ownership
         && ownership.PrincipalEntityType.ClrType == typeof(JobApplication)

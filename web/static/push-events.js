@@ -6,8 +6,10 @@ self.addEventListener("push", event => {
   try { payload = event.data?.json(); } catch { return; }
   if (!pushPaths.has(payload?.path) || typeof payload.title !== "string" || typeof payload.body !== "string")
     return;
+  // Значок приложения и монохромный badge (#159): без них Android и Windows показывают значок браузера
   event.waitUntil(self.registration.showNotification(payload.title, {
     body: payload.body, tag: payload.tag, data: { path: payload.path },
+    icon: "/pwa/app-192.png", badge: "/pwa/badge-96.png", lang: "ru", timestamp: Date.now(),
   }));
 });
 

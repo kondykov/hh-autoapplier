@@ -5,45 +5,40 @@ import { ensureCoverLetterFieldVisible, fillTextarea, getCoverLetterField } from
 import { detectPageType } from "../dom/page-type";
 import { normalizeText, qs, qsa } from "../dom/query";
 import type { Logger } from "../infra/logger";
-import { isAlreadyRespondedOnPage, isOutlineDetected } from "./outcome-detector";
+import { isAlreadyRespondedOnPage, isHhLimitReached, isOutlineDetected } from "./outcome-detector";
 import { humanClick } from "../dom/input";
+import { responseFormScopes } from "./response-scope";
 
 // dry_run — пробный режим: форма заполнена, кнопка «Отправить» найдена и активна, но не нажата;
-// captcha — капча сразу после нажатия: отклик мог уйти
-export type SubmitResult = "success" | "outline" | "pending_response" | "disabled" | "unclear" | "failed" | "dry_run" | "captcha";
+// captcha — капча сразу после нажатия: отклик мог уйти; limit — hh.ru отказал по дневному лимиту (#96), отклик не ушёл
+export type SubmitResult = "success" | "outline" | "pending_response" | "disabled" | "unclear" | "failed" | "dry_run" | "captcha" | "limit";
 
-function findButtonByText(root: ParentNode, text: string, excludeApply: boolean): HTMLElement | null {
-  const isApply = (el: Element) => excludeApply && el.matches(SELECTORS.applyButton);
+// Кнопки, которые не отправляют форму: «Откликнуться» в выдаче и на странице вакансии открывают форму
+const NOT_SUBMIT = `${SELECTORS.applyButton}, ${SELECTORS.vacancyApplyTop}, ${SELECTORS.vacancyApplyBottom}`;
+
+// Только точный текст кнопки и только внутри формы отклика (#168): по вхождению слова можно нажать не ту кнопку
+function findButtonByText(root: ParentNode, text: string): HTMLElement | null {
+  const usable = (el: Element) => !el.closest(NOT_SUBMIT) && !el.closest("header, nav, footer");
   const nodes = qsa<HTMLElement>('button, [role="button"], a', root);
-  const exact = nodes.find((n) => !isApply(n) && normalizeText(n.textContent) === text);
+  const exact = nodes.find((n) => usable(n) && normalizeText(n.textContent) === text);
   if (exact) return exact;
-  const label = qsa<HTMLElement>("span", root).find(
-    (s) => !s.children.length && normalizeText(s.textContent) === text && !(excludeApply && s.closest(SELECTORS.applyButton)),
-  );
-  if (label) return (label.closest('button, [role="button"]') as HTMLElement | null) ?? label;
-  return nodes.find((n) => !isApply(n) && normalizeText(n.textContent).includes(text)) ?? null;
+  const label = qsa<HTMLElement>("span", root).find((s) => !s.children.length && usable(s) && normalizeText(s.textContent) === text);
+  return (label?.closest('button, [role="button"]') as HTMLElement | null) ?? null;
 }
 
 async function findSubmitButton(timeoutMs = 4000): Promise<HTMLElement | null> {
   const start = Date.now();
   do {
+    // data-qa кнопки отправки — точный признак hh.ru: сначала окно отклика, потом вся страница
     const modal = qs(SELECTORS.responseModal);
-    const scopes: ParentNode[] = [];
-    if (modal) scopes.push(modal);
-    scopes.push(document.body);
-
-    for (const s of scopes) {
-      const byQa = qs<HTMLElement>(SELECTORS.submitButton, s);
-      if (byQa) return byQa;
-    }
-    for (const s of scopes) {
-      const bySend = findButtonByText(s, "Отправить", false);
-      if (bySend) return bySend;
-    }
-    for (const s of scopes) {
-      const byApply = findButtonByText(s, "Откликнуться", true);
-      if (byApply) return byApply;
-    }
+    const byQa = (modal && qs<HTMLElement>(SELECTORS.submitButton, modal)) ?? qs<HTMLElement>(SELECTORS.submitButton);
+    if (byQa) return byQa;
+    const scopes = responseFormScopes();
+    for (const text of ["Отправить", "Откликнуться"])
+      for (const scope of scopes) {
+        const byText = findButtonByText(scope, text);
+        if (byText) return byText;
+      }
     if (Date.now() - start >= timeoutMs) return null;
     await wait(200);
   } while (true);
@@ -63,6 +58,7 @@ async function waitForSubmitResult(
   while (Date.now() - start < timeoutMs) {
     // Первой: капча вместо формы выглядит как «форма закрылась» (#78)
     if (captchaHit()) return "captcha";
+    if (isHhLimitReached()) return "limit";
     if (!questionnaire && isOutlineDetected()) return "outline";
     if (detectPageType() !== startPage) return "pending_response";
     if (isAlreadyRespondedOnPage()) return "success";
