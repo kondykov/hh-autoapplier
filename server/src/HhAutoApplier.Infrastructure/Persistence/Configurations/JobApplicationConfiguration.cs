@@ -12,6 +12,8 @@ public class JobApplicationConfiguration : IEntityTypeConfiguration<JobApplicati
         builder.HasKey(x => x.Id);
         builder.Property(x => x.Status).HasConversion<string>().HasMaxLength(16);
         builder.Property(x => x.LlmVerdict).HasConversion<string>().HasMaxLength(16);
+        // «анкета без ответа LLM: …» — с текстом ошибки провайдера
+        builder.Property(x => x.StatusReason).HasConversion(HiddenCredentialsConverter.Instance);
         builder.HasIndex(x => new { x.Status, x.Score });
         builder.HasIndex(x => x.UserId);
         builder.Property(x => x.RegionalGroupKey).HasMaxLength(64);
@@ -59,6 +61,7 @@ public class JobApplicationConfiguration : IEntityTypeConfiguration<JobApplicati
             o.ToJson();
             o.Property(e => e.From).HasConversion<string>();
             o.Property(e => e.To).HasConversion<string>();
+            o.Property(e => e.Reason).HasConversion(HiddenCredentialsConverter.Instance);
         });
     }
 }

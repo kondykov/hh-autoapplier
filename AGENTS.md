@@ -15,6 +15,7 @@ npm run build:web                 # веб web/ → server/src/HhAutoApplier.Api
 node extensions/hh/scripts/dev-browser.mjs      # Chromium с расширением из extensions/hh/dist, профиль .profile в корне, CDP :9222
 node extensions/hh/scripts/cdp-queue-dry-run.mjs # пробный проход очереди в запущенном dev-браузере: журнал и снимок формы, без отправки
 node extensions/hh/scripts/cdp-inspect.mjs [--form] # read-only: вкладки dev-браузера, флаги очереди/пробного режима, снимок формы
+node extensions/hh/scripts/site-check.mjs # регулярный пробный прогон (#182): поиск, формы, чаты на живом hh.ru, отчёт в .site-check/reports; ничего не отправляет, backend не нужен; первый раз — с --login
 node scripts/db-query.mjs "select ..." # read-only запрос к базе docker compose
 node scripts/server.mjs inspect   # read-only снимок сервера backend по SSH (Debian 13; хост — псевдоним home-server-root из ~/.ssh/config)
 node scripts/server.mjs ps "..."  # pwsh на сервере по SSH (UTF-8); --windows — Windows PowerShell; изменения на сервере — только по решению владельца

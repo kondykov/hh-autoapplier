@@ -86,6 +86,8 @@ async function filled(form: FormOptions = {}, current: Partial<QueueItem> = {}) 
 
 beforeEach(() => {
   vi.useFakeTimers();
+  // Полдень: в полночь МСК лимит обнуляется, и прогон около неё падал бы
+  vi.setSystemTime(new Date("2026-12-22T09:00:00Z"));
   resetSubmits();
   document.body.innerHTML = "";
   Element.prototype.scrollIntoView ??= () => {};

@@ -57,6 +57,9 @@ public static class DependencyInjection
         services.AddScoped<IUserService, UserService>();
 
         // Источники вакансий: новый агрегатор = своя реализация IVacancySource и регистрация здесь
+        // До первого HTTP-клиента: в текстах ошибок не должно быть логина и пароля прокси (#230)
+        var proxy = HiddenCredentialsProxy.UseByDefault();
+
         var hh = config.GetSection(HhOptions.Section);
         services.Configure<HhOptions>(hh);
         if (hh.GetValue("Enabled", true))
@@ -182,7 +185,7 @@ public static class DependencyInjection
                 .OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToDictionary(h => h, _ => minTsifry, StringComparer.OrdinalIgnoreCase);
         }
-        services.AddSingleton(new LinkTargets(LinkTargets.Endpoints(telegramOn, llmWithKey.Select(o => o.BaseUrl)), HttpClient.DefaultProxy, gigaChatCertificates));
+        services.AddSingleton(new LinkTargets(LinkTargets.Endpoints(telegramOn, llmWithKey.Select(o => o.BaseUrl)), proxy.Inner, gigaChatCertificates));
         services.AddHostedService<LinkMonitorHostedService>();
 
         services.AddSingleton<CollectionProgress>();
