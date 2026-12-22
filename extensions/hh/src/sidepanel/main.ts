@@ -155,8 +155,9 @@ async function start() {
     } else render();
   });
 
-  await refreshTab();
+  // Связь с сервером — не после вкладки: сбой её состояния не должен оставить панель без сервера и журнала (#226)
   void refreshServer(true);
+  void refreshTab();
   // Сводка очереди меняется на сервере: обновлять, пока панель открыта
   setInterval(() => void refreshServer(true), 60_000);
 }
