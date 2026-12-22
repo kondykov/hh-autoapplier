@@ -13,7 +13,7 @@ Backend описан в [BACKEND.md](BACKEND.md), план доработок �
 | `pages/step-context.ts` | `StepContext` (состояние, панель, конвейер, backend, `Navigator` вместо `location`), `PageStep`, `pickStep`, `stopQueue` |
 | `pages/search-step.ts` | выдача → backend: карточки текущей страницы в `POST /api/import` (запасной сбор) |
 | `pages/queue-step.ts` | режим «из очереди» |
-| `pages/reject-step.ts` | чаты: следующий отказ, авто-отказы |
+| `pages/mark-read-step.ts` | чаты: непрочитанные отказы (`DISCARD`) открываются по одному, чтобы hh.ru отметил их прочитанными; не больше 20 за нажатие, пауза при капче |
 | `core/settings.ts` | настройки из панели: кто нажимает «Отправить», вид панели, индикатор связи; остальное — страница настроек |
 | `core/state.ts` | состояние (режим очереди, outline, unclear) и `StateRepository` |
 | `core/config.ts` | `AppConfig`, дефолты, `loadConfig`/`saveConfig` |
@@ -26,7 +26,6 @@ Backend описан в [BACKEND.md](BACKEND.md), план доработок �
 | `letters/letter-provider.ts` | `LetterProvider`, шаблон с `{{title}}` и `{{company}}` |
 | `report/extractors.ts` | извлечение стека, зарплаты и формата работы; отчёт CSV — на сервере |
 | `questions/` | разбор анкеты со страницы и заполнение ответами с сервера |
-| `rejects/` | распознавание отказов и переход к следующему |
 | `captcha/guard.ts` | детектор капчи: ставит очередь на паузу, решает человек |
 | `dom/` | хелперы: `qs`/`qsa`, тип страницы, ввод в поля React |
 | `failures/` | снимок страницы при сбое (#206): `recorder` (журнал последних шагов и запись), `snapshot` (разметка по списку разрешённого), `mask` (вырезание текста, адресов, строк журнала), `store` (последние 10, две недели; ключ `hh_failures` в `chrome.storage.local`, на сервер не уходит). Ошибка снимка работу не останавливает |

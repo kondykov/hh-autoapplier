@@ -6,13 +6,13 @@ import { detectPageType } from "../src/dom/page-type";
 const ME = "123";
 
 // Ответ /chatik/api/chats в форме живого (2026-10-26), тексты выдуманы
-function chatsJson(items: { id: number; vacancy?: string; state?: string | null; from?: string; at: string; type?: string }[], nextFrom: string | null = null) {
+function chatsJson(items: { id: number; vacancy?: string; state?: string | null; from?: string; at: string; type?: string; unread?: number }[], nextFrom: string | null = null) {
   return {
     chats: {
       items: items.map((i) => ({
         id: i.id,
         type: i.type ?? "NEGOTIATION",
-        unreadCount: 0,
+        unreadCount: i.unread ?? 0,
         resources: i.vacancy ? { VACANCY: [i.vacancy] } : {},
         currentParticipantId: ME,
         lastActivityTime: i.at,
@@ -112,6 +112,28 @@ describe("ChatSource", () => {
     const get = vi.fn(async () => chatsJson([{ id: 1, at: "2026-10-26T10:00:00+03:00" }], "more"));
     await new ChatSource(get).recent(3, 30, NOW);
     expect(get).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe("ChatSource.unreadRejections (#224)", () => {
+  const at = "2026-10-26T10:00:00+03:00";
+
+  it("только непрочитанные чаты, где отказ поставил hh.ru; листает до конца или до limit", async () => {
+    const get = vi.fn(async (url: string) => url.includes("from=")
+      ? chatsJson([{ id: 6, state: "DISCARD", at, unread: 1 }, { id: 7, state: "DISCARD", at, unread: 1 }])
+      : chatsJson([
+        { id: 1, state: "DISCARD", at, unread: 2 },
+        { id: 2, state: "DISCARD", at },
+        { id: 3, state: "INVITATION", at, unread: 1 },
+        { id: 4, state: "RESPONSE", at, unread: 1 },
+        { id: 5, at, unread: 1 },
+      ], "p2"));
+
+    expect(await new ChatSource(get).unreadRejections(Infinity)).toEqual([1, 6, 7]);
+    expect(await new ChatSource(get).unreadRejections(2)).toEqual([1, 6]);
+    get.mockClear();
+    expect(await new ChatSource(get).unreadRejections(1)).toEqual([1]);
+    expect(get).toHaveBeenCalledTimes(1);
   });
 });
 
