@@ -37,6 +37,7 @@ async function tab(storage: MemoryStorage, self: number, opts: { open?: (id: num
     letters: new StaticTemplateProvider(() => ""),
     resumes: new ResumeSelector(logger),
     nav: { url: () => "https://hh.ru/", go: (to) => visited.push(to) },
+    probe: { check: async () => ({ state: "form" }) },
     tab: { self, isOpen: async (id) => opts.open?.(id) ?? true },
   });
   // init вкладки-владельца сразу открывает вакансию — с паузой перед переходом

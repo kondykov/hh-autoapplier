@@ -28,6 +28,9 @@ export const SELECTORS = {
   // Вариант ответа анкеты: label с input radio/checkbox и текстом (проверено вживую 2026-10-25)
   taskOption: 'label[data-qa="cell"]',
   taskOptionText: '[data-qa="cell-text-content"]',
+  // Пункт «Свой вариант» и поле его текста: поле есть в разметке всегда, но скрыто, пока пункт не выбран (#202; скрипты hh.ru 2026-12-22)
+  taskOwnInput: 'input[type="radio"][value="open"], input[type="checkbox"][value="open"]',
+  taskOwnField: 'textarea, input[type="text"]',
   radioInput: 'input[type="radio"]',
   checkboxInput: 'input[type="checkbox"]',
   vacancyResponseForm: "#RESPONSE_MODAL_FORM_ID",
@@ -38,6 +41,12 @@ export const SELECTORS = {
     '[data-qa="vacancy-serp__vacancy"], [data-qa="vacancy-description"], [data-qa*="similar"], [data-qa*="related"], [data-qa="task-body"], [data-qa="test-description"]',
 
   alreadyRespondedText: '[data-qa="already-responded-text"]',
+  // Блок «Резюме доставлено» после отклика без формы и письмо к нему вдогонку (#201; скрипты hh.ru 2026-12-22, вживую не снималось)
+  deliveredMark: '[data-qa^="responded-success"]',
+  lateLetterOpen: '[data-qa="responded-success-attach-cover-letter"], [data-qa="responded-success-attach-cover-letter-text"]',
+  lateLetterInput: 'form[id^="cover-letter-"] textarea',
+  lateLetterSubmit: '[data-qa="vacancy-response-letter-submit"]',
+  lateLetterSent: '[data-qa="cover-letter-after-send"]',
   // Где «Вы откликнулись» говорит не о текущей вакансии: карточки (в том числе похожие), описание, блоки похожих (#110)
   notCurrentVacancy:
     '[data-qa="vacancy-serp__vacancy"], [data-qa="vacancy-description"], [data-qa*="similar"], [data-qa*="related"]',
@@ -47,6 +56,10 @@ export const SELECTORS = {
   resumeOption: '[role="option"]',
   // Поле и картинка капчи hh.ru (/account/captcha, проверено 2026-10-24)
   captcha: '[data-qa="account-captcha-input"], [data-qa="account-captcha-picture"]',
+  // Окна страницы и капча стороннего сервиса в iframe (#203; окно «Пройдите капчу» — из скриптов hh.ru 2026-12-22)
+  dialog: '[role="dialog"], [aria-modal="true"], dialog[open]',
+  captchaFrame: 'iframe[src*="smartcaptcha"], iframe[src*="recaptcha"], iframe[src*="hcaptcha"]',
+  captchaBadge: '.grecaptcha-badge, [src*="size=invisible"]',
   responseRejectWarning: '[data-qa="response-reject-warning"]',
   titleDescription: '[data-qa="title-description"]',
 
@@ -83,6 +96,8 @@ export const SELECTORS = {
 export const TEXT_MARKERS = {
   coverLetterRequired: "Сопроводительное письмо обязательное",
   alreadyResponded: "Вы откликнулись",
+  delivered: "Резюме доставлено",
+  captcha: /пройдите капчу|подтверд(?:ить|ите), что вы не робот/i,
 } as const;
 
 // Дневной лимит откликов hh.ru (#96): ошибка negotiations-limit-exceeded. Разметка и текст — из скрипта и данных
