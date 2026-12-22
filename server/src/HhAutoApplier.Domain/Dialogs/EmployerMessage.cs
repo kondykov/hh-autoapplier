@@ -71,6 +71,10 @@ public partial class EmployerMessage
 
     public DateTimeOffset ReceivedAt { get; private set; }
 
+    // Когда в этом чате отказали впервые, если после отказа работодатель написал ещё (#91): разбор хранится только
+    // у последнего сообщения. null — отказа не было или отказ и есть последнее сообщение
+    public DateTimeOffset? RejectedAt { get; private set; }
+
     // null — ждёт разбора LLM
     public DialogKind? Kind { get; private set; }
 
@@ -132,9 +136,13 @@ public partial class EmployerMessage
         if (string.IsNullOrWhiteSpace(text))
             throw new DomainException("Пустое сообщение работодателя");
 
+        var wasRejection = IsRejection || Kind == DialogKind.Rejection;
         (VacancyId, Title, Company, HhState) = (vacancyId, Cut(title.Trim(), MaxTitle), Cut(company.Trim(), MaxTitle), hhState);
         if (messageId == MessageId)
             return false;
+
+        if (wasRejection)
+            RejectedAt ??= At;
 
         // hh.ru отдаёт время с поясом (+03:00), а Npgsql пишет в timestamptz только UTC
         (MessageId, Text, At, ReceivedAt) = (messageId, Cut(text.Trim(), MaxText), at.ToUniversalTime(), receivedAt);

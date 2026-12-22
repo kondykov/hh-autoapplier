@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using HhAutoApplier.Domain.Dialogs;
 
 namespace HhAutoApplier.Application.Dtos;
@@ -58,4 +59,31 @@ public record EmployerMessageDto
     public DateTimeOffset? ReplyAt { get; init; }
 
     public string? ReplyError { get; init; }
+
+    public static Expression<Func<EmployerMessage, EmployerMessageDto>> Projection { get; } = source => new EmployerMessageDto
+    {
+        ChatId = source.ChatId,
+        VacancyId = source.VacancyId,
+        MessageId = source.MessageId,
+        Title = source.Title,
+        Company = source.Company,
+        Text = source.Text,
+        At = source.At,
+        HhState = source.HhState,
+        Kind = source.Kind,
+        Summary = source.Summary,
+        SuggestedReply = source.SuggestedReply,
+        LlmModel = source.LlmModel,
+        HandledAt = source.HandledAt,
+        AutoReply = source.AutoReply,
+        AutoReplyError = source.AutoReplyError,
+        Reply = source.Reply,
+        ReplyState = source.ReplyState,
+        ReplyAt = source.ReplyAt,
+        ReplyError = source.ReplyError,
+    };
+
+    private static readonly Func<EmployerMessage, EmployerMessageDto> Map = Projection.Compile();
+
+    public static EmployerMessageDto From(EmployerMessage source) => Map(source);
 }

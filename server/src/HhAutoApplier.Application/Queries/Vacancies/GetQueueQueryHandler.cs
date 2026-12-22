@@ -9,7 +9,6 @@ namespace HhAutoApplier.Application.Queries.Vacancies;
 
 public class GetQueueQueryHandler(
     IAppDbContext db,
-    IExtractor<JobApplication, VacancyDto> extractor,
     ICurrentUser current
 ) : IQueryHandler<GetQueueQuery, IReadOnlyList<VacancyDto>>
 {
@@ -27,6 +26,6 @@ public class GetQueueQueryHandler(
 
         var rows = await q.OrderByDescending(a => a.Score).ThenByDescending(a => a.Vacancy.PublishedAt)
             .Take(Math.Clamp(query.Limit, 1, 200)).ToListAsync(ct);
-        return rows.Select(extractor.Extract).ToList();
+        return rows.Select(VacancyDto.From).ToList();
     }
 }

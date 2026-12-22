@@ -39,23 +39,23 @@ internal static class ReplyChange
     }
 }
 
-public class ApproveReplyCommandHandler(IAppDbContext db, IExtractor<EmployerMessage, EmployerMessageDto> extractor, ICurrentUser current, TimeProvider clock)
+public class ApproveReplyCommandHandler(IAppDbContext db, ICurrentUser current, TimeProvider clock)
     : ICommandHandler<ApproveReplyCommand, ChangeReplyResult>
 {
     public async Task<ChangeReplyResult> Handle(ApproveReplyCommand command, CancellationToken ct = default)
     {
         var change = await ReplyChange.ApplyAsync(db, current, command.ChatId, command.MessageId, message => message.ApproveReply(command.Text, clock.GetUtcNow()), ct);
-        return change.Match<ChangeReplyResult>(message => extractor.Extract(message), notFound => notFound, conflict => conflict);
+        return change.Match<ChangeReplyResult>(message => EmployerMessageDto.From(message), notFound => notFound, conflict => conflict);
     }
 }
 
-public class CancelReplyCommandHandler(IAppDbContext db, IExtractor<EmployerMessage, EmployerMessageDto> extractor, ICurrentUser current, TimeProvider clock)
+public class CancelReplyCommandHandler(IAppDbContext db, ICurrentUser current, TimeProvider clock)
     : ICommandHandler<CancelReplyCommand, ChangeReplyResult>
 {
     public async Task<ChangeReplyResult> Handle(CancelReplyCommand command, CancellationToken ct = default)
     {
         var change = await ReplyChange.ApplyAsync(db, current, command.ChatId, null, message => message.CancelReply(clock.GetUtcNow()), ct);
-        return change.Match<ChangeReplyResult>(message => extractor.Extract(message), notFound => notFound, conflict => conflict);
+        return change.Match<ChangeReplyResult>(message => EmployerMessageDto.From(message), notFound => notFound, conflict => conflict);
     }
 }
 
@@ -69,12 +69,12 @@ public class ClaimReplyCommandHandler(IAppDbContext db, ICurrentUser current, Ti
     }
 }
 
-public class ReportReplyCommandHandler(IAppDbContext db, IExtractor<EmployerMessage, EmployerMessageDto> extractor, ICurrentUser current, TimeProvider clock)
+public class ReportReplyCommandHandler(IAppDbContext db, ICurrentUser current, TimeProvider clock)
     : ICommandHandler<ReportReplyCommand, ChangeReplyResult>
 {
     public async Task<ChangeReplyResult> Handle(ReportReplyCommand command, CancellationToken ct = default)
     {
         var change = await ReplyChange.ApplyAsync(db, current, command.ChatId, command.MessageId, message => message.ReportReply(command.Sent, command.Error, clock.GetUtcNow()), ct);
-        return change.Match<ChangeReplyResult>(message => extractor.Extract(message), notFound => notFound, conflict => conflict);
+        return change.Match<ChangeReplyResult>(message => EmployerMessageDto.From(message), notFound => notFound, conflict => conflict);
     }
 }
