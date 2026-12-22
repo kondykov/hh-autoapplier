@@ -4,11 +4,15 @@ import type { Dialog, EmployerLink } from "../api/types";
 import { date, options } from "../format";
 import { path, type Route } from "../router";
 import { act, app, readOnly, scoped } from "../state";
-import { Badge, Button, Callout, Card, el, EmptyState, Field, Meta, PageHead, Quote, Result, Tabs, Toolbar, type Child, type Tone } from "@hh-autoapplier/ui";
+import { Badge, Button, Callout, Card, Disclosure, el, EmptyState, Field, LinkButton, Meta, PageHead, Quote, Result, Tabs, Toolbar, type Child, type Tone } from "@hh-autoapplier/ui";
 
 const KINDS: Record<string, string> = { Invitation: "Приглашение", Question: "Вопрос", Rejection: "Отказ", Other: "Прочее" };
 const KIND_TONES: Record<string, Tone> = { Invitation: "ok", Question: "accent" };
 const AUTO_REPLY: Record<string, string> = { Pending: "автоответ ждёт отправки", Sent: "автоответ отправлен", Unavailable: "автоответ невозможен" };
+
+// Счётчик раздела: сообщения без отказов и ссылки вне hh.ru, которые ждут действий (#185)
+export const openDialogs = (messages: Dialog[], links: EmployerLink[]) =>
+  messages.filter((m) => m.kind !== "Rejection").length + links.filter((link) => link.state === "Pending").length;
 
 export async function dialogs(route: Route): Promise<Child> {
   const external = route.query.get("tab") === "external";
@@ -23,7 +27,7 @@ export async function dialogs(route: Route): Promise<Child> {
     return [
       PageHead("Ответы работодателей"), tabs,
       pending.length ? pending.map(externalLinkCard) : EmptyState("Анкет и тестов, которые ждут действий, нет."),
-      resolved.length ? el("details", {}, el("summary", { textContent: "Обработанные ссылки" }), resolved.map(externalLinkCard)) : null,
+      resolved.length ? Disclosure(`Обработанные ссылки (${resolved.length})`, resolved.map(externalLinkCard)) : null,
     ];
   }
 
@@ -43,9 +47,7 @@ export async function dialogs(route: Route): Promise<Child> {
 }
 
 function externalLinkCard(link: EmployerLink): HTMLElement {
-  const open = Button("Открыть " + link.domain + " ↗", { kind: "primary", onClick: () => {
-    window.open(link.url, "_blank", "noopener,noreferrer");
-  } });
+  const open = LinkButton("Открыть " + link.domain, link.url, { kind: "primary" });
   const decision = (label: string, value: "Complete" | "Dismiss" | "Remind") =>
     Button(label, { onClick: async () => {
       const endpoint = "/api/dialogs/" + link.chatId + "/external-links/" + encodeURIComponent(link.key);

@@ -51,6 +51,7 @@ public static class DependencyInjection
             .AddEntityFrameworkStores<AppDbContext>()
             .AddSignInManager<AppSignInManager>()
             .AddErrorDescriber<RussianIdentityErrorDescriber>();
+        services.AddSingleton<LoginThrottle>();
         services.AddScoped<IUserService, UserService>();
 
         // Источники вакансий: новый агрегатор = своя реализация IVacancySource и регистрация здесь

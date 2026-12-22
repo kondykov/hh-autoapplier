@@ -222,6 +222,9 @@ public class AuthTests(ApiFactory factory) : IAsyncLifetime
         await LoggedIn("user@test.local", "new-password-1");
 
         Assert.Equal(HttpStatusCode.BadRequest, (await _api.PutAsJsonAsync($"/api/users/{id}/password", new { password = "short" })).StatusCode);
+        // Сброс пароля администратором открывает и вход, закрытый после неудачных попыток
+        for (var i = 0; i < 6; i++)
+            await Login("user@test.local", "wrong-password");
         Assert.Equal(HttpStatusCode.NoContent, (await _api.PutAsJsonAsync($"/api/users/{id}/password", new { password = "reset-password-1" })).StatusCode);
         await LoggedIn("user@test.local", "reset-password-1");
     }

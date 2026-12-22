@@ -141,6 +141,11 @@ export function Button(text: string, { kind, size, icon, iconOnly, type = "butto
   return b;
 }
 
+// Ссылка в виде кнопки: переход — ссылкой, а не window.open (средняя кнопка, «Копировать адрес», роль для чтения с экрана).
+// Открывает новую вкладку; значок «наружу» декоративный
+export const LinkButton = (text: string, href: string, { kind, size, title }: Pick<ButtonOptions, "kind" | "size" | "title"> = {}): HTMLAnchorElement =>
+  el("a", { className: cls("button with-icon", kind, size), href: safeUrl(href), target: "_blank", rel: "noopener noreferrer", title }, text, Icon("external", { size: 16 }));
+
 // Ряды кнопок: Actions — под карточкой, Toolbar — фильтры и формы в строку. flush — без внешних отступов, after — отступ сверху
 export const Actions = (children: Child[], { flush }: { flush?: boolean } = {}) => el("div", { className: cls("actions", flush && "flush") }, children);
 export const Toolbar = (children: Child[], { flush, after }: { flush?: boolean; after?: boolean } = {}) =>

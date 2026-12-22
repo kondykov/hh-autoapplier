@@ -28,7 +28,7 @@ public static class AuthSetup
             o.Cookie.Name = "hh_auth";
             o.Cookie.HttpOnly = true;
             o.Cookie.SameSite = SameSiteMode.Strict;
-            // HTTP только на 127.0.0.1; снаружи — TLS (#6)
+            // По HTTP — localhost и домашняя сеть; снаружи TLS завершает прокси, схему запроса даёт ProxySetup (#172)
             o.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
             o.ExpireTimeSpan = TimeSpan.FromDays(14);
             o.SlidingExpiration = true;

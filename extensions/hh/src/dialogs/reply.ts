@@ -34,8 +34,12 @@ export async function sendChatMessage(text: string, timeoutMs = DELAYS.longWait)
 
   input.focus();
   setNativeValue(input, text);
-  const send = qs<HTMLButtonElement>(SELECTORS.chatSend);
-  if (send && !send.disabled) await humanClick(send);
+  // Кнопку hh.ru рисует после появления текста, не сразу
+  const send = await waitFor(() => {
+    const button = qs<HTMLButtonElement>(SELECTORS.chatSend);
+    return button && !button.disabled ? button : null;
+  }, DELAYS.short);
+  if (send) await humanClick(send);
   else input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", code: "Enter", keyCode: 13, bubbles: true, cancelable: true }));
 
   const cleared = await waitFor(() => (qs<HTMLTextAreaElement>(SELECTORS.chatInput)?.value ?? "") === "" || undefined, DELAYS.retryNext);

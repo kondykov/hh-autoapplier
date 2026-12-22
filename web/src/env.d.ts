@@ -3,3 +3,9 @@ declare module "*.svg" {
   const url: string;
   export default url;
 }
+
+// Файл текстом (vitest): статика и шаблоны, которые сборка копирует как есть
+declare module "*?raw" {
+  const text: string;
+  export default text;
+}
