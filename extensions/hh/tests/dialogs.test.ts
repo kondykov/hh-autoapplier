@@ -142,6 +142,25 @@ describe("sendChatMessage", () => {
     expect(typed).toEqual(["Спасибо!"]);
   });
 
+  // Кнопка hh.ru (data-qa из скрипта страницы, 2026-12-22) появляется после ввода текста; рядом — отправка голосового
+  it("кнопка отправки появилась после ввода — нажимается она, а не голосовое сообщение", async () => {
+    renderInput(false);
+    const input = document.querySelector("textarea")!;
+    const box = input.parentElement!;
+    const clicked: string[] = [];
+    const addButton = (qa: string, onClick: () => void) => {
+      const button = document.createElement("button");
+      button.dataset.qa = qa;
+      button.onclick = () => { clicked.push(qa); onClick(); };
+      box.append(button);
+    };
+    addButton("record-complete", () => {});
+    input.addEventListener("input", () => { if (input.value) setTimeout(() => addButton("chatik-do-send-message", () => { input.value = ""; }), 50); });
+
+    expect(await run(sendChatMessage("Спасибо!"))).toEqual({ ok: true });
+    expect(clicked).toEqual(["chatik-do-send-message"]);
+  });
+
   it("поле не очистилось — не ушло", async () => {
     renderInput(false);
     expect(await run(sendChatMessage("Спасибо!"))).toMatchObject({ ok: false, error: expect.stringContaining("не ушло") });
