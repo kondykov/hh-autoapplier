@@ -20,11 +20,19 @@ self.addEventListener("notificationclick", event => {
     return;
   const target = new URL(path, self.location.origin).href;
   event.waitUntil((async () => {
-    for (const client of await self.clients.matchAll({ type: "window", includeUncontrolled: true })) {
-      if (client.url === target) {
-        await client.focus();
-        return;
-      }
+    const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    const exact = windows.find(client => client.url === target);
+    if (exact) {
+      await exact.focus();
+      return;
+    }
+    // Раздел не открыт — переходим в уже открытом окне приложения, а не плодим новые.
+    // navigate отказывает окну, которым этот worker не управляет, — тогда новое окно
+    for (const client of windows) {
+      try {
+        const focused = await client.focus();
+        if (await focused.navigate(target)) return;
+      } catch { /* следующее окно */ }
     }
     await self.clients.openWindow(target);
   })());
