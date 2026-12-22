@@ -1,7 +1,9 @@
+using HhAutoApplier.Application.Abstractions;
 using HhAutoApplier.Application.Commands.Telegram;
 using HhAutoApplier.Application.Dtos;
 using HhAutoApplier.Application.Errors;
 using HhAutoApplier.Application.Queries.Telegram;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace HhAutoApplier.Api.Controllers;
@@ -41,5 +43,28 @@ public class TelegramController : ApiController
     public async Task<IActionResult> Unlink([FromServices] UnlinkTelegramCommandHandler handler, CancellationToken ct)
     {
         return FromResult((await handler.Handle(new UnlinkTelegramCommand(), ct)).Value);
+    }
+
+    /// <summary>
+    /// Приём обновлений от Telegram (#145): вместо входа — секрет в заголовке. Ответ сразу, обработка — в фоне.
+    /// </summary>
+    /// <response code="401">Секрета нет или он чужой.</response>
+    /// <response code="404">Бот работает через polling.</response>
+    /// <response code="503">Очередь полна: Telegram повторит запрос.</response>
+    [HttpPost("webhook")]
+    [AllowAnonymous]
+    [RequestSizeLimit(1_000_000)]
+    [ApiExplorerSettings(IgnoreApi = true)]
+    public async Task<IActionResult> Webhook([FromServices] ITelegramWebhook webhook, CancellationToken ct)
+    {
+        if (!webhook.IsEnabled)
+            return NotFound();
+
+        // Секрет — до чтения тела: чужой запрос не разбирается
+        if (!webhook.IsTrusted(Request.Headers["X-Telegram-Bot-Api-Secret-Token"]))
+            return Unauthorized();
+
+        using var reader = new StreamReader(Request.Body);
+        return webhook.TryAccept(await reader.ReadToEndAsync(ct)) ? Ok() : StatusCode(StatusCodes.Status503ServiceUnavailable);
     }
 }

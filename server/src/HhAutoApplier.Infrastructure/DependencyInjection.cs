@@ -147,6 +147,8 @@ public static class DependencyInjection
         services.AddHttpClient(nameof(TelegramBot));
         services.AddSingleton<TelegramBot>();
         services.AddSingleton<ITelegramBot>(sp => sp.GetRequiredService<TelegramBot>());
+        services.AddSingleton<TelegramWebhook>();
+        services.AddSingleton<ITelegramWebhook>(sp => sp.GetRequiredService<TelegramWebhook>());
         services.AddHostedService<TelegramHostedService>();
 
         services.Configure<WebPushOptions>(config.GetSection(WebPushOptions.Section));
