@@ -92,6 +92,35 @@ public class EmployerRejectionsTests(ApiFactory factory) : IAsyncLifetime
         Assert.NotEqual(VacancyStatus.Skipped, await factory.WithDbAsync(db => db.JobApplications.Where(a => a.VacancyId == "3").Select(a => a.Status).SingleAsync()));
     }
 
+    // Работодатель отказал текстом, а потом написал ещё: отказ остаётся в истории со своей датой
+    [Fact]
+    public async Task ChatRejection_SurvivesNextMessage()
+    {
+        await Vacancies(("1", "Ромашка"), ("2", "Ромашка"));
+        await Json(await _admin.PostAsJsonAsync("/api/vacancies/1/status", new { status = "Applied" }));
+        await Json(await _admin.PostAsJsonAsync("/api/dialogs", new { chats = new[] { Chat(11, "1", "RESPONSE", 1, "Ромашка") } }));
+        await factory.WithDbAsync(async db =>
+        {
+            var message = await db.EmployerMessages.SingleAsync(m => m.ChatId == 11);
+            message.ApplyAnalysis(DialogKind.Rejection, "отказ", null, "test", At);
+            return await db.SaveChangesAsync();
+        });
+
+        await Json(await _admin.PostAsJsonAsync("/api/dialogs", new
+        {
+            chats = new[]
+            {
+                new { chatId = 11, vacancyId = "1", title = "Чат 11", company = "Ромашка", state = "RESPONSE", messageId = 111, text = "Удачи!", at = At.AddDays(5), fromEmployer = true },
+            },
+        }));
+
+        var rejections = await Rejections(_admin, "2");
+        Assert.Equal(1, rejections.GetProperty("count").GetInt32());
+        var item = rejections.GetProperty("items")[0];
+        Assert.Equal("Chat", item.GetProperty("kind").GetString());
+        Assert.Equal(At.AddDays(1), item.GetProperty("at").GetDateTimeOffset());
+    }
+
     [Fact]
     public async Task Card_WithoutCompany_HasNoHistory()
     {

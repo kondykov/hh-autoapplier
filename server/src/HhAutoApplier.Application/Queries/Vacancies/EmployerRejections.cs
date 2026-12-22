@@ -33,8 +33,8 @@ internal static class EmployerRejections
     private static async Task<List<Rejection>> LoadAsync(IAppDbContext db, Guid? owner, CancellationToken ct)
     {
         var messages = await db.EmployerMessages.AsNoTracking()
-            .Where(m => m.UserId == owner && (m.HhState == EmployerMessage.Rejected || m.Kind == DialogKind.Rejection))
-            .Select(m => new { m.VacancyId, m.Title, m.Company, m.At, Discard = m.HhState == EmployerMessage.Rejected })
+            .Where(m => m.UserId == owner && (m.HhState == EmployerMessage.Rejected || m.Kind == DialogKind.Rejection || m.RejectedAt != null))
+            .Select(m => new { m.VacancyId, m.Title, m.Company, At = m.RejectedAt ?? m.At, Discard = m.HhState == EmployerMessage.Rejected })
             .ToListAsync(ct);
         var chatVacancies = messages.Select(m => m.VacancyId).OfType<string>().Distinct().ToList();
         var applications = await db.JobApplications.AsNoTracking()
