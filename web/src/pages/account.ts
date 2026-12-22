@@ -48,7 +48,7 @@ export async function account(): Promise<Child> {
       items.map((t) => {
         const revoke = Button("Отозвать", { kind: "danger", onClick: async () => {
           if (await Confirm({ title: `Отозвать токен «${t.name}»?`, text: "Расширение с ним перестанет работать. Вернуть нельзя — только выпустить новый.", confirm: "Отозвать", kind: "danger" }))
-            return act(() => del(`/api/tokens/${t.id}`), () => { app.render(); return `Токен «${t.name}» отозван`; });
+            return act(() => del(`/api/tokens/${t.id}`), () => { void app.render(); return `Токен «${t.name}» отозван`; });
         } });
         return [t.name, el("span", { className: "mono", textContent: `${t.prefix}…` }), date(t.createdAt), t.revokedAt ? `отозван ${date(t.revokedAt)}` : revoke];
       }));
@@ -60,7 +60,7 @@ export async function account(): Promise<Child> {
     if (t.linked) {
       const unlink = Button("Отвязать", { kind: "danger", onClick: async () => {
         if (await Confirm({ title: "Отвязать Telegram?", text: "Уведомления перестанут приходить. Привязать заново — по новой ссылке.", confirm: "Отвязать", kind: "danger" }))
-          return act(() => del("/api/telegram"), () => { app.render(); return "Telegram отвязан"; });
+          return act(() => del("/api/telegram"), () => { void app.render(); return "Telegram отвязан"; });
       } });
       return Toolbar([`Привязан${t.username ? ` к @${t.username}` : ""} ${date(t.linkedAt)}`, unlink]);
     }

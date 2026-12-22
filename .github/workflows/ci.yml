@@ -31,6 +31,7 @@ jobs:
         env:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
 
+      - run: npm run lint
       - run: npm run typecheck
       - run: npm test
       # Расширение — extensions/hh/dist; без letter.local.txt сборка берёт письмо по умолчанию

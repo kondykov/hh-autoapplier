@@ -241,7 +241,7 @@ function navigate(url: string, { replace = false, render: draw = true }: { repla
   setStatus(session.viewedUser ? status.textContent ?? "" : "");
   window.scrollTo(0, 0);
   void loadCounts();
-  render();
+  void render();
 }
 
 async function loadUsers() {
@@ -325,7 +325,7 @@ document.addEventListener("click", (e) => {
   navigate(url.pathname + url.search);
 });
 
-window.addEventListener("popstate", () => { setStatus(session.viewedUser ? status.textContent ?? "" : ""); void loadCounts(); render(); });
+window.addEventListener("popstate", () => { setStatus(session.viewedUser ? status.textContent ?? "" : ""); void loadCounts(); void render(); });
 
 // Старые ссылки и закладки на якорях (/#review, /#vacancies/Queued) — на пути
 const legacy = legacyHashPath(location.hash);

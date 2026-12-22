@@ -49,7 +49,7 @@ function candidateForm(profile: Profile): HTMLFormElement {
     skills: [...rows.children].map((r) => (r as SkillRow).read()),
     desiredSalaryRub: desiredSalary.value ? Number(desiredSalary.value) : null,
     readyForTestTask: readyForTest.value === "" ? null : readyForTest.value === "true" }),
-  (saved) => { app.render(); return `Профиль кандидата сохранён: навыков ${saved.skills.length}`; }) },
+  (saved) => { void app.render(); return `Профиль кандидата сохранён: навыков ${saved.skills.length}`; }) },
   el("h2", { textContent: "Профиль кандидата" }),
   el("p", { className: "muted", textContent: "Общий для всех резюме. В письмо, оценку, ответы анкет и разбор ответов LLM получает общую часть и факты только по навыкам вакансии. Пишите только то, что было: это уходит работодателю от вашего имени." }),
   Field("Общая часть", general, { stacked: true }),
@@ -74,7 +74,7 @@ function resumeForm(r: Resume | null): HTMLFormElement {
   return Form({ submit: save, onSubmit: () => act(() => put<Resume>("/api/resumes", {
     name: inputs.name.value.trim(), match: inputs.match.value.trim(), keywords: lines(inputs.keywords.value),
     summary: inputs.summary.value.trim() || null, letterTemplate: inputs.letterTemplate.value.trim() || null,
-  }), (saved) => { app.render(); return `Резюме «${saved.name}» сохранено`; }) },
+  }), (saved) => { void app.render(); return `Резюме «${saved.name}» сохранено`; }) },
   el("h2", { textContent: r ? r.name : "Новый профиль резюме" }),
   FormGrid(
     Field("Название", inputs.name), Field("Совпадение", inputs.match), Field("Ключевые слова", inputs.keywords),
