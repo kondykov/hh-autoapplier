@@ -150,6 +150,10 @@ export const LinkButton = (text: string, href: string, { kind, size, title }: Pi
 export const Actions = (children: Child[], { flush }: { flush?: boolean } = {}) => el("div", { className: cls("actions", flush && "flush") }, children);
 export const Toolbar = (children: Child[], { flush, after }: { flush?: boolean; after?: boolean } = {}) =>
   el("div", { className: cls("bar", flush && "flush", after && "after") }, children);
+// Несколько рядов Actions с разным смыслом: первый — главные действия, последний — справа (пропуск с причиной). На телефоне — друг под другом через черту
+export const ActionGroups = (...groups: Child[][]) => el("div", { className: "action-groups" }, groups.map((group) => Actions(group, { flush: true })));
+// Шапка карточки с метками: название и метки на одной линии, не помещаются — метки переносятся вместе
+export const CardHead = (title: Node, ...pills: Child[]) => el("div", { className: "card-head" }, title, el("span", { className: "pills" }, pills));
 // Итог действия рядом с кнопками (текст меняет вызывающий)
 export const Result = (text = "") => el("span", { className: "result", textContent: text });
 
@@ -291,6 +295,12 @@ export const Chips = <T>(options: ChoiceOption<T>[], value: T, onChange: (value:
   el("div", { className: "chips", role: "group", "aria-label": label },
     label ? el("span", { className: "muted", textContent: label }) : null,
     choice(options, value, onChange, (o) => el("button", { disabled: !!o.disabled, title: o.title ?? "" }, o.color ? el("i", { style: `background:${o.color}` }) : null, o.label)));
+
+// Чип-переключатель: одно «да/нет» вместо пары вариантов
+export const ToggleChip = (text: string, on: boolean, onChange: (on: boolean) => void) =>
+  el("div", { className: "chips" }, el("button", { type: "button", className: on ? "on" : "", "aria-pressed": String(on), onclick: () => onChange(!on) }, text));
+// Filters — группы Chips в одну строку с переносом; на телефоне каждая — своя строка с прокруткой
+export const Filters = (...groups: Child[]) => el("div", { className: "filter-row" }, groups);
 
 // ── Stat, Meter, Funnel, Bars, RankList ───────────────────────────────
 export interface StatOptions {

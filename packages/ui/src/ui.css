@@ -106,12 +106,19 @@ button.with-icon, a.button.with-icon { display: inline-flex; align-items: center
 .actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: 10px; }
 .actions.flush { margin: 0; }
 .actions input { flex: 1 1 200px; min-width: 0; }
+.action-groups { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-5); margin-top: var(--sp-3); }
+.action-groups > .actions { flex: none; }
+.action-groups > .actions:last-child { flex: 1 1 320px; justify-content: flex-end; }
+.action-groups > .actions:empty, .action-groups .result:empty { display: none; }
 .result { align-self: center; font-weight: 600; color: var(--accent); }
 
 /* Card */
 .card { background: var(--card); border: 1px solid var(--border); border-radius: var(--r-lg); padding: var(--sp-4); margin-bottom: var(--sp-3); min-width: 0; }
 .card.tight { padding: 10px; }
 .decided { opacity: .55; }
+.card-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); margin-bottom: var(--sp-1); }
+.card-head > * { min-width: 0; }
+.card-head .pills { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1); }
 .meta { color: var(--muted); font-size: var(--fs); }
 .reason { font-size: var(--fs); margin-top: var(--sp-1); }
 
@@ -178,6 +185,11 @@ td.n, th.n { text-align: right; font-family: var(--mono); }
 .chips button { display: inline-flex; align-items: center; gap: 6px; font: 600 var(--fs-xs) var(--mono); color: var(--muted); }
 .chips button.on { color: var(--text); border-color: var(--accent); }
 .chips button:disabled { border-style: dashed; }
+.filter-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-5); margin-bottom: var(--sp-4); }
+.filter-row .chips { margin: 0; }
+/* Подпись — в своей колонке: перенесённые чипы и соседние строки стоят ровно под первым чипом */
+.filter-row .chips:has(> span) { padding-left: 54px; }
+.filter-row .chips > span { width: 48px; margin-left: -54px; }
 .chips i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
 
 /* Meter, Funnel */
@@ -253,8 +265,18 @@ td.n, th.n { text-align: right; font-family: var(--mono); }
   input[type=checkbox] { min-height: 0; }
   .bar > select, .bar > input:not([type=checkbox]) { flex: 1 1 100%; }
   .actions > button, .actions > a.button, .actions > input { flex: 1 1 100%; }
-  .actions > a.button { justify-content: center; }
+  .actions > a.button, .actions > .with-icon { justify-content: center; }
   .actions > .result { flex: 1 1 100%; text-align: center; }
+  .action-groups { flex-flow: column nowrap; gap: var(--sp-3); }
+  .action-groups > .actions:last-child { flex: none; }
+  .action-groups > .actions:not(:first-child) { border-top: 1px solid var(--border); padding-top: var(--sp-3); }
+  .filter-row { display: grid; grid-template-columns: minmax(0, 1fr); }
+  /* Группа — одна строка с прокруткой; выбранный чип первым, чтобы его было видно */
+  .filter-row .chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-right: calc(-1 * var(--sp-3)); padding-right: var(--sp-3); }
+  .filter-row .chips:has(> span) { padding-left: 0; }
+  .filter-row .chips > span { flex: none; margin-left: 0; order: -2; }
+  .filter-row .chips button { flex: none; white-space: nowrap; }
+  .filter-row .chips button.on { order: -1; }
   .seg button { min-height: 44px; min-width: 44px; }
   .toasts { bottom: calc(80px + env(safe-area-inset-bottom)); }
   /* StackTable → карточки «поле: значение» */

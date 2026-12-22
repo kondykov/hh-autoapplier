@@ -68,8 +68,6 @@ main { max-width: var(--page); margin: 0 auto; padding: var(--sp-5) var(--sp-4) 
 /* Разделы (#128): скелетон загрузки, виды и фильтры «Вакансий» */
 .page-skel { max-width: 360px; margin-bottom: var(--sp-4); }
 .views { margin-bottom: var(--sp-3); }
-.filters .chips { margin-bottom: var(--sp-2); }
-.filters { margin-bottom: var(--sp-3); }
 @media (max-width: 720px) {
   /* Виды — в одну строку с прокруткой, без переноса */
   .views { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: calc(-1 * var(--sp-3)); padding-inline: var(--sp-3); }

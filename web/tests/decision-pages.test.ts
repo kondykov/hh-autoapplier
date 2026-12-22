@@ -337,6 +337,24 @@ describe("Вакансии не с hh.ru: отклик делает челове
     expect(posts()).toHaveLength(0);
   });
 
+  it("без письма ряд кнопок тот же: копирование выключено, причина — в карточке", async () => {
+    await open("?view=manual", { ...habr, coverLetter: null });
+    expect(button("Скопировать письмо")!.disabled).toBe(true);
+    expect(card().textContent).toContain("письма пока нет");
+    expect([...card().querySelectorAll(".action-groups > .actions")].map((group) => [...group.querySelectorAll("a, button")].map((b) => b.textContent)))
+      .toEqual([["Открыть вакансию", "Скопировать письмо", "Я откликнулся"], ["Пропустить"]]);
+  });
+
+  it("фильтр по сайту — только когда есть выбор, скрытые — одним переключателем", async () => {
+    await open("?view=manual");
+    expect(document.querySelector("[aria-label=Сайт]")).toBeNull();
+    expect(button("Показать скрытые")!.getAttribute("aria-pressed")).toBe("false");
+    document.body.replaceChildren();
+    await open("?view=all&hidden=1");
+    expect(document.querySelector("[aria-label=Сайт]")).not.toBeNull();
+    expect(button("Показать скрытые")!.getAttribute("aria-pressed")).toBe("true");
+  });
+
   it("«Я откликнулся» отмечает отправленной только после подтверждения", async () => {
     await open("?view=manual");
     press("Я откликнулся");
@@ -347,6 +365,7 @@ describe("Вакансии не с hh.ru: отклик делает челове
     expect(posts()[0]).toMatchObject({ path: "/api/vacancies/habr-7/status", body: { status: "Applied" } });
     await vi.waitFor(() => expect(card().classList.contains("decided")).toBe(true));
     expect(button("Пропустить")).toBeUndefined();
+    expect(card().querySelector(".action-groups")!.textContent).toBe("отклик отмечен");
   });
 });
 
