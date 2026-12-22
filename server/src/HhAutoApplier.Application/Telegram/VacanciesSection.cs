@@ -221,7 +221,7 @@ public class VacanciesSection(
         rows.AddRange(Rows(actions, 3));
         var links = new List<BotButton> { new("📄 Описание", $"{Description}:{v.Id}:{context}") };
         if (SafeUrl(v.Url) is { } url)
-            links.Add(BotButton.Link("🔗 hh.ru", url));
+            links.Add(BotButton.Link($"🔗 {VacancySites.Get(v.Source).Title}", url));
         rows.Add(links);
         rows.Add([new BotButton("← К списку", $"{List}:{context}")]);
         return new BotMessage(CardText(v)) { Html = true, Rows = rows };
@@ -261,7 +261,7 @@ public class VacanciesSection(
 
     private static string Join(IEnumerable<string?> parts) => string.Join(" · ", parts.Where(p => !string.IsNullOrWhiteSpace(p)));
 
-    // Описание вакансии — на экране вместо карточки, «← Назад» возвращает к ней (r — к карточке проверки). Длинное — обрезано, полностью — на hh.ru
+    // Описание вакансии — на экране вместо карточки, «← Назад» возвращает к ней (r — к карточке проверки). Длинное — обрезано, полностью — на сайте вакансии
     public async Task<BotResult> DescriptionAsync(string id, string back, CancellationToken ct)
     {
         if ((await vacancy.Handle(new GetVacancyQuery(id), ct)).Value is not VacancyDto v)
@@ -272,7 +272,7 @@ public class VacanciesSection(
             text.Append(E($"Стек: {string.Join(", ", v.Stack)}")).Append('\n');
         text.Append('\n').Append(E(Cut(string.IsNullOrWhiteSpace(v.Description) ? "описания нет" : v.Description, 3500)));
         if (v.Description.Length > 3500)
-            text.Append($"\n\nПолностью — {Link("на hh.ru", v.Url)}");
+            text.Append($"\n\nПолностью — {Link($"на {VacancySites.Get(v.Source).Title}", v.Url)}");
         var backData = back == "r" ? $"{BotTexts.ReviewCard}:{v.Id}" : $"{Card}:{v.Id}:{ListContext.Parse(back)}";
         return BotResults.Show(new BotMessage(text.ToString()) { Html = true, Rows = [[new BotButton("← Назад", backData)]] });
     }

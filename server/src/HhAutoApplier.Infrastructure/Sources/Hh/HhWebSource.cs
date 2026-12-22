@@ -35,6 +35,8 @@ public class HhWebSource : IVacancySource
         _http.DefaultRequestHeaders.AcceptLanguage.ParseAdd("ru-RU,ru;q=0.9");
     }
 
+    public string Key => VacancySites.Hh;
+
     public string Name => "hh.ru";
 
     // 40 страниц по 50 вакансий

@@ -13,6 +13,7 @@ public class SearchExtractor : IExtractor<SearchProfile, SearchDto>
         Query = source.Query,
         Area = source.Area,
         ExtraParams = source.ExtraParams,
+        Sources = source.Sources,
         Enabled = source.Enabled,
         Rules = source.Rules,
     };
