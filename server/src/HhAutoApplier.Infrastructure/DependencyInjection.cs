@@ -10,6 +10,7 @@ using HhAutoApplier.Infrastructure.Collecting;
 using HhAutoApplier.Infrastructure.Identity;
 using HhAutoApplier.Infrastructure.Links;
 using HhAutoApplier.Infrastructure.Llm;
+using HhAutoApplier.Infrastructure.Organizations;
 using HhAutoApplier.Infrastructure.Persistence;
 using HhAutoApplier.Infrastructure.Sources.Habr;
 using HhAutoApplier.Infrastructure.Sources.Hh;
@@ -57,6 +58,9 @@ public static class DependencyInjection
         services.AddScoped<IUserService, UserService>();
 
         // Источники вакансий: новый агрегатор = своя реализация IVacancySource и регистрация здесь
+        // До первого HTTP-клиента: в текстах ошибок не должно быть логина и пароля прокси (#230)
+        var proxy = HiddenCredentialsProxy.UseByDefault();
+
         var hh = config.GetSection(HhOptions.Section);
         services.Configure<HhOptions>(hh);
         if (hh.GetValue("Enabled", true))
@@ -151,6 +155,31 @@ public static class DependencyInjection
             llmRoutes.ToDictionary(r => r.Key, r => new LlmEndpoint(r.Key, r.Value, sp.GetRequiredKeyedService<LlmBudget>(RouteClient(r.Key)))),
             llmConnections.Select(c => new LlmEndpoint(c.Key, c.Value, sp.GetRequiredKeyedService<LlmBudget>(ConnectionClient(c.Key)))).ToList()));
 
+        // Досье о компаниях (#189): своя обвязка или Gemini с поиском Google; лимит досье — свой счётчик
+        var organizations = (config.GetSection(OrganizationSearchOptions.Section).Get<OrganizationSearchOptions>() ?? new OrganizationSearchOptions()).Resolve(llmOptions);
+        services.AddKeyedSingleton(OrganizationSearchOptions.Section, (sp, _) => new LlmBudget(sp.GetRequiredService<TimeProvider>(),
+            UsedToday(sp, q => q.Where(c => c.Purpose == OrganizationResearch.Purpose))));
+        if (organizations.UsesGoogle)
+        {
+            services.AddHttpClient(GeminiOrganizationSearch.ClientName, client => client.Timeout = TimeSpan.FromSeconds(organizations.TimeoutSeconds));
+            services.AddTransient<IOrganizationSearch>(sp => new GeminiOrganizationSearch(
+                sp.GetRequiredService<IHttpClientFactory>().CreateClient(GeminiOrganizationSearch.ClientName), organizations,
+                sp.GetRequiredKeyedService<LlmBudget>(OrganizationSearchOptions.Section)));
+        }
+        else
+        {
+            services.AddHttpClient<CompanySiteReader>().ConfigurePrimaryHttpMessageHandler(PublicWebHandler.Create);
+            // Свой SearXNG рядом: прокси машины ему не нужен
+            services.AddHttpClient(nameof(WebSearchClient), client => client.Timeout = TimeSpan.FromSeconds(20))
+                .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { UseProxy = false, UseCookies = false, AllowAutoRedirect = false });
+            // Источника hh.ru нет, если сбор с него выключен (Hh:Enabled)
+            services.AddTransient<IOrganizationSearch>(sp => new OwnOrganizationSearch(sp.GetRequiredService<ILlmClient>(), sp.GetService<HhWebSource>(),
+                sp.GetRequiredService<CompanySiteReader>(),
+                new WebSearchClient(sp.GetRequiredService<IHttpClientFactory>().CreateClient(nameof(WebSearchClient)), organizations, sp.GetRequiredService<ILogger<WebSearchClient>>()),
+                organizations, sp.GetRequiredKeyedService<LlmBudget>(OrganizationSearchOptions.Section),
+                sp.GetRequiredService<IOptions<CollectorOptions>>(), sp.GetRequiredService<ILogger<OwnOrganizationSearch>>()));
+        }
+
         // Telegram: без токена бот выключен, уведомления не пишутся
         services.Configure<TelegramOptions>(config.GetSection(TelegramOptions.Section));
         // Логи этого клиента — только от Warning (appsettings): в адресе запроса Bot API — токен бота
@@ -182,7 +211,8 @@ public static class DependencyInjection
                 .OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToDictionary(h => h, _ => minTsifry, StringComparer.OrdinalIgnoreCase);
         }
-        services.AddSingleton(new LinkTargets(LinkTargets.Endpoints(telegramOn, llmWithKey.Select(o => o.BaseUrl)), HttpClient.DefaultProxy, gigaChatCertificates));
+        services.AddSingleton(new LinkTargets(LinkTargets.Endpoints(telegramOn,
+            llmWithKey.Select(o => o.BaseUrl).Concat(organizations.UsesGoogle && organizations.IsConfigured ? [organizations.BaseUrl] : [])), proxy.Inner, gigaChatCertificates));
         services.AddHostedService<LinkMonitorHostedService>();
 
         services.AddSingleton<CollectionProgress>();

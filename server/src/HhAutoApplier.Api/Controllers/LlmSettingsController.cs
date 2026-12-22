@@ -23,7 +23,7 @@ public class LlmSettingsController : ApiController
     }
 
     /// <summary>
-    /// Свои модели LLM по задачам (Evaluation, Letters, Questionnaires, Dialogs): имя подключения или null — как на сервере.
+    /// Свои модели LLM по задачам (Evaluation, Letters, Questionnaires, Dialogs, Organizations): имя подключения или null — как на сервере.
     /// Администратор — ?userId другого пользователя (только просмотр).
     /// </summary>
     [HttpGet("profile/llm")]

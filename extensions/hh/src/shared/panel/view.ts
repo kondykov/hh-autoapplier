@@ -86,6 +86,10 @@ export class PanelView {
     captcha.classList.add("ap-banner");
     captcha.hidden = true;
 
+    const outdated = tag(el("div", { className: "card tight ap-confirm", hidden: true },
+      el("div", ap("outdated-text")),
+      el("div", { className: "actions" }, tag(Button("Перезапустить расширение", { kind: "primary" }), "reload"))), "outdated");
+
     return [
       el("div", { className: "ap-hd" },
         el("span", { className: "ap-mark" }, mark, el("b", { textContent: accent })),
@@ -96,6 +100,7 @@ export class PanelView {
         tag(Button("Настройки расширения", { kind: "ghost", icon: "admin", iconOnly: true }), "options"),
         collapse),
       el("div", { className: "ap-modes", ...ap("modes") }, modes),
+      outdated,
       captcha,
       el("div", { className: "card tight ap-confirm", hidden: true, ...ap("confirm") },
         el("div", ap("confirm-text")),
@@ -122,10 +127,9 @@ export class PanelView {
         section("syncChatsLink",
           button("chats-sync-link", "Синхронизировать чаты"),
           hint("Откроет страницу откликов и чатов и передаст их на сервер.")),
-        section("oldTools",
-          el("details", { className: "ap-old" }, el("summary", { textContent: "Старые инструменты" }),
-            el("div", { className: "ap-hint ap-lead", textContent: "Открывают чаты с отказами по одному; отказы теперь разбирает сервер." }),
-            el("div", { className: "ap-row" }, button("rej-next", "Next Отказ"), button("rej-auto", "Авто-отказ"))))),
+        section("markRead", el("h3", { textContent: "Отказы" }),
+          button("mark-read", ""),
+          hint("Откроет в этой вкладке непрочитанные чаты с отказом, до 20 за раз. Вернуть их в непрочитанные может не получиться."))),
       el("section", { className: "ap-sec", hidden: true, ...ap("failures") },
         button("failures-open", ""),
         hint(`Страница ${site} после сбоя, без личных данных. Скачать — в настройках расширения.`)),
@@ -145,13 +149,13 @@ export class PanelView {
     click("queue-btn", () => ({ kind: "queue.toggle" }));
     click("chats-sync", () => ({ kind: "chats.sync" }));
     click("chats-sync-link", () => ({ kind: "chats.sync" }));
-    click("rej-next", () => ({ kind: "rejects.next" }));
-    click("rej-auto", () => ({ kind: "rejects.auto" }));
+    click("mark-read", () => ({ kind: "rejects.markRead" }));
 
     const collapse = this.$("collapse");
     collapse.hidden = !this.options.onCollapse;
     collapse.onclick = () => this.options.onCollapse?.();
 
+    click("reload", () => ({ kind: "extension.reload" }));
     click("waiting-skip", () => ({ kind: "queue.skip" }));
     click("waiting-open", () => ({ kind: "queue.reopen" }));
 
@@ -213,6 +217,9 @@ export class PanelView {
       button.setAttribute("aria-pressed", String(on));
     }
 
+    this.$("outdated").hidden = !state.outdated;
+    text("outdated-text", state.outdated ? `Файлы расширения обновлены до ${state.version}, но Chrome ещё выполняет ${state.outdated}. Перезапустите расширение, затем обновите вкладки ${this.options.site}.` : "");
+
     this.$("captcha").hidden = !state.captcha;
     text("step", state.step);
 
@@ -241,8 +248,10 @@ export class PanelView {
       const on = button.dataset.apSubmit === q.submitMode;
       button.classList.toggle("on", on);
       button.setAttribute("aria-pressed", String(on));
+      // Прежняя версия команду смены режима может не знать
+      button.disabled = !!state.outdated;
     }
-    text("submit-hint", SUBMIT_MODES.find((m) => m.mode === q.submitMode)!.title);
+    text("submit-hint", SUBMIT_MODES.find((m) => m.mode === q.submitMode)?.title ?? "");
     this.$("waiting").hidden = !q.waiting;
     text("waiting-text", q.waiting === "away"
       ? "Отклик не отправлен. Откройте форму снова или пропустите вакансию"
@@ -250,7 +259,8 @@ export class PanelView {
     this.$("waiting-open").hidden = q.waiting !== "away";
 
     text("thanks", `«Спасибо» на новые отказы: ${state.thanksOnReject ? "включено" : "выключено"} (в настройках)`);
-    this.$("rej-auto").textContent = state.rejectsActive ? "Стоп отказ" : "Авто-отказ";
+    const m = state.markingRead;
+    text("mark-read", m ? `Остановить: ${m.done} из ${m.total}` : "Отметить отказы прочитанными");
 
     this.$("failures").hidden = !state.failures;
     text("failures-open", `Снимки сбоев: ${state.failures}`);

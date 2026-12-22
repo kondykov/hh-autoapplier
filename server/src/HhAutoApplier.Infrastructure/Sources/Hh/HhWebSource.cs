@@ -104,6 +104,32 @@ public class HhWebSource : IVacancySource
         }
     }
 
+    // Карточка работодателя по его вакансии (#189): до двух страниц с обычной паузой сбора. null — вакансия или работодатель
+    // не открылись. Капча и отказы — SourceBlockedException, как у сбора: дальше не идём
+    public async Task<HhEmployer?> LoadEmployerAsync(string vacancyId, Func<CancellationToken, Task> pause, CancellationToken ct)
+    {
+        (int Id, string Category)? found;
+        try
+        {
+            using var vacancy = await LoadStateAsync($"vacancy/{vacancyId}", ct, vacancyPage: true);
+            found = vacancy is null ? null : HhPageParser.VacancyEmployer(vacancy.RootElement);
+        }
+        catch (Exception e) when (e is EmployerPageException or ForbiddenVacancyException)
+        {
+            // Закрытая вакансия и блокировка отвечают одинаково — 403: в обоих случаях больше ничего не запрашиваем
+            return null;
+        }
+
+        if (found is not { } employer)
+            return null;
+        if (HhEmployer.IsPersonal(employer.Category))
+            return new HhEmployer(employer.Id, "", employer.Category, "", "");
+
+        await pause(ct);
+        using var page = await LoadStateAsync($"employer/{employer.Id}", ct);
+        return page is null ? null : HhPageParser.ParseEmployer(page.RootElement);
+    }
+
     // null — 404. Капча, отказы и страница без данных (мягкий антибот, смена вёрстки) — SourceBlockedException:
     // такой ответ ничего не говорит о вакансии, по нему нельзя закрывать отклики как «вакансия недоступна»
     private async Task<JsonDocument?> LoadStateAsync(string url, CancellationToken ct, bool vacancyPage = false)

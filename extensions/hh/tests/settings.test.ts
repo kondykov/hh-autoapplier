@@ -28,6 +28,10 @@ describe("Конфиг: новые поля (#123)", () => {
 
     await storage.set("hh_autoapply_config", { panelMode: "sidebar" });
     expect((await loadConfig(storage)).panelMode).toBe("side");
+    await storage.set("hh_autoapply_config", { accent: "зелёный" });
+    expect((await loadConfig(storage)).accent).toBe("bordeaux");
+    await saveConfig(storage, { ...DEFAULT_CONFIG, accent: "blue" });
+    expect((await loadConfig(storage)).accent).toBe("blue");
   });
 });
 

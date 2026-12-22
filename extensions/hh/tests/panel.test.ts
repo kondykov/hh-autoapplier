@@ -3,6 +3,7 @@ import { MemoryStorage } from "../src/infra/storage";
 import { pageKindOf } from "../src/pages/page-kind";
 import { appendLog, emptyState, LOG_LIMIT, sectionsFor, type PanelCommand, type PanelState } from "../src/shared/panel/model";
 import { PageHost, pillText } from "../src/shared/panel/page-host";
+import { currentState } from "../src/shared/panel/protocol";
 import { PanelStore } from "../src/shared/panel/store";
 import { PanelView } from "../src/shared/panel/view";
 
@@ -44,12 +45,12 @@ describe("Действия по странице (#123)", () => {
     expect(sectionsFor("vacancy")).toEqual(["queue", "syncChatsLink"]);
   });
 
-  it("чаты: синхронизация главным действием, старые инструменты свёрнуты, очереди нет", () => {
-    expect(sectionsFor("chat")).toEqual(["syncChats", "oldTools"]);
+  it("чаты: синхронизация главным действием, ниже отметка отказов, очереди нет", () => {
+    expect(sectionsFor("chat")).toEqual(["syncChats", "markRead"]);
   });
 
   it("идущую очередь видно и на чатах — её можно остановить", () => {
-    expect(sectionsFor("chat", true)).toEqual(["queue", "syncChats", "oldTools"]);
+    expect(sectionsFor("chat", true)).toEqual(["queue", "syncChats", "markRead"]);
   });
 
   it("вкладка без hh.ru: открыть сайт и синхронизировать чаты", () => {
@@ -69,7 +70,7 @@ describe("Действия по странице (#123)", () => {
     const { view } = mount(state({ page: "search", importSearch: "dotnet" }));
     expect(visibleSections(view)).toEqual(["sendSearch", "queue", "syncChatsLink"]);
     view.update(state({ page: "chat" }));
-    expect(visibleSections(view)).toEqual(["syncChats", "oldTools"]);
+    expect(visibleSections(view)).toEqual(["syncChats", "markRead"]);
   });
 
   it("на кнопке выдачи — имя поиска; без поиска кнопка неактивна", () => {
@@ -83,16 +84,23 @@ describe("Действия по странице (#123)", () => {
     expect(button.disabled).toBe(true);
   });
 
-  it("кнопки отдают команды: очередь, чаты, проверка связи, вид, настройки, старые инструменты", () => {
+  it("кнопки отдают команды: очередь, чаты, проверка связи, вид, настройки, отметка отказов", () => {
     const { view, sent } = mount();
     view.$("queue-btn").click();
     view.$("chats-sync-link").click();
     view.$("server").click();
     view.$("options").click();
-    view.$("rej-auto").click();
+    view.$("mark-read").click();
     view.el.querySelector<HTMLButtonElement>('[data-ap-mode="pill"]')!.click();
-    expect(sent.map((c) => c.kind)).toEqual(["queue.toggle", "chats.sync", "server.check", "options.open", "rejects.auto", "mode"]);
+    expect(sent.map((c) => c.kind)).toEqual(["queue.toggle", "chats.sync", "server.check", "options.open", "rejects.markRead", "mode"]);
     expect(sent.at(-1)).toEqual({ kind: "mode", mode: "pill" });
+  });
+
+  it("отметка отказов: кнопка показывает ход и останавливает (#224)", () => {
+    const { view } = mount(state({ page: "chat" }));
+    expect(view.$("mark-read").textContent).toBe("Отметить отказы прочитанными");
+    view.update(state({ page: "chat", markingRead: { done: 3, total: 12 } }));
+    expect(view.$("mark-read").textContent).toBe("Остановить: 3 из 12");
   });
 
   it("очередь: прогресс, лимиты и сводка сервера; кнопка — запуск или остановка", () => {
@@ -129,6 +137,43 @@ describe("Действия по странице (#123)", () => {
     expect(view.$("server-label").textContent).toBe("0.4.1");
     expect(view.$("server-dot").className).toContain("ok");
     expect(view.$("version").textContent).toBe("vdev");
+  });
+});
+
+// Файлы расширения заменили, а Chrome выполняет прежнюю версию (#226)
+describe("Страница работает на прежней версии расширения", () => {
+  const old = (dryRun: boolean) => {
+    const { submitMode: _, ...queue } = state().queue;
+    return currentState(state({ outdated: "0.11.1", queue: { ...queue, dryRun } as unknown as PanelState["queue"] }));
+  };
+  const chosen = (view: PanelView) => [...view.el.querySelectorAll<HTMLElement>("[data-ap-submit].on")].map((b) => b.dataset.apSubmit);
+
+  it("режим виден настоящий: выключенный пробный — «Авто», подпись ему соответствует", () => {
+    const { view } = mount();
+    view.update(old(false));
+    expect(chosen(view)).toEqual(["auto"]);
+    expect(view.$("submit-hint").textContent).toContain("отправляет отклики само");
+    view.update(old(true));
+    expect(chosen(view)).toEqual(["dry"]);
+  });
+
+  it("панель предлагает перезапуск, режим не переключается; без расхождения плашки нет", () => {
+    const { view, sent } = mount(old(true));
+    expect(view.$("outdated").hidden).toBe(false);
+    expect(view.$("outdated-text").textContent).toContain("0.11.1");
+    expect([...view.el.querySelectorAll<HTMLButtonElement>("[data-ap-submit]")].every((b) => b.disabled)).toBe(true);
+    view.$("reload").click();
+    expect(sent).toEqual([{ kind: "extension.reload" }]);
+    view.update(state());
+    expect(view.$("outdated").hidden).toBe(true);
+    expect(view.el.querySelector<HTMLButtonElement>("[data-ap-submit]")!.disabled).toBe(false);
+  });
+
+  it("неизвестный режим не роняет панель: остальное обновляется", () => {
+    const { view } = mount();
+    view.update(state({ failures: 3, queue: { ...state().queue, submitMode: "новый" as never } }));
+    expect(view.$("submit-hint").textContent).toBe("");
+    expect(view.$("failures-open").textContent).toBe("Снимки сбоев: 3");
   });
 });
 

@@ -5,8 +5,8 @@ import { path, type Route } from "../router";
 import { me } from "../state";
 import { currentTheme, setTheme, type Theme } from "../theme";
 import {
-  ActionGroups, Actions, Badge, Bars, Button, Callout, Caption, Card, CardHead, Checks, Chips, Confirm, Count, Disclosure, el, EmptyState, Field, Filters, Form, FormGrid, Funnel, Icon, ICONS, KeyHints, LinkButton, Meta, Meter,
-  Menu, Note, PageHead, Pill, Pre, Quote, RankList, Result, Secret, Segmented, Sheet, SheetLinks, Skeleton, StackTable, Stat, Stats, Strong, Tabs, Toast, ToggleChip,
+  ActionGroups, Actions, Badge, Bars, Button, Callout, Caption, Card, CardHead, CardTop, Checks, Chips, Confirm, Count, Disclosure, el, EmptyState, Facts, Field, Filters, Form, FormGrid, Funnel, Icon, ICONS, KeyHints, LinkButton, Meta, Meter,
+  Menu, Note, PageHead, Pill, Pre, Quote, RankList, Result, SandboxFrame, Secret, Segmented, Sheet, SheetLinks, Skeleton, SplitRow, SplitView, StackTable, Stat, Stats, Strong, Tabs, Toast, ToggleChip,
   FilterList, PickRow, SelectionBar, type PickElement, Alert, CommandPalette, SearchButton,
   type Child, type MenuElement, type PaletteElement, type SelectionBarElement, type SheetElement,
 } from "@hh-autoapplier/ui";
@@ -124,6 +124,16 @@ function kitGallery(): HTMLElement {
       el("div", { className: "cols narrow-left" },
         Card({}, FilterList([{ href: KIT, label: "Все", count: 12, active: true }, { href: KIT, label: "Стек не совпадает", count: 7 }, { href: KIT, label: "Офис / переезд", count: 3 }, { href: KIT, label: "Прочее", count: 2 }], { max: 12, label: "Группы" })),
         Card({}, pickBar, picks))),
+    sec("SplitView, CardTop, Facts",
+      SplitView(
+        el("div", {}, ...["Backend-разработчик C#", "Инженер-программист .NET"].map((title, i) => {
+          const row = SplitRow({ href: KIT, title, score: 88 - i * 17, flag: i ? "отказывал 2 раза" : null, meta: ["Пример Софт", "Москва", "Удалённо"], aside: "от 250 000 ₽", onSelect: () => Toast(title) });
+          if (!i) row.setAttribute("aria-current", "true");
+          return row;
+        })),
+        Card({ head: CardTop({ score: 88, title: el("h2", { textContent: "Backend-разработчик C#" }), sub: "Пример Софт · Москва", aside: "от 250 000 ₽", pills: [Pill("в очереди")] }) },
+          Facts([["Формат", "Удалённо"], ["Опыт", "от 3 до 6 лет"], ["Откликов", "91 → 98", "было и стало"], ["Пустое не показано", null]])),
+        { label: "Пример списка", back: "← К списку", onBack: () => Toast("К списку") })),
     sec("StackTable",
       Card({}, StackTable([{ title: "Поиск" }, { title: "Собрано", num: true }, { title: "Отправлено", num: true }, { title: "Конверсия", num: true }, { title: "" }],
         [["dotnet-remote", 20, 3, "15%", Button("Открыть", { size: "sm" })], ["backend-msk", 3, 0, "0%", Button("Открыть", { size: "sm" })]]),
@@ -138,7 +148,8 @@ function kitGallery(): HTMLElement {
     sec("Тексты",
       Callout("Callout — вывод LLM или итог разбора."), Quote("Quote — сообщение работодателя как есть."), Note("Note — служебная пометка (демо, задел)."),
       el("p", {}, "Secret: ", Secret("hh_pat_xxxxxxxx")),
-      Disclosure("Disclosure — раскрывающийся блок", Pre("Pre — длинный текст\nс переносами строк.")), Meta(["Meta", Strong("Strong — главное значение"), "части через точку", "пустые пропускаются", null])),
+      Disclosure("Disclosure — раскрывающийся блок", Pre("Pre — длинный текст\nс переносами строк.")), Meta(["Meta", Strong("Strong — главное значение"), "части через точку", "пустые пропускаются", null]),
+      SandboxFrame("<p>SandboxFrame — чужая разметка в изолированном фрейме</p>", { label: "Пример SandboxFrame" })),
     sec("Toast, Confirm, Sheet, Menu",
       row("Toast", Button("Итог", { onClick: () => { Toast("«C# разработчик»: в очереди", { tone: "ok" }); } }),
         Button("С «Отменить»", { onClick: () => { Toast("Вакансия скрыта", { undo: () => Toast("Возвращена") }); } }),

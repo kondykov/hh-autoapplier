@@ -13,6 +13,7 @@ import { dashboard } from "./pages/dashboard";
 import { dialogs, openDialogs } from "./pages/dialogs";
 import { kit } from "./pages/kit";
 import { llm } from "./pages/llm";
+import { organizations } from "./pages/organizations";
 import { overview } from "./pages/overview";
 import { review } from "./pages/review";
 import { searches } from "./pages/searches";
@@ -20,6 +21,7 @@ import { system } from "./pages/system";
 import { vacancies } from "./pages/vacancies";
 import { isAppLink, legacyHashPath, parseRoute, path, renamedPath, type Route, type RouteName } from "./router";
 import { act, app, page, scoped, session, setStatus } from "./state";
+import { watchNav } from "./fit-nav";
 import { cycleTheme, initThemeButton, themeLabel } from "./theme";
 import { Alert, Button, Callout, Caption, Card, CommandPalette, Count, el, Icon, Menu, MenuItems, nodes, SearchButton, setIconSprite, Sheet, SheetLinks, TabBar, Tabs, type Child,
   type MenuElement, type MenuEntry, type NavAlert, type NavItem, type PaletteElement, Skeleton } from "@hh-autoapplier/ui";
@@ -34,7 +36,7 @@ const nav = byId<HTMLElement>("nav");
 const tabbar = byId<HTMLElement>("tabbar");
 const viewAs = byId<HTMLSelectElement>("view-as");
 
-const routes: Record<RouteName, (route: Route, watch: WatchView) => Promise<Child>> = { dashboard, overview, vacancies, review, dialogs, searches, candidate, account, system, llm, kit };
+const routes: Record<RouteName, (route: Route, watch: WatchView) => Promise<Child>> = { dashboard, overview, vacancies, organizations, review, dialogs, searches, candidate, account, system, llm, kit };
 
 const counts = { review: 0, dialogs: 0 };
 // «!» у LLM (#128) — по «Требует внимания» обзора LLM
@@ -74,6 +76,7 @@ function accountItems(route?: RouteName): MenuEntry[] {
   const theme = themeLabel();
   return [
     { label: "Аккаунт", icon: "user", href: account(), active: route === "account" },
+    { label: "Оформление", icon: "sun", href: account("appearance") },
     { label: "Пароль", icon: "lock", href: account("password") },
     { label: "Токены расширения", icon: "key", href: account("tokens") },
     { label: "Telegram", icon: "send", href: account("telegram") },
@@ -297,6 +300,7 @@ async function showSession(user: Me) {
 const push = openFromPush(view, navigate, () => session.me !== null);
 Object.assign(app, { render, showLogin, navigate, loadUsers });
 initThemeButton(byId<HTMLButtonElement>("theme"));
+watchNav(nav.closest<HTMLElement>(".top")!, nav);
 
 loginForm.onsubmit = async (e) => {
   e.preventDefault();

@@ -3,16 +3,19 @@
 import { api, post } from "../api/http";
 import type { LetterRequest, LlmConnection, LlmProviders, Search, Vacancy } from "../api/types";
 import { connectionState } from "./llm";
-import { date, isManual, plural, responsesPill, salary, sourcePill, SOURCES, STATUSES, vacancyRegions } from "../format";
+import { date, isManual, plural, responses, salary, sourcePill, SOURCES, STATUSES, vacancyRegions } from "../format";
 import type { WatchView } from "../live-refresh";
+import { companyLink } from "./organizations";
 import { path, type Route } from "../router";
 import { act, app, readOnly, scoped } from "../state";
-import { ActionGroups, Actions, Button, Card, CardHead, Chips, Confirm, Disclosure, el, Filters, LinkButton, Menu, Meta, PageHead, Pill, Pre, Result, safeUrl, StackTable, Strong, Tabs, Toast, ToggleChip, Toolbar, type Child } from "@hh-autoapplier/ui";
+import { ActionGroups, Actions, Button, Card, CardTop, Chips, Confirm, Disclosure, el, Facts, Filters, LinkButton, Menu, Meta, PageHead, Pill, Pre, Result, safeUrl, SplitRow, SplitView, StackTable, Tabs, Toast, ToggleChip, Toolbar, type Child } from "@hh-autoapplier/ui";
+import { undoable } from "../undo";
 import { liveField, liveVacancyList } from "./live-vacancy-list";
 
 // Подключения LLM сервера — для «Оценить заново через» на карточках текущего списка
 let connections: LlmConnection[] = [];
-import { undoable } from "../undo";
+// Вакансия, открытая в подробностях: остальные карточки списка скрыты, но живут — с черновиком и итогом решения
+let shownId: string | undefined;
 
 // Виды списка: статус вида — фильтр запроса; «Все» — любой статус, остальные статусы выбираются чипами
 export const VIEWS = [
@@ -39,6 +42,8 @@ export interface VacancyFilter {
   skip: number;
   // Текст в названии или компании (#141; переход из палитры Ctrl+K); нет — не ищем
   q?: string;
+  // Открытая вакансия (#222); нет — первая в списке, на телефоне — сам список
+  id?: string;
 }
 
 export const VACANCY_PAGE = 50;
@@ -53,7 +58,7 @@ export function parseVacancyFilter(query: URLSearchParams): VacancyFilter {
   const view: ViewId = isView(viewParam) ? viewParam : status ? (VIEWS.find((v) => v.status === status)?.id ?? "all") : "queued";
   const skip = Math.max(0, Math.floor(Number(query.get("skip")) || 0));
   return { view, status: view === "all" ? status : "", search: query.get("search") ?? "", hidden: ["1", "true"].includes(query.get("hidden") ?? ""), skip,
-    q: query.get("q")?.trim() || undefined, source: (query.get("source") ?? "") in SOURCES ? query.get("source")! : undefined };
+    q: query.get("q")?.trim() || undefined, id: query.get("id") || undefined, source: (query.get("source") ?? "") in SOURCES ? query.get("source")! : undefined };
 }
 
 // Фильтр → адрес раздела: только непустые части, статус — только в виде «Все»
@@ -65,6 +70,7 @@ export function vacancyFilterPath(f: VacancyFilter): string {
   if (f.source) query.set("source", f.source);
   if (f.q) query.set("q", f.q);
   if (f.skip > 0) query.set("skip", String(f.skip));
+  if (f.id) query.set("id", f.id);
   return `/vacancies?${query}`;
 }
 
@@ -93,11 +99,11 @@ export async function vacancies(route: Route, watch: WatchView): Promise<Child> 
   ]);
   connections = providers?.providers ?? [];
   // Смена вида и страницы — новая запись в истории («назад» возвращает), фильтры — на месте текущей
-  const go = (next: Partial<VacancyFilter>, replace = true) => app.navigate(vacancyFilterPath({ ...f, skip: 0, ...next }), { replace });
+  const go = (next: Partial<VacancyFilter>, replace = true) => app.navigate(vacancyFilterPath({ ...f, skip: 0, id: undefined, ...next }), { replace });
 
   // Пока все поиски — только на hh.ru, лишней вкладки и фильтра нет
   const otherSites = f.view === "manual" || !!f.source || searches.some((s) => s.sources?.some((source) => source !== "hh"));
-  const views = Tabs(VIEWS.filter((v) => v.id !== "manual" || otherSites).map((v) => ({ href: vacancyFilterPath({ ...f, view: v.id, status: "", skip: 0 }), label: v.label, active: v.id === f.view })), { label: "Виды" });
+  const views = Tabs(VIEWS.filter((v) => v.id !== "manual" || otherSites).map((v) => ({ href: vacancyFilterPath({ ...f, view: v.id, status: "", skip: 0, id: undefined }), label: v.label, active: v.id === f.view })), { label: "Виды" });
   views.classList.add("views");
   const siteOptions = Object.entries(SOURCES).filter(([value]) => f.view !== "manual" || value !== "hh");
   const chips = Filters(
@@ -118,15 +124,78 @@ export async function vacancies(route: Route, watch: WatchView): Promise<Child> 
     el("span", { className: "muted", textContent: count ? `${f.skip + 1}–${f.skip + count}` : "" }),
   ], { after: true }) : null;
 
+  // Слева строки, справа карточка выбранной (#222). Карточки всех вакансий страницы остаются в узле, чтобы живое обновление
+  // сохраняло черновики и итоги решений, как раньше; видна одна
   const list = el("div");
+  const rows = el("div");
+  let selected = f.id;
+  let current = items;
+  const link = (id?: string) => vacancyFilterPath({ ...f, id });
+  const cards = () => [...list.querySelectorAll<HTMLElement>("[data-live-vacancy]")];
+  const show = () => {
+    // Карточка вне списка (черновик, решённая) тоже может быть открыта
+    const ids = cards().map((card) => card.dataset.liveVacancy!);
+    const found = selected !== undefined && ids.includes(selected);
+    shownId = found ? selected : ids[0];
+    split.classList.toggle("open", found);
+    for (const card of cards()) card.hidden = card.dataset.liveVacancy !== shownId;
+    for (const row of rows.children) {
+      const id = (row as HTMLElement).dataset.row;
+      if (id === shownId) row.setAttribute("aria-current", "true");
+      else row.removeAttribute("aria-current");
+      row.classList.toggle("decided", cards().some((card) => card.dataset.liveVacancy === id && card.classList.contains("decided")));
+    }
+  };
+  let listTop = savedTop();
+  const select = (id: string) => {
+    const opening = !split.classList.contains("open");
+    // Место в списке — в записи истории: вернуться к нему можно и «← К списку», и «Назад» браузера
+    if (opening) history.replaceState({ listTop: window.scrollY }, "");
+    listTop = opening ? window.scrollY : listTop;
+    selected = id;
+    // «Назад» браузера возвращает к списку: первое открытие — новая запись, переход между вакансиями — на месте
+    app.navigate(link(id), { replace: !opening, render: false });
+    show();
+    split.querySelector(".split-detail")?.scrollTo?.({ top: 0 });
+    if (narrow()) split.scrollIntoView?.({ block: "start" });
+  };
+  const back = () => {
+    selected = undefined;
+    app.navigate(link(), { replace: true, render: false });
+    show();
+    window.scrollTo(0, listTop);
+  };
+  const split = SplitView(rows, list, { label: "Список вакансий", back: "← К списку", onBack: back });
+  const renderRows = () => {
+    const focused = (document.activeElement as HTMLElement | null)?.dataset.row;
+    const known = new Set(current.map((v) => v.id));
+    // Черновик вышедшей из списка вакансии: строка остаётся, иначе к нему не вернуться
+    const left = cards().filter((card) => !known.has(card.dataset.liveVacancy!)).map((card) => vacancyById.get(card.dataset.liveVacancy!)).filter((v) => v !== undefined);
+    rows.replaceChildren(...[...current, ...left].map((v) => vacancyRow(v, link(v.id), () => select(v.id), f.view === "all")));
+    if (focused) [...rows.children].find((row): row is HTMLElement => (row as HTMLElement).dataset.row === focused)?.focus({ preventScroll: true });
+  };
+  const vacancyById = new Map<string, Vacancy>();
   const update = liveVacancyList(list, vacancyCard, { empty: "Ничего нет." });
+  const refresh = (fresh: Vacancy[]) => {
+    const before = current.findIndex((v) => v.id === shownId);
+    for (const v of fresh) vacancyById.set(v.id, v);
+    current = fresh;
+    const changed = update(fresh);
+    // Открытая ушла из списка (отправлена, решена в другом месте) — на её месте следующая; на телефоне — снова список
+    if (shownId && !cards().some((card) => card.dataset.liveVacancy === shownId)) selected = split.classList.contains("open") && narrow() ? undefined : fresh[Math.min(before, fresh.length - 1)]?.id;
+    renderRows();
+    show();
+    return changed;
+  };
   const pagination = el("div", {}, pager(items.length));
-  update(items);
+  refresh(items);
+  // Решение и отмена меняют карточку — строка гаснет и возвращается вместе с ней
+  new MutationObserver(() => { renderRows(); show(); }).observe(list, { subtree: true, childList: true, attributes: true, attributeFilter: ["class"] });
   let pageCount = items.length;
   watch(async (signal) => {
     const fresh = await load(signal);
     signal.throwIfAborted();
-    const changed = update(fresh);
+    const changed = refresh(fresh);
     if (fresh.length === pageCount) return changed;
     pageCount = fresh.length;
     const nextPager = pager(pageCount);
@@ -134,7 +203,21 @@ export async function vacancies(route: Route, watch: WatchView): Promise<Child> 
     else pagination.replaceChildren();
     return true;
   });
-  return [PageHead("Вакансии"), views, chips, list, pagination];
+  // Узел встаёт на страницу после возврата отсюда — прокрутка следующим кадром
+  if (!f.id && listTop) requestAnimationFrame(() => window.scrollTo(0, listTop));
+  return [PageHead("Вакансии"), views, chips, split, pagination];
+}
+
+const savedTop = () => (history.state as { listTop?: number } | null)?.listTop ?? 0;
+const narrow = () => window.matchMedia?.("(max-width: 720px)").matches ?? false;
+const score = (v: Vacancy) => v.llmScore ?? v.score;
+const rejectionsText = (v: Vacancy) => v.employerRejections ? `отказывал ${plural(v.employerRejections.count, "раз", "раза", "раз")}` : null;
+
+// В виде «Все» статусы разные — статус первым в строке
+function vacancyRow(v: Vacancy, href: string, onSelect: () => void, withStatus: boolean): HTMLElement {
+  const row = SplitRow({ href, title: v.title, score: score(v), flag: rejectionsText(v), meta: [withStatus && statusText(v, v.status), v.company, vacancyRegions(v), v.workFormat], aside: salary(v), onSelect });
+  row.dataset.row = v.id;
+  return row;
 }
 
 // Решения по вакансии вне ручной проверки: пропущенную или упавшую — снова в очередь, ожидающую — пропустить (забыть).
@@ -163,7 +246,7 @@ function manualActions(v: Vacancy, onApplied: () => string): Child[] {
       Toast("Письмо выделено — скопируйте Ctrl+C");
     }
   } });
-  const applied = Button("Я откликнулся", { kind: "ok", onClick: async () => {
+  const applied = Button("Я откликнулся", { onClick: async () => {
     if (!await Confirm({ title: "Отметить отклик отправленным?", text: `«${v.title}» перейдёт в «Отправлено». Вернуть нельзя.`, confirm: "Я откликнулся" })) return;
     return act(() => post(vacancyPath(v, "status"), { status: "Applied" }), onApplied);
   } });
@@ -236,9 +319,19 @@ function vacancyActions(v: Vacancy, pill: HTMLElement): HTMLElement | null {
       if (v.status !== "Queued") return once(run, done);
       return undoable(run, { done, undo: () => post(vacancyPath(v, "status"), { status: "Queued" }), undone: undoTo("снова в очереди"), onUndone: restore });
     } });
+    // Причину спрашиваем после «Пропустить…» (#222); черновик причины после живого обновления открывает её снова
+    const cancel = Button("Отмена", { onClick: () => { reason.value = ""; ask(false); open.focus(); } });
+    const open = Button("Пропустить…", { kind: "danger", onClick: () => { ask(true); reason.focus(); } });
+    const ask = (on: boolean) => { open.hidden = on; [reason, skip, cancel].forEach((node) => { node.hidden = !on; }); };
+    reason.addEventListener("change", () => { if (reason.value) ask(true); });
+    reason.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") skip.click();
+      if (e.key === "Escape") cancel.click();
+    });
+    ask(false);
     const row = v.status === "Queued" && isManual(v)
-      ? ActionGroups(manualActions(v, () => close("отклик отмечен", "Applied")), [reason, skip, result])
-      : Actions([reason, skip, result]);
+      ? ActionGroups(manualActions(v, () => close("отклик отмечен", "Applied")), [open, reason, skip, cancel, result])
+      : Actions([open, reason, skip, cancel, result]);
     return row;
   }
   return null;
@@ -259,7 +352,7 @@ export function letterRequestsBlock(v: Vacancy): HTMLElement | null {
 // Прежние отказы работодателя по другим вакансиям (#91): метка в шапке и список под ней. Только справка, на отбор не влияет
 export function rejectionsPill(v: Vacancy): HTMLElement | null {
   const r = v.employerRejections;
-  return r ? Pill(`отказывал ${plural(r.count, "раз", "раза", "раз")}`,
+  return r ? Pill(rejectionsText(v)!,
     { tone: "warn", title: `Отказы этого работодателя по другим вакансиям, последний — ${date(r.lastAt)}. Работодатель определяется по названию` }) : null;
 }
 
@@ -282,16 +375,20 @@ function letterText(letter: string): HTMLElement {
 
 function vacancyCard(v: Vacancy): HTMLElement {
   const pill = Pill(statusText(v, v.status));
-  return Card({ as: "article", "data-live-vacancy": v.id, tabIndex: -1,
-    head: CardHead(el("h2", {}, el("a", { href: safeUrl(v.url), target: "_blank", rel: "noopener", textContent: v.title, title: "Открыть вакансию" })), pill, sourcePill(v),
-      responsesPill(v), rejectionsPill(v), v.hiddenAt ? Pill("скрыта") : null, v.vacancyArchived ? Pill("в архиве") : null),
-    meta: [v.company, vacancyRegions(v), salary(v) && Strong(salary(v)!), v.workFormat, v.workExperience && `опыт: ${v.workExperience}`, Strong(`балл ${v.llmScore ?? v.score}`), v.resumeProfile && `резюме ${v.resumeProfile}`, v.searchName && `поиск ${v.searchName}`, v.appliedAt && `отклик ${date(v.appliedAt)}`] },
+  const onSite = responses(v);
+  return Card({ as: "article", "data-live-vacancy": v.id, tabIndex: -1, hidden: shownId !== undefined && shownId !== v.id,
+    head: CardTop({ score: score(v), sub: [v.company, vacancyRegions(v)].filter(Boolean).join(" · "), aside: salary(v) ?? "зарплата не указана",
+      title: el("h2", {}, el("a", { href: safeUrl(v.url), target: "_blank", rel: "noopener", textContent: v.title, title: "Открыть вакансию" })),
+      pills: [pill, sourcePill(v), rejectionsPill(v), v.hiddenAt ? Pill("скрыта") : null, v.vacancyArchived ? Pill("в архиве") : null] }) },
   // Вакансия общая: даты — когда её нашли впервые и когда она встретилась в сборе или импорте последний раз (#70)
-  Meta([v.collectedAt && `найдена ${date(v.collectedAt)}`, v.lastSeenAt && `встречалась ${date(v.lastSeenAt)}`, v.status === "Queued" && isManual(v) && !v.coverLetter && "письма пока нет"]),
+  Facts([["Формат", v.workFormat], ["Опыт", v.workExperience], onSite && ["Откликов", onSite.text, onSite.title], ["Резюме", v.resumeProfile], ["Поиск", v.searchName],
+    ["Отклик", v.appliedAt && date(v.appliedAt)], ["Найдена", v.collectedAt && date(v.collectedAt)], ["Встречалась", v.lastSeenAt && date(v.lastSeenAt)]]),
+  companyLink(v.company),
   v.statusReason || v.llmReason ? el("div", { className: "reason", textContent: v.statusReason ?? v.llmReason }) : null,
   rejectionsBlock(v),
   letterRequestsBlock(v),
-  v.coverLetter ? Disclosure("Письмо", letterText(v.coverLetter)) : null,
+  v.coverLetter ? Disclosure("Письмо", letterText(v.coverLetter), { open: true })
+    : v.status === "Queued" && isManual(v) ? Meta("письма пока нет") : null,
   v.history?.length ? Disclosure(`История (${v.history.length})`,
     StackTable([{ title: "Когда" }, { title: "Статус" }, { title: "Причина" }], v.history.map((h) => [date(h.at), STATUSES[h.to] ?? h.to, h.reason ?? ""]))) : null,
   vacancyActions(v, pill));

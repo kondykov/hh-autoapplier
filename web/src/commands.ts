@@ -23,6 +23,7 @@ export const SECTIONS: Section[] = [
   { route: "review", title: "Проверка", icon: "review", tab: true, count: "review" },
   { route: "dialogs", title: "Ответы", icon: "dialogs", tab: true, count: "dialogs" },
   { route: "vacancies", title: "Вакансии", icon: "vacancies", tab: true },
+  { route: "organizations", title: "Организации", icon: "organization" },
   // LLM (#127) — по концепту после «Вакансий»; на телефоне — в «Ещё»
   { route: "llm", title: "LLM", icon: "llm" },
   { route: "searches", title: "Поиски", icon: "search" },
