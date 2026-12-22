@@ -1,7 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Dashboard } from "../src/api/types";
 import { ago, responsesPill } from "../src/format";
-import { competitionRows, delta, funnelRows, seriesBars } from "../src/pages/dashboard-data";
+import { competitionRows, delta, funnelRows, seriesBars, savedPeriod, savePeriod } from "../src/pages/dashboard-data";
 
 const NOW = new Date("2026-11-18T12:00:00Z").getTime();
 
@@ -106,5 +106,24 @@ describe("метка числа откликов (#148)", () => {
     const both = responsesPill({ responsesAtCollect: 156, responsesAtApply: 180 });
     expect(both?.textContent).toBe("откликов 156 → 180");
     expect(both?.title).toBe("откликов на hh.ru при сборе: 156; перед своим откликом: 180");
+  });
+});
+
+describe("период дашборда (#197)", () => {
+  afterEach(() => { localStorage.clear(); vi.unstubAllGlobals(); });
+
+  it("помнит выбор, без него и с чужим значением — 30 дней", () => {
+    expect(savedPeriod()).toBe(30);
+    savePeriod(7);
+    expect(savedPeriod()).toBe(7);
+    localStorage.setItem("dashboardPeriod", "365");
+    expect(savedPeriod()).toBe(30);
+  });
+
+  it("хранилище недоступно — 30 дней без ошибки", () => {
+    const denied = () => { throw new Error("denied"); };
+    vi.stubGlobal("localStorage", { getItem: denied, setItem: denied, clear: () => undefined });
+    expect(() => savePeriod(90)).not.toThrow();
+    expect(savedPeriod()).toBe(30);
   });
 });
