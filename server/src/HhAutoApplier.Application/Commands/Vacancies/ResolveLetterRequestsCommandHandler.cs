@@ -3,14 +3,12 @@ using HhAutoApplier.Application.Cqrs;
 using HhAutoApplier.Application.Dtos;
 using HhAutoApplier.Application.Errors;
 using HhAutoApplier.Domain;
-using HhAutoApplier.Domain.Applications;
 using Microsoft.EntityFrameworkCore;
 
 namespace HhAutoApplier.Application.Commands.Vacancies;
 
 public class ResolveLetterRequestsCommandHandler(
     IAppDbContext db,
-    IExtractor<JobApplication, VacancyDto> extractor,
     TimeProvider clock,
     ICurrentUser current
 ) : ICommandHandler<ResolveLetterRequestsCommand, ResolveLetterRequestsResult>
@@ -35,6 +33,6 @@ public class ResolveLetterRequestsCommandHandler(
         }
 
         await db.SaveChangesAsync(ct);
-        return extractor.Extract(application);
+        return VacancyDto.From(application);
     }
 }

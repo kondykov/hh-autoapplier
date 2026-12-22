@@ -3,14 +3,12 @@ using HhAutoApplier.Application.Cqrs;
 using HhAutoApplier.Application.Dtos;
 using HhAutoApplier.Application.Errors;
 using HhAutoApplier.Domain;
-using HhAutoApplier.Domain.Candidates;
 using Microsoft.EntityFrameworkCore;
 
 namespace HhAutoApplier.Application.Commands.Candidates;
 
 public class ChangeSavedAnswerCommandHandler(
     IAppDbContext db,
-    IExtractor<SavedAnswer, SavedAnswerDto> extractor,
     TimeProvider clock,
     ICurrentUser current
 ) : ICommandHandler<ChangeSavedAnswerCommand, ChangeSavedAnswerResult>
@@ -31,6 +29,6 @@ public class ChangeSavedAnswerCommandHandler(
         }
 
         await db.SaveChangesAsync(ct);
-        return extractor.Extract(saved);
+        return SavedAnswerDto.From(saved, clock.GetUtcNow());
     }
 }

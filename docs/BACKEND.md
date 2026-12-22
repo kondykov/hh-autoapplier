@@ -8,7 +8,7 @@ ASP.NET Core 10 + PostgreSQL. Собирает вакансии, фильтру�
 server/
   src/HhAutoApplier.Domain          агрегаты Vacancy, JobApplication, SearchProfile, ResumeProfile; value objects Salary, FilterRules;
                                     доменные сервисы VacancyEvaluator, ResumePicker, StackExtractor (без зависимостей)
-  src/HhAutoApplier.Application     Commands/ и Queries/ по фичам (команда + обработчик), Dtos/, Extractors/,
+  src/HhAutoApplier.Application     Commands/ и Queries/ по фичам (команда + обработчик), Dtos/ (маппинг — From и Projection),
                                     Errors/, порты Abstractions/ (IAppDbContext, IVacancySource)
   src/HhAutoApplier.Infrastructure  EF Core (Npgsql, Configurations/, миграции, DbSeeder); Sources/Hh — источник hh.ru;
                                     Collecting/ — фоновый сбор по расписанию; Telegram/ — бот (приём обновлений и отправка уведомлений)

@@ -1,14 +1,12 @@
 using HhAutoApplier.Application.Abstractions;
 using HhAutoApplier.Application.Cqrs;
 using HhAutoApplier.Application.Dtos;
-using HhAutoApplier.Domain.Applications;
 using Microsoft.EntityFrameworkCore;
 
 namespace HhAutoApplier.Application.Queries.Vacancies;
 
 public class GetVacanciesQueryHandler(
     IAppDbContext db,
-    IExtractor<JobApplication, VacancyDto> extractor,
     ICurrentUser current
 ) : IQueryHandler<GetVacanciesQuery, GetVacanciesResult>
 {
@@ -48,7 +46,7 @@ public class GetVacanciesQueryHandler(
 
         var rows = await q.OrderByDescending(a => a.Vacancy.PublishedAt)
             .Skip(Math.Max(query.Skip, 0)).Take(take).ToListAsync(ct);
-        var cards = await RegionalVacancyVariants.EnrichAsync(db, scope.AsT0, rows.Select(extractor.Extract).ToList(), ct);
+        var cards = await RegionalVacancyVariants.EnrichAsync(db, scope.AsT0, rows.Select(VacancyDto.From).ToList(), ct);
         return await EmployerRejections.EnrichAsync(db, scope.AsT0, cards, ct);
     }
 }

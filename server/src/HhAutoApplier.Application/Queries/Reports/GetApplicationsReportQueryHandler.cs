@@ -10,7 +10,6 @@ namespace HhAutoApplier.Application.Queries.Reports;
 
 public class GetApplicationsReportQueryHandler(
     IAppDbContext db,
-    IExtractor<JobApplication, VacancyDto> extractor,
     ICurrentUser current
 ) : IQueryHandler<GetApplicationsReportQuery, ApplicationsReportResult>
 {
@@ -30,7 +29,7 @@ public class GetApplicationsReportQueryHandler(
             .OrderByDescending(a => a.AppliedAt).ToListAsync(ct);
 
         if (!string.Equals(query.Format, "csv", StringComparison.OrdinalIgnoreCase))
-            return rows.Select(extractor.Extract).ToList();
+            return rows.Select(VacancyDto.From).ToList();
 
         return new FileDto(ToCsv(rows), "text/csv; charset=utf-8", "applications.csv");
     }

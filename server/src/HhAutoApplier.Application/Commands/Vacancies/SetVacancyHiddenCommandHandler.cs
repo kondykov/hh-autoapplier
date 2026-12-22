@@ -3,13 +3,11 @@ using HhAutoApplier.Application.Cqrs;
 using HhAutoApplier.Application.Dtos;
 using HhAutoApplier.Application.Errors;
 using HhAutoApplier.Domain;
-using HhAutoApplier.Domain.Applications;
 
 namespace HhAutoApplier.Application.Commands.Vacancies;
 
 public class SetVacancyHiddenCommandHandler(
     IAppDbContext db,
-    IExtractor<JobApplication, VacancyDto> extractor,
     TimeProvider clock,
     ICurrentUser current
 ) : ICommandHandler<SetVacancyHiddenCommand, SetVacancyHiddenResult>
@@ -33,6 +31,6 @@ public class SetVacancyHiddenCommandHandler(
         }
 
         await db.SaveChangesAsync(ct);
-        return extractor.Extract(application);
+        return VacancyDto.From(application);
     }
 }

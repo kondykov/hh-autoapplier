@@ -10,7 +10,6 @@ namespace HhAutoApplier.Application.Commands.Candidates;
 
 public class SaveCandidateProfileCommandHandler(
     IAppDbContext db,
-    IExtractor<CandidateProfile, CandidateProfileDto> extractor,
     ICurrentUser current
 ) : ICommandHandler<SaveCandidateProfileCommand, SaveCandidateProfileResult>
 {
@@ -34,6 +33,6 @@ public class SaveCandidateProfileCommandHandler(
         }
 
         await db.SaveChangesAsync(ct);
-        return extractor.Extract(profile);
+        return CandidateProfileDto.From(profile);
     }
 }
