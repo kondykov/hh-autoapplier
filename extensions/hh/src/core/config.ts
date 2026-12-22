@@ -25,6 +25,8 @@ export interface AppConfig {
   rejectionReply: string;
   // «Спасибо» на новые отказы при синхронизации чатов (#123): галочка на странице настроек
   thanksOnReject: boolean;
+  // Вводить и отправлять в чаты hh.ru ответы, подтверждённые в веб-интерфейсе или Telegram (#48, решение владельца 2026-12-22)
+  sendApprovedReplies: boolean;
   // Вид панели (#123): боковая панель браузера, плавающая на странице или плашка; связь со страницей у всех одна
   panelMode: PanelMode;
 }
@@ -42,6 +44,7 @@ export const DEFAULT_CONFIG: AppConfig = {
   queueDryRun: true,
   rejectionReply: "Спасибо за ответ и удачи в поиске!",
   thanksOnReject: true,
+  sendApprovedReplies: true,
   panelMode: "side",
 };
 
@@ -67,6 +70,7 @@ function fromSaved(saved: Partial<AppConfig>): AppConfig {
     queueDryRun: saved.queueDryRun ?? DEFAULT_CONFIG.queueDryRun,
     rejectionReply: saved.rejectionReply ?? DEFAULT_CONFIG.rejectionReply,
     thanksOnReject: saved.thanksOnReject ?? DEFAULT_CONFIG.thanksOnReject,
+    sendApprovedReplies: saved.sendApprovedReplies ?? DEFAULT_CONFIG.sendApprovedReplies,
     panelMode: isPanelMode(saved.panelMode) ? saved.panelMode : DEFAULT_CONFIG.panelMode,
   };
 }

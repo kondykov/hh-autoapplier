@@ -430,6 +430,22 @@ public class TelegramSectionsTests(ApiFactory factory) : IAsyncLifetime
         Assert.Equal("Чат не найден", (await Press(UserChat, "dc:21:0:o")).Notice);
         Assert.Equal("Чат не найден", (await Press(UserChat, "dh:21:0:o")).Notice);
         Assert.Equal("Чат не найден", (await Press(UserChat, "handled:21")).Notice);
+        Assert.Equal("Чат не найден", (await Press(UserChat, "ds:21:210:0:o")).Notice);
+
+        // Черновик с [заглушкой] не подтвердить (#48); готовый — «Отправить этот ответ», до отправки можно отменить
+        Assert.DoesNotContain(card.Buttons, b => b.Data.StartsWith("ds:"));
+        await Json(await _admin.PostAsJsonAsync("/api/dialogs", new { chats = new[] { new { chatId = 21, vacancyId = "1", title = "C# 1", company = "Acme", state = "INTERVIEW", messageId = 211, text = "Завтра в 12?", at = at.AddHours(1), fromEmployer = true } } }));
+        factory.Llm.Answers.Enqueue("""{"kind": "invitation", "summary": "звонок в 12", "reply": "Спасибо, буду."}""");
+        await InScope(sp => sp.GetRequiredService<HhAutoApplier.Application.Commands.Dialogs.AnalyzeDialogsCommandHandler>()
+            .Handle(new HhAutoApplier.Application.Commands.Dialogs.AnalyzeDialogsCommand()));
+        card = (await Press(OwnerChat, "dc:21:0:o")).Screen!;
+        Assert.Contains("изменились", (await Press(OwnerChat, "ds:21:210:0:o")).Notice);
+        var approved = await Press(OwnerChat, Assert.Single(card.Buttons, b => b.Data == "ds:21:211:0:o").Data);
+        Assert.Contains("ждёт отправки", approved.Screen!.Text);
+        Assert.Equal("Спасибо, буду.", await factory.WithDbAsync(db => db.EmployerMessages.Where(m => m.ChatId == 21).Select(m => m.Reply).SingleAsync()));
+        Assert.DoesNotContain(approved.Screen.Buttons, b => b.Data.StartsWith("dh:"));
+        card = (await Press(OwnerChat, Assert.Single(approved.Screen.Buttons, b => b.Data.StartsWith("dx:")).Data)).Screen!;
+        Assert.Contains(card.Buttons, b => b.Data.StartsWith("ds:"));
 
         var handled = await Press(OwnerChat, Assert.Single(card.Buttons, b => b.Data.StartsWith("dh:")).Data);
         Assert.Equal("Обработано", handled.Notice);

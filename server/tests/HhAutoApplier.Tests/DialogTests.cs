@@ -70,7 +70,7 @@ public class DialogTests
         Assert.Null(closed.HandledAt);
 
         var manual = Message("DISCARD");
-        manual.UserReplied(Now);
+        manual.UserReplied("Спасибо", Now);
         Assert.Equal(AutoReplyState.None, manual.AutoReply);
         Assert.NotNull(manual.HandledAt);
     }
@@ -159,5 +159,89 @@ public class DialogTests
         Assert.Contains("реплика-60.", prompt);
         Assert.DoesNotContain("реплика-50.", prompt);
         Assert.True(prompt.Length < 8000);
+    }
+
+    private static EmployerMessage Approved(string text = "Да, 7 лет")
+    {
+        var message = Message("RESPONSE");
+        message.ApplyAnalysis(DialogKind.Question, "спрашивают опыт", "[ваш опыт]", "m", Now);
+        message.ApproveReply(text, Now);
+        return message;
+    }
+
+    [Fact]
+    public void Reply_ApprovedClaimedOnceSent()
+    {
+        var message = Approved(" Да,\r\n7 лет ");
+        Assert.Equal((ReplyState.Approved, "Да,\n7 лет"), (message.ReplyState, message.Reply));
+
+        // Без «забрать» успех не засчитывается; забрать можно один раз
+        Assert.Throws<DomainException>(() => message.ReportReply(true, null, Now));
+        Assert.Equal("Да,\n7 лет", message.ClaimReply(Now));
+        Assert.Throws<DomainException>(() => message.ClaimReply(Now));
+        Assert.Throws<DomainException>(() => message.CancelReply(Now));
+        Assert.Throws<DomainException>(() => message.ApproveReply("другой", Now.AddMinutes(1)));
+
+        message.ReportReply(true, null, Now);
+        Assert.Equal(ReplyState.Sent, message.ReplyState);
+        Assert.NotNull(message.HandledAt);
+        // Поздний отчёт о неудаче не отменяет отправленное, второй раз на то же сообщение не ответить
+        message.ReportReply(false, "вкладка закрылась", Now);
+        Assert.Equal(ReplyState.Sent, message.ReplyState);
+        Assert.Throws<DomainException>(() => message.ApproveReply("ещё раз", Now));
+    }
+
+    [Theory]
+    [InlineData("Удобно [удобное время]")]
+    [InlineData("   ")]
+    public void Reply_PlaceholderOrEmpty_NotApproved(string text) =>
+        Assert.Throws<DomainException>(() => Message("RESPONSE").ApproveReply(text, Now));
+
+    [Fact]
+    public void Reply_FailedOrStuck_ApprovedAgain()
+    {
+        var failed = Approved();
+        failed.ReportReply(false, "переписка закрыта", Now);
+        Assert.Equal((ReplyState.Failed, "переписка закрыта", "Да, 7 лет"), (failed.ReplyState, failed.ReplyError, failed.Reply));
+        failed.ApproveReply("Да", Now);
+        Assert.Null(failed.ReplyError);
+
+        var stuck = Approved();
+        stuck.ClaimReply(Now);
+        stuck.ApproveReply("Да", Now + EmployerMessage.SendingTimeout);
+        Assert.Equal(ReplyState.Approved, stuck.ReplyState);
+    }
+
+    [Fact]
+    public void Reply_NewEmployerMessage_NeedsNewApproval_TextKept()
+    {
+        var message = Approved();
+        message.Receive("100", "C#", "Acme", 2, "Вопрос снят", Now, "RESPONSE", Now, true);
+        Assert.Equal((ReplyState.Failed, "Да, 7 лет"), (message.ReplyState, message.Reply));
+        Assert.Throws<DomainException>(() => message.ClaimReply(Now));
+
+        // Прежний ответ ушёл, пришло новое сообщение — новый круг
+        var sent = Approved();
+        sent.ClaimReply(Now);
+        sent.ReportReply(true, null, Now);
+        sent.Receive("100", "C#", "Acme", 2, "Отлично", Now, "RESPONSE", Now, true);
+        Assert.Equal((ReplyState.None, null), (sent.ReplyState, sent.Reply));
+    }
+
+    [Fact]
+    public void Reply_FoundInChat_Sent_OwnOtherAnswerCancels()
+    {
+        var lost = Approved("Да,\n7 лет");
+        lost.ClaimReply(Now);
+        lost.UserReplied("Да, 7 лет", Now);
+        Assert.Equal(ReplyState.Sent, lost.ReplyState);
+
+        var manual = Approved();
+        manual.UserReplied("Ответил сам", Now);
+        Assert.Equal((ReplyState.None, null), (manual.ReplyState, manual.Reply));
+
+        var handled = Approved();
+        handled.MarkHandled(Now);
+        Assert.Equal(ReplyState.None, handled.ReplyState);
     }
 }

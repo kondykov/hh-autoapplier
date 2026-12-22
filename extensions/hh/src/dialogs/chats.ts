@@ -40,6 +40,11 @@ export interface WritePossibility {
   reason: string | null;
 }
 
+export interface ChatState {
+  write: WritePossibility;
+  history: ChatHistoryMessage[];
+}
+
 interface RawMessage {
   id?: number;
   creationTime?: string;
@@ -168,6 +173,13 @@ export class ChatSource {
   // Последние сообщения чата; GET не помечает их прочитанными
   async history(chatId: number): Promise<ChatHistoryMessage[]> {
     return parseHistory(await this.chatData(chatId));
+  }
+
+  // Можно ли писать и последние сообщения — перед отправкой ответа и после неё (#48). Вкладка новая: id соискателя — из списка чатов
+  async state(chatId: number): Promise<ChatState> {
+    this.applicantId ??= parseChats(await this.get(`${CHATIK}/chats?do_not_track_session_events=true`)).applicantId;
+    const data = await this.chatData(chatId);
+    return { write: parseWritePossibility(data), history: parseHistory(data) };
   }
 
   private chatData(chatId: number): Promise<unknown> {

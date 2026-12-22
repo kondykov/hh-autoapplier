@@ -87,7 +87,7 @@ public class ImportDialogsCommandHandler(IAppDbContext db, ICurrentUser current,
             else if (message is not null && chat.MessageId != message.MessageId)
             {
                 // После сообщения работодателя написал сам пользователь
-                message.UserReplied(now);
+                message.UserReplied(chat.Text, now);
             }
         }
 
