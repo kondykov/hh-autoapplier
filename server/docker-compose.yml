@@ -107,10 +107,21 @@ services:
       Llm__Routes__Dialogs__BaseUrl: ${LLM_DIALOGS_BASE_URL:-}
       Llm__Routes__Dialogs__ApiKey: ${LLM_DIALOGS_API_KEY:-}
       Llm__Routes__Dialogs__Model: ${LLM_DIALOGS_MODEL:-}
+      Llm__Routes__Organizations__Provider: ${LLM_ORGANIZATIONS_PROVIDER:-}
+      Llm__Routes__Organizations__BaseUrl: ${LLM_ORGANIZATIONS_BASE_URL:-}
+      Llm__Routes__Organizations__ApiKey: ${LLM_ORGANIZATIONS_API_KEY:-}
+      Llm__Routes__Organizations__Model: ${LLM_ORGANIZATIONS_MODEL:-}
+      # Досье о компаниях (#189): пустой ключ — от подключения Gemini из llm-providers.env, если оно есть
+      OrganizationSearch__Enabled: ${ORGANIZATION_SEARCH_ENABLED:-true}
+      OrganizationSearch__Engine: ${ORGANIZATION_SEARCH_ENGINE:-own}
+      OrganizationSearch__WebSearchUrl: ${ORGANIZATION_SEARCH_WEB_URL:-}
+      OrganizationSearch__ApiKey: ${ORGANIZATION_SEARCH_API_KEY:-}
+      OrganizationSearch__Model: ${ORGANIZATION_SEARCH_MODEL:-}
+      OrganizationSearch__DailyRequestLimit: ${ORGANIZATION_SEARCH_DAILY_LIMIT:-20}
       # Исходящий прокси машины (#5, #84): с российского IP Groq и Telegram напрямую недоступны. Пусто — без прокси.
       # hh.ru в исключениях по умолчанию: сбор не зависит от VPN
       HTTPS_PROXY: ${HTTPS_PROXY:-}
-      NO_PROXY: ${NO_PROXY:-hh.ru,.hh.ru,db,localhost,127.0.0.1}
+      NO_PROXY: ${NO_PROXY:-hh.ru,.hh.ru,career.habr.com,api.giga.chat,db,localhost,127.0.0.1}
     extra_hosts:
       # Прокси на самом сервере: host.docker.internal — адрес хоста на docker0
       - "host.docker.internal:host-gateway"
@@ -120,6 +131,20 @@ services:
     volumes:
       # Ключи подписи cookie: вне тома при каждом up --build слетают сессии входа
       - dpkeys:/home/app/.aspnet/DataProtection-Keys
+
+  # Свой поиск отзывов и новостей для досье (#189). Включается COMPOSE_PROFILES=search в .env, порт наружу не публикуется.
+  # Поисковики меняют вёрстку: перестал находить — обновить образ
+  searxng:
+    image: ${SEARXNG_IMAGE:-searxng/searxng@sha256:56b2e6d3c3d1ba7dc91d85404a84fadf9138e7ccb88bdd55571f2840390354e6}
+    profiles: ["search"]
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      SEARXNG_SECRET: ${SEARXNG_SECRET:-}
+      # По умолчанию образ слушает IPv6 и без него не стартует
+      GRANIAN_HOST: 0.0.0.0
+    volumes:
+      - ./searxng/settings.yml:/etc/searxng/settings.yml:ro
 
 volumes:
   pgdata:

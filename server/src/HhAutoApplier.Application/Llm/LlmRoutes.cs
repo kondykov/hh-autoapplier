@@ -14,6 +14,8 @@ public static class LlmRoutes
 
     public const string Dialogs = LlmTasks.Dialogs;
 
+    public const string Organizations = LlmTasks.Organizations;
+
     public static readonly IReadOnlyList<string> All = LlmTasks.All;
 
     public static readonly IReadOnlyDictionary<string, string> ByPurpose = new Dictionary<string, string>
@@ -25,6 +27,7 @@ public static class LlmRoutes
         [CoverLetterCheck.Purpose] = Letters,
         [QuestionnaireAnswering.Purpose] = Questionnaires,
         [DialogAnalysis.Purpose] = Dialogs,
+        [OrganizationResearch.Purpose] = Organizations,
     };
 
     public static string? Of(string? purpose) => purpose is not null && ByPurpose.TryGetValue(purpose, out var route) ? route : null;

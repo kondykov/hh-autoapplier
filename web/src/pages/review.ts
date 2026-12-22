@@ -4,6 +4,7 @@ import { api, post, Unauthorized } from "../api/http";
 import type { Question, Vacancy } from "../api/types";
 import { isManual, responses, salary, sourcePill, vacancyRegions } from "../format";
 import type { WatchView } from "../live-refresh";
+import { companyLink } from "./organizations";
 import { path, type Route } from "../router";
 import { act, app, readOnly, scoped, setStatus } from "../state";
 import { ActionGroups, Actions, Button, Callout, Card, CardTop, Disclosure, el, Facts, Field, KeyHints, Meta, nodes, PageHead, Pill, Pre, Result, safeUrl, type Child } from "@hh-autoapplier/ui";
@@ -141,6 +142,7 @@ function reviewCard(v: Vacancy, next: NextReview): HTMLElement {
       title: el("h2", {}, el("a", { href: safeUrl(v.url), target: "_blank", rel: "noopener", textContent: v.title, title: "Открыть вакансию" })),
       pills: [sourcePill(v), rejectionsPill(v), v.hasTest ? Pill("есть тест") : null] }) },
   Facts([["Формат", v.workFormat], ["Опыт", v.workExperience], onSite && ["Откликов", onSite.text, onSite.title], ["Резюме", v.resumeProfile], ["Поиск", v.searchName], ["Стек", v.stack?.join(", ")]]),
+  companyLink(v.company),
   Callout(v.statusReason ?? v.llmReason ?? "LLM сомневается"),
   rejectionsBlock(v),
   Disclosure("Описание вакансии", Pre(v.description || "описания нет", { scroll: true })),

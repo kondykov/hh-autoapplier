@@ -6,7 +6,7 @@ import { me } from "../state";
 import { currentTheme, setTheme, type Theme } from "../theme";
 import {
   ActionGroups, Actions, Badge, Bars, Button, Callout, Caption, Card, CardHead, CardTop, Checks, Chips, Confirm, Count, Disclosure, el, EmptyState, Facts, Field, Filters, Form, FormGrid, Funnel, Icon, ICONS, KeyHints, LinkButton, Meta, Meter,
-  Menu, Note, PageHead, Pill, Pre, Quote, RankList, Result, Secret, Segmented, Sheet, SheetLinks, Skeleton, SplitRow, SplitView, StackTable, Stat, Stats, Strong, Tabs, Toast, ToggleChip,
+  Menu, Note, PageHead, Pill, Pre, Quote, RankList, Result, SandboxFrame, Secret, Segmented, Sheet, SheetLinks, Skeleton, SplitRow, SplitView, StackTable, Stat, Stats, Strong, Tabs, Toast, ToggleChip,
   FilterList, PickRow, SelectionBar, type PickElement, Alert, CommandPalette, SearchButton,
   type Child, type MenuElement, type PaletteElement, type SelectionBarElement, type SheetElement,
 } from "@hh-autoapplier/ui";
@@ -148,7 +148,8 @@ function kitGallery(): HTMLElement {
     sec("Тексты",
       Callout("Callout — вывод LLM или итог разбора."), Quote("Quote — сообщение работодателя как есть."), Note("Note — служебная пометка (демо, задел)."),
       el("p", {}, "Secret: ", Secret("hh_pat_xxxxxxxx")),
-      Disclosure("Disclosure — раскрывающийся блок", Pre("Pre — длинный текст\nс переносами строк.")), Meta(["Meta", Strong("Strong — главное значение"), "части через точку", "пустые пропускаются", null])),
+      Disclosure("Disclosure — раскрывающийся блок", Pre("Pre — длинный текст\nс переносами строк.")), Meta(["Meta", Strong("Strong — главное значение"), "части через точку", "пустые пропускаются", null]),
+      SandboxFrame("<p>SandboxFrame — чужая разметка в изолированном фрейме</p>", { label: "Пример SandboxFrame" })),
     sec("Toast, Confirm, Sheet, Menu",
       row("Toast", Button("Итог", { onClick: () => { Toast("«C# разработчик»: в очереди", { tone: "ok" }); } }),
         Button("С «Отменить»", { onClick: () => { Toast("Вакансия скрыта", { undo: () => Toast("Возвращена") }); } }),

@@ -6,6 +6,7 @@ using HhAutoApplier.Domain.Links;
 using HhAutoApplier.Domain.Llm;
 using HhAutoApplier.Domain.Resumes;
 using HhAutoApplier.Domain.Notifications;
+using HhAutoApplier.Domain.Organizations;
 using HhAutoApplier.Domain.Searches;
 using HhAutoApplier.Domain.Telegram;
 using HhAutoApplier.Domain.Users;
@@ -51,6 +52,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<ChatMessage> ChatMessages => Set<ChatMessage>();
 
     public DbSet<LinkOutage> LinkOutages => Set<LinkOutage>();
+
+    public DbSet<OrganizationProfile> OrganizationProfiles => Set<OrganizationProfile>();
 
     // Маппинг каждой сущности — в своём классе в Configurations/; схема Identity — из базового класса
     protected override void OnModelCreating(ModelBuilder modelBuilder)

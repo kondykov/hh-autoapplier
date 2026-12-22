@@ -23,6 +23,7 @@ internal sealed class WebPushDeliveryConfiguration : IEntityTypeConfiguration<We
     public void Configure(EntityTypeBuilder<WebPushDelivery> builder)
     {
         builder.HasKey(item => new { item.NotificationId, item.SubscriptionId });
+        builder.Property(item => item.Error).HasConversion(HiddenCredentialsConverter.Instance);
         builder.HasIndex(item => item.NextAttemptAt).HasFilter("\"NextAttemptAt\" IS NOT NULL");
         builder.HasOne<Notification>().WithMany(item => item.WebPushDeliveries)
             .HasForeignKey(item => item.NotificationId).OnDelete(DeleteBehavior.Cascade);

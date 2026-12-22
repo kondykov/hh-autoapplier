@@ -5,6 +5,7 @@ import type { LetterRequest, LlmConnection, LlmProviders, Search, Vacancy } from
 import { connectionState } from "./llm";
 import { date, isManual, responses, salary, sourcePill, SOURCES, STATUSES, vacancyRegions } from "../format";
 import type { WatchView } from "../live-refresh";
+import { companyLink } from "./organizations";
 import { path, type Route } from "../router";
 import { act, app, readOnly, scoped } from "../state";
 import { ActionGroups, Actions, Button, Card, CardTop, Chips, Confirm, Disclosure, el, Facts, Filters, LinkButton, Menu, Meta, PageHead, Pill, Pre, Result, safeUrl, StackTable, Tabs, Toast, ToggleChip, Toolbar, type Child } from "@hh-autoapplier/ui";
@@ -307,6 +308,7 @@ function vacancyCard(v: Vacancy): HTMLElement {
   // Вакансия общая: даты — когда её нашли впервые и когда она встретилась в сборе или импорте последний раз (#70)
   Facts([["Формат", v.workFormat], ["Опыт", v.workExperience], onSite && ["Откликов", onSite.text, onSite.title], ["Резюме", v.resumeProfile], ["Поиск", v.searchName],
     ["Отклик", v.appliedAt && date(v.appliedAt)], ["Найдена", v.collectedAt && date(v.collectedAt)], ["Встречалась", v.lastSeenAt && date(v.lastSeenAt)]]),
+  companyLink(v.company),
   v.statusReason || v.llmReason ? el("div", { className: "reason", textContent: v.statusReason ?? v.llmReason }) : null,
   rejectionsBlock(v),
   letterRequestsBlock(v),

@@ -447,3 +447,40 @@ export interface SystemDashboard {
   users: SystemUser[];
   notifications: { unsent: number; failed: number; oldestUnsentAt: string | null };
 }
+
+// Организации (#189)
+export interface OrganizationItem {
+  name: string;
+  vacancies: number;
+  applied: number;
+  lastSeenAt: string | null;
+  researchedAt: string | null;
+}
+
+// own — сервер сам читает страницы, google — поиск Gemini; model пуст, если её выбирает пользователь
+export interface Organizations {
+  configured: boolean;
+  engine: "own" | "google";
+  model: string;
+  usedToday: number;
+  dailyLimit: number;
+  total: number;
+  items: OrganizationItem[];
+}
+
+export interface OrganizationProfile {
+  text: string;
+  sources: { title: string; url: string }[];
+  // Разметка Google: только через SandboxFrame
+  suggestionsHtml: string;
+  model: string;
+  researchedAt: string;
+}
+
+export interface Organization {
+  name: string;
+  configured: boolean;
+  engine: "own" | "google";
+  profile: OrganizationProfile | null;
+  vacancies: { id: string; title: string; url: string; area: string; status: string }[];
+}
