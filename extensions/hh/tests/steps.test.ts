@@ -654,6 +654,28 @@ describe("QueueStep", () => {
       expect(messages.some((m) => m.includes("недоступна на hh.ru"))).toBe(true);
     });
 
+    it("отклик на сайте работодателя — Skipped с причиной, а не ошибка (#94)", async () => {
+      const { ctx, step, visited } = queueRun([], { queueDryRun: false });
+      ctx.archive.check.mockResolvedValue({ state: "external" });
+
+      await run(step.resume());
+
+      expect(ctx.pipeline.applyOnPage).not.toHaveBeenCalled();
+      expect(ctx.backend.reportStatus).toHaveBeenCalledWith("1", { status: "Skipped", reason: "отклик только на сайте работодателя" }, ".NET");
+      expect(visited).toEqual([RESPONSE("2")]);
+    });
+
+    it("вместо формы открылась страница работодателя — Skipped, очередь идёт дальше (#94)", async () => {
+      const { ctx, visited } = context({ url: "https://hh.ru/vrsurvey/courier_magnit", queue: [item("1"), item("2")], config: { queueDryRun: false } });
+      Object.assign(ctx.state, { queueRunning: true, queueCurrent: item("1"), queueTried: ["1"], queueOpened: true });
+
+      await run(new QueueStep(ctx).resume());
+
+      expect(ctx.backend.reportStatus).toHaveBeenCalledWith("1", { status: "Skipped", reason: "отклик только на сайте работодателя" }, ".NET");
+      expect(ctx.state.queueRunning).toBe(true);
+      expect(visited).toEqual([RESPONSE("2")]);
+    });
+
     it("проверка не удалась — отклик как обычно, причина в журнале", async () => {
       const { ctx, step, messages } = queueRun(["success"]);
       ctx.archive.check.mockResolvedValue({ state: "unknown", error: "ответ 500" });

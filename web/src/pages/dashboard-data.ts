@@ -20,6 +20,20 @@ export function competitionRows(d: Dashboard, slice: CompetitionSlice): [string,
 
 export const PERIODS = [7, 30, 90] as const;
 
+// Выбранный период помнит браузер (#197); хранилище недоступно или значение чужое — 30 дней
+export function savedPeriod(): number {
+  try {
+    const saved = Number(localStorage.getItem("dashboardPeriod"));
+    return PERIODS.find((p) => p === saved) ?? 30;
+  } catch { return 30; }
+}
+
+export function savePeriod(period: number): void {
+  try {
+    localStorage.setItem("dashboardPeriod", String(period));
+  } catch { /* хранилище недоступно: период только на эту вкладку */ }
+}
+
 // Дельта к прошлому периоду той же длины
 export function delta(a: number, b: number, period: number): { trend?: "up" | "down" | null; note: string } {
   if (!b) return { note: a ? "новое за период" : "—" };

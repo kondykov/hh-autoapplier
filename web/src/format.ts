@@ -31,12 +31,15 @@ export const sourcePill = (v: Pick<Vacancy, "source">) => {
   return Pill(s.name, { dot: s.color, title: "Источник вакансии" });
 };
 
-// Конкуренция (#148): метка с числом откликов на hh.ru — при сборе и, если был свой отклик, перед ним («156 → 180»)
-export function responsesPill(v: Pick<Vacancy, "responsesAtCollect" | "responsesAtApply">): HTMLSpanElement | null {
+// Конкуренция (#148, #97): метка с числом откликов на hh.ru — при сборе и последнее: перед своим откликом, а до него — на сегодня («156 → 180»)
+export function responsesPill(v: Pick<Vacancy, "responsesAtCollect" | "responsesAtApply" | "responsesNow">): HTMLSpanElement | null {
   const { responsesAtCollect: collect, responsesAtApply: apply } = v;
-  if (collect == null && apply == null) return null;
-  const text = collect != null && apply != null ? `${collect} → ${apply}` : String(collect ?? apply);
-  const title = [collect != null && `откликов на hh.ru при сборе: ${collect}`, apply != null && `перед своим откликом: ${apply}`].filter(Boolean).join("; ");
+  // До своего отклика — текущее число, если оно изменилось
+  const now = apply == null && v.responsesNow !== collect ? v.responsesNow : null;
+  const last = apply ?? now;
+  if (collect == null && last == null) return null;
+  const text = collect != null && last != null ? `${collect} → ${last}` : String(collect ?? last);
+  const title = [collect != null && `откликов на hh.ru при сборе: ${collect}`, apply != null && `перед своим откликом: ${apply}`, now != null && `сейчас: ${now}`].filter(Boolean).join("; ");
   return Pill(`откликов ${text}`, { title });
 }
 

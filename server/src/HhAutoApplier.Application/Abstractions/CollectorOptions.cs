@@ -8,11 +8,18 @@ public class CollectorOptions
     // Листается блоками по PageBlock (#161): следующий блок — только если выдача не кончилась, перед ним — BlockPauseSeconds
     public int MaxPages { get; set; } = 40;
 
+    // Столько страниц по 50 — вся выдача hh.ru по одному запросу
+    public const int FullPages = 40;
+
     // Шаг листания: страниц в блоке; 0 или больше MaxPages — без блоков
     public int PageBlock { get; set; } = 20;
 
     // Пауза перед следующим блоком, в дополнение к обычной паузе между запросами
     public int BlockPauseSeconds { get; set; } = 60;
+
+    // Выдачу длиннее 2000 вакансий раз в сутки листать по частям — по требуемому опыту (#161). Работает при MaxPages не меньше 40:
+    // меньший предел значит, что запросов нужно меньше
+    public bool SplitLongResults { get; set; } = true;
 
     // Импортных карточек за проход подтверждается по странице вакансии: каждая — запрос к источнику с паузой
     public int MaxConfirmations { get; set; } = 20;

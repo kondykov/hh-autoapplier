@@ -10,6 +10,7 @@ public class EmployerMessageExtractor : IExtractor<EmployerMessage, EmployerMess
     {
         ChatId = source.ChatId,
         VacancyId = source.VacancyId,
+        MessageId = source.MessageId,
         Title = source.Title,
         Company = source.Company,
         Text = source.Text,
@@ -22,5 +23,9 @@ public class EmployerMessageExtractor : IExtractor<EmployerMessage, EmployerMess
         HandledAt = source.HandledAt,
         AutoReply = source.AutoReply,
         AutoReplyError = source.AutoReplyError,
+        Reply = source.Reply,
+        ReplyState = source.ReplyState,
+        ReplyAt = source.ReplyAt,
+        ReplyError = source.ReplyError,
     };
 }

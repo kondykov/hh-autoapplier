@@ -185,6 +185,8 @@ function startApi() {
     Collector__MaxPages: "1",
     Collector__MaxConfirmations: "5",
     Llm__ApiKey: llm.LLM_API_KEY,
+    // Проверка писем (#134) по умолчанию выключена, прогон как раз считает её отказы
+    Llm__CheckLetters: "true",
     Llm__DailyRequestLimit: String(LLM_LIMIT),
     Llm__UserDailyRequestLimit: String(LLM_LIMIT),
     Telegram__BotToken: "",

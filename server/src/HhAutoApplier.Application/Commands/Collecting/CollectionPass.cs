@@ -20,6 +20,9 @@ public sealed class CollectionPass(IReadOnlyList<IVacancySource> sources, IReadO
     // Страница показала архив: карточка принята, отклики закрываются без оценки и запросов к LLM
     public HashSet<string> Archived { get; } = [];
 
+    // Отклик только на сайте работодателя (#94): карточка принята, отклики закрываются с этой причиной
+    public HashSet<string> External { get; } = [];
+
     public int Seen { get; set; }
 
     public int Added { get; set; }

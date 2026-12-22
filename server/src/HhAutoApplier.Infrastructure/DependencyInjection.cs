@@ -173,6 +173,7 @@ public static class DependencyInjection
         services.AddHostedService<LinkMonitorHostedService>();
 
         services.AddSingleton<CollectionProgress>();
+        services.AddSingleton<DeepPasses>();
         services.AddSingleton<ICollectionBackground, CollectionBackground>();
         services.AddHostedService<CollectorHostedService>();
         services.AddHostedService<LlmPipelineHostedService>();

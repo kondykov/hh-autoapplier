@@ -252,7 +252,7 @@ describe("Вакансии", () => {
 });
 
 describe("Ответы работодателей", () => {
-  const message: Dialog = { chatId: 7, title: "Backend", company: "Acme", at: "2026-12-20T10:00:00Z", text: "Когда удобно созвониться?",
+  const message: Dialog = { chatId: 7, messageId: 70, title: "Backend", company: "Acme", at: "2026-12-20T10:00:00Z", text: "Когда удобно созвониться?",
     kind: "Question", suggestedReply: "Завтра в 12:00" };
   const link: EmployerLink = { chatId: 7, title: "Backend", company: "Acme", key: "a/b", url: "https://forms.example/1", domain: "forms.example",
     kind: "Form", state: "Pending", quote: "Заполните анкету", detectedAt: "2026-12-20T10:00:00Z" };
@@ -287,6 +287,37 @@ describe("Ответы работодателей", () => {
     expect(posts()).toHaveLength(0);
   });
 
+  it("подтверждение (#48): уходит поправленный текст с номером сообщения; до отправки можно отменить", async () => {
+    await open([message]);
+    const edit = (text: string) => { document.querySelector<HTMLTextAreaElement>("#reply-7")!.value = text; };
+    edit("Удобно [время]");
+    press("Подтвердить и отправить");
+    await vi.waitFor(() => expect(card().textContent).toContain("замените заглушку [время]"));
+    expect(posts()).toHaveLength(0);
+
+    edit("В пятницу");
+    routes["POST /api/dialogs/7/reply"] = { ...message, reply: "В пятницу", replyState: "Approved" };
+    press("Подтвердить и отправить");
+    await vi.waitFor(() => expect(card().textContent).toContain("ответ ждёт отправки"));
+    expect(posts()).toEqual([{ method: "POST", path: "/api/dialogs/7/reply", body: { messageId: 70, text: "В пятницу" } }]);
+    expect(document.querySelector<HTMLTextAreaElement>("#reply-7")!.readOnly).toBe(true);
+    expect(button("Подтвердить и отправить")).toBeUndefined();
+
+    routes["POST /api/dialogs/7/reply/cancel"] = { ...message, reply: "В пятницу", replyState: "None" };
+    press("Отменить отправку");
+    await vi.waitFor(() => expect(button("Подтвердить и отправить")).toBeDefined());
+    expect(document.querySelector<HTMLTextAreaElement>("#reply-7")!.value).toBe("В пятницу");
+  });
+
+  it("не отправлен — причина видна, можно подтвердить снова; отправлен — кнопки нет", async () => {
+    await open([{ ...message, reply: "Да", replyState: "Failed", replyError: "переписка закрыта" }]);
+    expect(card().textContent).toContain("Ответ не отправлен: переписка закрыта");
+    expect(button("Подтвердить и отправить")).toBeDefined();
+    document.body.replaceChildren();
+    await open([{ ...message, reply: "Да", replyState: "Sent" }]);
+    expect(button("Подтвердить и отправить")).toBeUndefined();
+  });
+
   it("«Обработано» отмечает сообщение, при ошибке кнопка остаётся", async () => {
     await open([message]);
     routes["POST /api/dialogs/7/handled"] = 500;
@@ -315,6 +346,7 @@ describe("Ответы работодателей", () => {
     session.viewedUser = "u1";
     await open([message]);
     expect(button("Обработано")).toBeUndefined();
+    expect(button("Подтвердить и отправить")).toBeUndefined();
     document.body.replaceChildren();
     await open([], [link], "?tab=external");
     expect(button("Заполнил")).toBeUndefined();

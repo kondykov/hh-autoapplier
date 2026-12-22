@@ -2,6 +2,7 @@ using HhAutoApplier.Application.Abstractions;
 using HhAutoApplier.Application.Cqrs;
 using HhAutoApplier.Application.Dtos;
 using HhAutoApplier.Application.Errors;
+using HhAutoApplier.Domain.Searches;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -19,6 +20,7 @@ public class CollectVacanciesCommandHandler(
     IUserService users,
     CollectionProgress progress,
     SourcePages pages,
+    DeepPasses deepPasses,
     ILogger<CollectVacanciesCommandHandler> logger
 ) : ICommandHandler<CollectVacanciesCommand, CollectVacanciesResult>
 {
@@ -69,30 +71,19 @@ public class CollectVacanciesCommandHandler(
         {
             foreach (var source in pass.Sources)
                 foreach (var search in searches)
-                {
-                    for (var page = 0; page < _opt.MaxPages; page++)
-                    {
-                        if (page > 0)
-                            await pages.PauseAsync(ct);
-
-                        // Новый блок (#161): прошлый дошёл до конца, значит выдача длиннее — пауза побольше, как у человека
-                        if (IsBlockStart(page, _opt.PageBlock))
-                        {
-                            logger.LogInformation("Сбор: «{Search}» — выдача не кончилась на {Pages} стр., следующий блок после паузы", search.Name, page);
-                            await Task.Delay(TimeSpan.FromSeconds(Math.Max(0, _opt.BlockPauseSeconds)), ct);
-                        }
-
-                        progress.At(search.Name, page + 1, searches.Count);
-                        if (!await InScopeAsync((CollectPageStep step) => step.RunAsync(pass, source, search, page, ct)))
-                            break;
-                    }
-                }
+                    await CollectSearchAsync(pass, source, search, searches.Count, ct);
 
             foreach (var waiting in await InScopeAsync((ConfirmWaitingStep step) => step.FindAsync(pass, ct)))
                 if (!await InScopeAsync((ConfirmWaitingStep step) => step.RunAsync(pass, waiting, ct)))
                     break;
 
             await InScopeAsync(async (SkipRepostsStep step) =>
+            {
+                await step.RunAsync(pass, ct);
+                return true;
+            });
+
+            await InScopeAsync(async (SkipCrowdedStep step) =>
             {
                 await step.RunAsync(pass, ct);
                 return true;
@@ -111,6 +102,66 @@ public class CollectVacanciesCommandHandler(
         logger.LogInformation("Сбор: источников {Src}, поисков {S}, просмотрено {Seen}, новых {Added} (в очередь {Q}, отсеяно {Sk})",
             pass.Sources.Count, searches.Count, pass.Seen, pass.Added, pass.Queued, pass.Skipped);
         return new CollectResultDto(searches.Count, pass.Seen, pass.Added, pass.Queued, pass.Skipped);
+    }
+
+    // Один поиск: обычная выдача, а если она длиннее, чем источник отдаёт по запросу, — раз в сутки по частям (#161).
+    // Первая страница запроса целиком (самые новые) к этому моменту уже собрана, остальные её страницы повторяются в частях
+    private async Task CollectSearchAsync(CollectionPass pass, IVacancySource source, SearchProfile search, int searches, CancellationToken ct)
+    {
+        IReadOnlyList<SearchPart> parts = [];
+        int? found = null;
+        await TurnPagesAsync(null, total =>
+        {
+            found = total;
+            if (total <= source.ResultLimit || total is null || !_opt.SplitLongResults || _opt.MaxPages < CollectorOptions.FullPages)
+                return true;
+
+            parts = source.Parts(search);
+            if (parts.Count > 0 && deepPasses.TryStart(source.Name, search.Id))
+                return false;
+
+            parts = [];
+            return true;
+        });
+        if (parts.Count == 0)
+            return;
+
+        logger.LogInformation("Сбор: «{Search}» — нашлось {Total}, больше предела {Limit}; листаем по частям: {Parts}",
+            search.Name, found, source.ResultLimit, parts.Count);
+        foreach (var part in parts)
+        {
+            await pages.PauseAsync(ct);
+            await TurnPagesAsync(part, total =>
+            {
+                if (total > source.ResultLimit)
+                    logger.LogWarning("Сбор: «{Search}», {Part} — нашлось {Total}, больше предела {Limit}: часть вакансий не видна, сузьте поиск",
+                        search.Name, part.Name, total, source.ResultLimit);
+                return true;
+            });
+        }
+
+        // onFirst — после первой страницы, получает размер выдачи; false — дальше не листать
+        async Task TurnPagesAsync(SearchPart? part, Func<int?, bool> onFirst)
+        {
+            var name = part is null ? search.Name : $"{search.Name}, {part.Name}";
+            for (var page = 0; page < _opt.MaxPages; page++)
+            {
+                if (page > 0)
+                    await pages.PauseAsync(ct);
+
+                // Новый блок (#161): прошлый дошёл до конца, значит выдача длиннее — пауза побольше, как у человека
+                if (IsBlockStart(page, _opt.PageBlock))
+                {
+                    logger.LogInformation("Сбор: «{Search}» — выдача не кончилась на {Pages} стр., следующий блок после паузы", name, page);
+                    await Task.Delay(TimeSpan.FromSeconds(Math.Max(0, _opt.BlockPauseSeconds)), ct);
+                }
+
+                progress.At(name, page + 1, searches);
+                var (more, total) = await InScopeAsync((CollectPageStep step) => step.RunAsync(pass, source, search, page, part, ct));
+                if (page == 0 && !onFirst(total) || !more)
+                    break;
+            }
+        }
     }
 
     // Шаг в своём scope: контекст EF живёт столько, сколько шаг

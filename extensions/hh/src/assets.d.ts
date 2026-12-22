@@ -7,3 +7,9 @@ declare module "*.svg" {
   const text: string;
   export default text;
 }
+
+// Разметка страницы строкой — для тестов (vitest)
+declare module "*.html?raw" {
+  const text: string;
+  export default text;
+}
