@@ -84,7 +84,8 @@ export interface PanelState {
   // Поиск на сервере, куда уходит выдача: имя — на кнопке
   importSearch: string;
   thanksOnReject: boolean;
-  rejectsActive: boolean;
+  // Отказы отмечаются прочитанными: сколько чатов пройдено
+  markingRead: { done: number; total: number } | null;
   // Сохранённых снимков страницы после сбоев: скачать — в настройках расширения
   failures: number;
   log: LogLine[];
@@ -102,7 +103,7 @@ export const emptyState = (version: string): PanelState => ({
   serverQueue: null,
   importSearch: "",
   thanksOnReject: true,
-  rejectsActive: false,
+  markingRead: null,
   failures: 0,
   log: [],
 });
@@ -116,8 +117,8 @@ export type PanelCommand =
   | { kind: "search.send" }
   | { kind: "chats.sync" }
   | { kind: "server.check" }
-  | { kind: "rejects.next" }
-  | { kind: "rejects.auto" }
+  // Начать или остановить
+  | { kind: "rejects.markRead" }
   | { kind: "mode"; mode: PanelMode }
   | { kind: "options.open" }
   // Перезапустить расширение: файлы новее того, что выполняет Chrome
@@ -131,7 +132,7 @@ export type PanelSection =
   | "queue" // очередь: запуск, кто нажимает «Отправить», прогресс, лимит
   | "syncChats" // главное действие на «Чатах»
   | "syncChatsLink" // с другой страницы: открыть «Чаты» и синхронизировать
-  | "oldTools"; // «Next Отказ», «Авто-отказ» — свёрнуто
+  | "markRead"; // «Чаты»: отказы — прочитанными
 
 // Что уместно на этой странице. Идущая очередь видна везде: её должно быть можно остановить
 export function sectionsFor(page: PageKind, queueRunning = false): PanelSection[] {
@@ -144,7 +145,7 @@ export function sectionsFor(page: PageKind, queueRunning = false): PanelSection[
       sections = ["queue", "syncChatsLink"];
       break;
     case "chat":
-      sections = ["syncChats", "oldTools"];
+      sections = ["syncChats", "markRead"];
       break;
     case "other":
       sections = ["queue", "syncChatsLink"];

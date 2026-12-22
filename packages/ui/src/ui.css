@@ -7,14 +7,16 @@
 [hidden] { display: none !important; }
 html { -webkit-text-size-adjust: 100%; }
 /* В shadow root (панель расширения) — то же, что body в документе, без фоновой сетки */
-/* Перенос: слово рвётся, только если само не помещается в строку (break-word не уменьшает минимальную ширину — колонки таблиц
-   не сжимаются до «зада/н», «Провер/ить»). Длинные адреса и коды — класс .url, им можно рваться где угодно */
-:host { font: var(--fs-body)/1.5 var(--sans); color: var(--text); overflow-wrap: break-word; }
+/* Перенос: слово рвётся, только если само не помещается в строку. Адрес или код в тексте ошибки бывает длиннее экрана телефона,
+   поэтому anywhere: иначе он распирает флекс-строки, а с ними всю страницу. В таблицах break-word — он не уменьшает
+   минимальную ширину, и колонки не сжимаются до «зада/н», «Провер/ить» */
+:host { font: var(--fs-body)/1.5 var(--sans); color: var(--text); overflow-wrap: anywhere; }
 body {
   margin: 0; background: var(--bg); color: var(--text); font: var(--fs-body)/1.5 var(--sans);
   background-image: radial-gradient(var(--grid) 1.2px, transparent 1.2px); background-size: 22px 22px;
-  overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
+table { overflow-wrap: break-word; }
 .url { overflow-wrap: anywhere; }
 .table-scroll { max-width: 100%; overflow-x: auto; }
 /* Кнопки, метки и бейджи — одной строкой */
@@ -192,6 +194,7 @@ button.with-icon, a.button.with-icon { display: inline-flex; align-items: center
 /* Тексты: Callout, Quote, Pre, Secret, Note */
 .callout { background: var(--warn-bg); color: var(--warn); border-radius: var(--r); padding: var(--sp-2) 10px; margin: var(--sp-2) 0; font-size: var(--fs); }
 .quote { white-space: pre-wrap; font-size: var(--fs); border-left: 3px solid var(--border); padding: var(--sp-1) 0 var(--sp-1) 10px; margin: var(--sp-2) 0; }
+.sandbox-frame { display: block; width: 100%; height: 64px; border: 0; margin: var(--sp-2) 0; color-scheme: light; }
 .pre { white-space: pre-wrap; font-size: var(--fs); }
 .pre + h3, .meta + h3 { margin-top: var(--sp-4); }
 .pre.scroll { max-height: 320px; overflow: auto; padding: var(--sp-2) 0; }

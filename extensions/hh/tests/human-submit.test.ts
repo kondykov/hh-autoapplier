@@ -39,7 +39,7 @@ function setup(current: Partial<QueueItem> = {}, state: Partial<AppState> = {}) 
     storage: new MemoryStorage(),
     logger,
     limit: new DailyLimit(new MemoryStorage(), 10),
-    panel: { setStep: vi.fn(), setQueueActive: vi.fn(), setQueueWaiting: vi.fn(), setRejectActive: vi.fn() },
+    panel: { setStep: vi.fn(), setQueueActive: vi.fn(), setQueueWaiting: vi.fn(), setMarkingRead: vi.fn() },
     backend: {
       getQueue: async () => ({ ok: true, items: [item("1"), item("2")] }),
       getResumes: async () => ({ ok: true, resumes: [{ name: ".NET", match: "C# .NET" }] }),
@@ -86,6 +86,8 @@ async function filled(form: FormOptions = {}, current: Partial<QueueItem> = {}) 
 
 beforeEach(() => {
   vi.useFakeTimers();
+  // Полдень: в полночь МСК лимит обнуляется, и прогон около неё падал бы
+  vi.setSystemTime(new Date("2026-12-22T09:00:00Z"));
   resetSubmits();
   document.body.innerHTML = "";
   Element.prototype.scrollIntoView ??= () => {};

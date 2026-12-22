@@ -45,12 +45,12 @@ describe("Действия по странице (#123)", () => {
     expect(sectionsFor("vacancy")).toEqual(["queue", "syncChatsLink"]);
   });
 
-  it("чаты: синхронизация главным действием, старые инструменты свёрнуты, очереди нет", () => {
-    expect(sectionsFor("chat")).toEqual(["syncChats", "oldTools"]);
+  it("чаты: синхронизация главным действием, ниже отметка отказов, очереди нет", () => {
+    expect(sectionsFor("chat")).toEqual(["syncChats", "markRead"]);
   });
 
   it("идущую очередь видно и на чатах — её можно остановить", () => {
-    expect(sectionsFor("chat", true)).toEqual(["queue", "syncChats", "oldTools"]);
+    expect(sectionsFor("chat", true)).toEqual(["queue", "syncChats", "markRead"]);
   });
 
   it("вкладка без hh.ru: открыть сайт и синхронизировать чаты", () => {
@@ -70,7 +70,7 @@ describe("Действия по странице (#123)", () => {
     const { view } = mount(state({ page: "search", importSearch: "dotnet" }));
     expect(visibleSections(view)).toEqual(["sendSearch", "queue", "syncChatsLink"]);
     view.update(state({ page: "chat" }));
-    expect(visibleSections(view)).toEqual(["syncChats", "oldTools"]);
+    expect(visibleSections(view)).toEqual(["syncChats", "markRead"]);
   });
 
   it("на кнопке выдачи — имя поиска; без поиска кнопка неактивна", () => {
@@ -84,16 +84,23 @@ describe("Действия по странице (#123)", () => {
     expect(button.disabled).toBe(true);
   });
 
-  it("кнопки отдают команды: очередь, чаты, проверка связи, вид, настройки, старые инструменты", () => {
+  it("кнопки отдают команды: очередь, чаты, проверка связи, вид, настройки, отметка отказов", () => {
     const { view, sent } = mount();
     view.$("queue-btn").click();
     view.$("chats-sync-link").click();
     view.$("server").click();
     view.$("options").click();
-    view.$("rej-auto").click();
+    view.$("mark-read").click();
     view.el.querySelector<HTMLButtonElement>('[data-ap-mode="pill"]')!.click();
-    expect(sent.map((c) => c.kind)).toEqual(["queue.toggle", "chats.sync", "server.check", "options.open", "rejects.auto", "mode"]);
+    expect(sent.map((c) => c.kind)).toEqual(["queue.toggle", "chats.sync", "server.check", "options.open", "rejects.markRead", "mode"]);
     expect(sent.at(-1)).toEqual({ kind: "mode", mode: "pill" });
+  });
+
+  it("отметка отказов: кнопка показывает ход и останавливает (#224)", () => {
+    const { view } = mount(state({ page: "chat" }));
+    expect(view.$("mark-read").textContent).toBe("Отметить отказы прочитанными");
+    view.update(state({ page: "chat", markingRead: { done: 3, total: 12 } }));
+    expect(view.$("mark-read").textContent).toBe("Остановить: 3 из 12");
   });
 
   it("очередь: прогресс, лимиты и сводка сервера; кнопка — запуск или остановка", () => {

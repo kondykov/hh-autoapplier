@@ -10,7 +10,7 @@
   "scripts": {
     "lint": "eslint .",
     "typecheck": "npm run typecheck --workspaces --if-present",
-    "test": "npm test --workspaces --if-present && node --test scripts/tests/release-check.test.mjs",
+    "test": "npm test --workspaces --if-present && node --test scripts/tests/release-check.test.mjs scripts/tests/site-check.test.mjs",
     "build": "node extensions/hh/scripts/build.mjs",
     "watch": "node extensions/hh/scripts/build.mjs --watch",
     "build:web": "node web/scripts/build.mjs"

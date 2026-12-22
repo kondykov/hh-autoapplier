@@ -7,6 +7,17 @@ namespace HhAutoApplier.Infrastructure.Sources.Hh;
 
 // Разбор публичных страниц hh.ru: данные лежат JSON-ом в <template id="HH-Lux-InitialState">.
 // Единственное место, которое знает структуру страниц hh.ru — при смене вёрстки правится только он
+// Карточка работодателя для досье (#189): Text — её сведения строками
+public sealed record HhEmployer(int Id, string Name, string Category, string SiteUrl, string Text)
+{
+    public string Url => $"https://hh.ru/employer/{Id}";
+
+    // Частное лицо и частный рекрутер: о людях досье не собираются
+    public bool IsPerson => IsPersonal(Category);
+
+    public static bool IsPersonal(string category) => category.StartsWith("private", StringComparison.OrdinalIgnoreCase);
+}
+
 public static partial class HhPageParser
 {
     private const string StateMarker = "id=\"HH-Lux-InitialState\"";
@@ -130,6 +141,39 @@ public static partial class HhPageParser
         return state.TryGetProperty("vacancyView", out var view)
                && view.TryGetProperty("vacancyFull", out var full)
                && full.TryGetProperty("vacancy", out vacancy);
+    }
+
+    // Работодатель вакансии (#189): номер и категория — со страницы вакансии. null — их там нет
+    public static (int Id, string Category)? VacancyEmployer(JsonElement state) =>
+        TryVacancy(state, out var v) && v.TryGetProperty("company", out var c) && c.ValueKind == JsonValueKind.Object && Int(c, "id") is { } id
+            ? (id, Str(c, "category")) : null;
+
+    // Страница работодателя hh.ru/employer/<номер>. null — на странице нет его данных
+    public static HhEmployer? ParseEmployer(JsonElement state)
+    {
+        if (!state.TryGetProperty("employerInfo", out var e) || e.ValueKind != JsonValueKind.Object || Int(e, "id") is not { } id)
+            return null;
+
+        var lines = new List<string>();
+        void Add(string label, string? value)
+        {
+            if (!string.IsNullOrWhiteSpace(value)) lines.Add($"{label}: {value.Trim()}");
+        }
+
+        var site = e.TryGetProperty("site", out var s) ? Str(s, "href") : "";
+        Add("Название", Str(e, "name"));
+        Add("Город", Str(e, "address"));
+        Add("Сайт", site);
+        if (e.TryGetProperty("industries", out var industries) && industries.ValueKind == JsonValueKind.Array)
+            Add("Отрасль", string.Join("; ", industries.EnumerateArray().Select(i => Str(i, "trl")).Where(t => t != "")));
+        if (e.TryGetProperty("accreditedITEmployer", out var it) && it.ValueKind is JsonValueKind.True or JsonValueKind.False)
+            Add("ИТ-аккредитация", it.ValueKind == JsonValueKind.True ? "есть" : "нет");
+        if (state.TryGetProperty("employerOrganizationSchema", out var schema) && schema.ValueKind == JsonValueKind.Object
+            && schema.TryGetProperty("aggregateRating", out var rating) && rating.ValueKind == JsonValueKind.Object)
+            Add("Оценка сотрудников на hh.ru", $"{rating.GetProperty("ratingValue")} из 5, отзывов: {rating.GetProperty("ratingCount")}");
+        Add("Открытых вакансий", Int(state, "activeEmployerVacancyCount")?.ToString());
+        Add("О себе", HtmlToText(Str(e, "description")));
+        return new HhEmployer(id, Str(e, "name"), Str(e, "category"), site, string.Join("\n", lines));
     }
 
     // Поля, одинаковые в выдаче и на странице вакансии
