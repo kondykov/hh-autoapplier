@@ -193,11 +193,15 @@ public class ApiTests(ApiFactory factory) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task ApiKey_RequiredExceptHealthAndDocs()
+    public async Task ApiKey_RequiredExceptHealth()
     {
         var anonymous = factory.CreateClient();
         Assert.Equal(HttpStatusCode.OK, (await anonymous.GetAsync("/health")).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await anonymous.GetAsync("/openapi/v1.json")).StatusCode);
+        // Документация API — только после входа (#174)
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync("/openapi/v1.json")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync("/scalar/")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await factory.CreateApiClient().GetAsync("/openapi/v1.json")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await factory.CreateApiClient().GetAsync("/scalar/")).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync("/api/stats")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await _api.GetAsync("/api/stats")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await factory.CreateTokenClient().GetAsync("/api/stats")).StatusCode);
