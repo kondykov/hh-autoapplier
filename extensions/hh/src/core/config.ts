@@ -1,5 +1,5 @@
 import type { KeyValueStorage } from "../infra/storage";
-import { isPanelMode, type PanelMode } from "../shared/panel/model";
+import { isPanelMode, isSubmitMode, type PanelMode, type SubmitMode } from "../shared/panel/model";
 
 // Backend: адрес и ключ X-Api-Key. Запросы к нему делает фоновый service worker расширения
 export interface ServerSettings {
@@ -19,8 +19,8 @@ export interface AppConfig {
   server: ServerSettings;
   // Поиск на сервере, в который уходит выдача со страницы (POST /api/import)
   importSearch: string;
-  // Режим «из очереди» без нажатия «Отправить»: по умолчанию включён, выключается только явно в панели
-  queueDryRun: boolean;
+  // Кто нажимает «Отправить» в очереди (#207): по умолчанию никто (пробный режим), меняется только явно в панели
+  submitMode: SubmitMode;
   // Автоответ на новый отказ работодателя (решение владельца 2026-10-26); отправляется, только где hh.ru разрешает писать
   rejectionReply: string;
   // «Спасибо» на новые отказы при синхронизации чатов (#123): галочка на странице настроек
@@ -43,7 +43,7 @@ export const DEFAULT_CONFIG: AppConfig = {
   queueRunLimit: 0,
   server: DEFAULT_SERVER,
   importSearch: "",
-  queueDryRun: true,
+  submitMode: "dry",
   rejectionReply: "Спасибо за ответ и удачи в поиске!",
   thanksOnReject: true,
   sendApprovedReplies: true,
@@ -55,22 +55,30 @@ const KEY = "hh_autoapply_config";
 
 // Только известные поля: настройки прежнего локального отбора (presets, rules, resumes, searchRedirectUrl) отбрасываются
 export async function loadConfig(storage: KeyValueStorage): Promise<AppConfig> {
-  return fromSaved(await storage.get<Partial<AppConfig>>(KEY, {}));
+  return fromSaved(await storage.get<SavedConfig>(KEY, {}));
 }
 
 // Настройки, сохранённые другой вкладкой (#51): пробный режим и лимиты действуют сразу, а не со следующей страницы
 export function watchConfig(storage: KeyValueStorage, onChange: (config: AppConfig) => void): void {
-  storage.watch(KEY, (value) => onChange(fromSaved((value ?? {}) as Partial<AppConfig>)));
+  storage.watch(KEY, (value) => onChange(fromSaved((value ?? {}) as SavedConfig)));
 }
 
-function fromSaved(saved: Partial<AppConfig>): AppConfig {
+// До #207 режимов было два и хранилась галочка пробного режима. Версия без submitMode его не увидит и включит пробный режим
+type SavedConfig = Partial<AppConfig> & { queueDryRun?: boolean };
+
+function savedSubmitMode(saved: SavedConfig): SubmitMode {
+  if (isSubmitMode(saved.submitMode)) return saved.submitMode;
+  return saved.submitMode === undefined && saved.queueDryRun === false ? "auto" : DEFAULT_CONFIG.submitMode;
+}
+
+function fromSaved(saved: SavedConfig): AppConfig {
   return {
     coverLetterTemplate: saved.coverLetterTemplate ?? DEFAULT_CONFIG.coverLetterTemplate,
     dailyLimit: saved.dailyLimit ?? DEFAULT_CONFIG.dailyLimit,
     queueRunLimit: saved.queueRunLimit ?? DEFAULT_CONFIG.queueRunLimit,
     server: { ...DEFAULT_SERVER, ...saved.server },
     importSearch: saved.importSearch ?? DEFAULT_CONFIG.importSearch,
-    queueDryRun: saved.queueDryRun ?? DEFAULT_CONFIG.queueDryRun,
+    submitMode: savedSubmitMode(saved),
     rejectionReply: saved.rejectionReply ?? DEFAULT_CONFIG.rejectionReply,
     thanksOnReject: saved.thanksOnReject ?? DEFAULT_CONFIG.thanksOnReject,
     sendApprovedReplies: saved.sendApprovedReplies ?? DEFAULT_CONFIG.sendApprovedReplies,
