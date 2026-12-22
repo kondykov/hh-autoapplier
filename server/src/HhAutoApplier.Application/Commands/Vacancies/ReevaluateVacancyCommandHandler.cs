@@ -47,9 +47,14 @@ public class ReevaluateVacancyCommandHandler(
         if (error is not null)
             return error;
 
-        if (state is VacancyPageState.Archived or VacancyPageState.Unavailable)
+        if (state is VacancyPageState.Archived or VacancyPageState.External or VacancyPageState.Unavailable)
         {
-            application.KeepDismissedVacancyGone(state == VacancyPageState.Archived, clock.GetUtcNow());
+            application.KeepDismissedVacancyGone(state switch
+            {
+                VacancyPageState.Archived => JobApplication.VacancyArchived,
+                VacancyPageState.External => JobApplication.ExternalResponse,
+                _ => JobApplication.VacancyUnavailable,
+            }, clock.GetUtcNow());
             await db.SaveChangesAsync(ct);
             return extractor.Extract(application);
         }

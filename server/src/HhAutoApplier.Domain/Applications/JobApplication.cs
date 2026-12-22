@@ -169,14 +169,18 @@ public class JobApplication
     // Страницы вакансии больше нет: шире MarkVacancyUnavailable, закрывает и уже оценённые отклики (#70)
     public void CloseVacancyUnavailable(DateTimeOffset at) => CloseWaiting(VacancyUnavailable, at);
 
+    // Откликнуться можно только на сайте работодателя (#94): формы hh.ru нет, в очереди отклик сломался бы
+    public void CloseExternalResponse(DateTimeOffset at) => CloseWaiting(ExternalResponse, at);
+
     // Переоценка не состоялась: вакансия в архиве или её страницы нет (#147). Отклик остаётся отсеянным,
     // причина — по вакансии, а не прежняя (LLM или правила): оценивать его больше незачем
-    public void KeepDismissedVacancyGone(bool archived, DateTimeOffset at)
+    // reason — VacancyArchived, VacancyUnavailable или ExternalResponse
+    public void KeepDismissedVacancyGone(string reason, DateTimeOffset at)
     {
         if (!Dismissed)
             throw new DomainException($"Из статуса {Status} оценить заново нельзя");
 
-        MoveTo(VacancyStatus.Skipped, archived ? VacancyArchived : VacancyUnavailable, at);
+        MoveTo(VacancyStatus.Skipped, reason, at);
     }
 
     // Только незавершённые: отправленные остаются как есть, а Skipped и Failed уже решены
@@ -596,6 +600,9 @@ public class JobApplication
 
     // Причина пропуска архивной вакансии: такую же шлёт расширение (extensions/hh/src/queue/queue-mode.ts)
     public const string VacancyArchived = "вакансия в архиве";
+
+    // Та же причина приходит от расширения (extensions/hh/src/queue/queue-mode.ts)
+    public const string ExternalResponse = "отклик только на сайте работодателя";
 
     // Причина в истории, когда человек вернул отклик на оценку
     public const string Reevaluation = "повторная оценка";

@@ -88,6 +88,32 @@ public class ApiTests(ApiFactory factory) : IAsyncLifetime
         Assert.Equal("Queued", (await Get("522")).GetProperty("status").GetString());
     }
 
+    // #94: отклик на сайте работодателя — в «Отсеянные» с причиной, без оценки; переоценка причину не снимает
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Collect_ExternalResponse_IsSkippedWithReason(bool seenInSearch)
+    {
+        var api = factory.CreateApiClient();
+        (await api.PutAsJsonAsync("/api/searches", new { name = "external", query = "dotnet" })).EnsureSuccessStatusCode();
+        factory.Source.Add("541", "C# разработчик", "Разработка на .NET");
+        (seenInSearch ? factory.Source.ExternalCards : factory.Source.ExternalPages).Add("541");
+
+        (await api.PostAsync("/api/collect", null)).EnsureSuccessStatusCode();
+        async Task<(string?, string?)> State()
+        {
+            var v = Assert.Single((await api.GetFromJsonAsync<JsonElement>("/api/vacancies")).EnumerateArray());
+            return (v.GetProperty("status").GetString(), v.GetProperty("statusReason").GetString());
+        }
+        Assert.Equal(("Skipped", "отклик только на сайте работодателя"), await State());
+        Assert.Equal(seenInSearch ? 0 : 1, factory.Source.DetailsLoaded);
+
+        factory.Llm.Configured = true;
+        (await api.PostAsync("/api/vacancies/541/reevaluate", null)).EnsureSuccessStatusCode();
+        Assert.Equal(("Skipped", "отклик только на сайте работодателя"), await State());
+        Assert.Equal(0, factory.Llm.Calls);
+    }
+
     // #161: выдача длиннее предела источника листается по частям, но не чаще раза в сутки
     [Fact]
     public async Task Collect_MoreThanSourceLimit_GoesByParts_OnceADay()

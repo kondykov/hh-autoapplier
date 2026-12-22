@@ -49,13 +49,9 @@ public static partial class HhPageParser
 
         return items.EnumerateArray()
             .Where(i => i.TryGetProperty("vacancyId", out _))
-            // Карточка ведёт не на hh.ru, а на страницу работодателя (лидогенерация, «отклик на сайте»): в форме hh.ru откликнуться
-            // не выйдет, в очереди она только сломалась бы (#94; выдача 2026-11-14: «Продавец» → hh.ru/article/…?utm_source=hh_lead_gen)
-            .Where(i => !(i.TryGetProperty("immediateRedirectUrl", out var redirect) && redirect.ValueKind == JsonValueKind.String
-                          && !string.IsNullOrWhiteSpace(redirect.GetString())))
             .Select(i =>
             {
-                var id = i.GetProperty("vacancyId").ToString();
+                var id = CardId(i);
                 var v = Vacancy.Create(id, Str(i, "name"), $"https://hh.ru/vacancy/{id}", searchName, now);
                 var hasTest = i.TryGetProperty("userTestPresent", out var t) && t.ValueKind == JsonValueKind.True;
                 UpdateCard(v, i, hasTest, Date(i, "publicationTime"));
@@ -64,6 +60,27 @@ public static partial class HhPageParser
             })
             .ToList();
     }
+
+    // Карточки, которые уводят на страницу работодателя (#94). immediateRedirectUrl — единственный такой признак: по нему сам hh.ru вместо
+    // формы отклика открывает адрес (скрипты и выдача 2026-12-22: Пятёрочка → hh.ru/article/…, Магнит → hh.ru/vrsurvey/…)
+    public static IReadOnlyCollection<string> ExternalCards(JsonElement state) =>
+        state.TryGetProperty("vacancySearchResult", out var result) && result.TryGetProperty("vacancies", out var items) && items.ValueKind == JsonValueKind.Array
+            ? items.EnumerateArray().Where(i => i.TryGetProperty("vacancyId", out _) && Str(i, "immediateRedirectUrl") != "" && RedirectVacancyId(i) is null)
+                .Select(CardId).ToHashSet()
+            : [];
+
+    // Страница работодателя вместо страницы вакансии: чужой сайт или лидогенерация на hh.ru. Вход, капча и прочее сюда не входят
+    public static bool IsEmployerPage(Uri url) =>
+        !(url.Host == "hh.ru" || url.Host.EndsWith(".hh.ru", StringComparison.Ordinal))
+        || url.AbsolutePath.StartsWith("/article/", StringComparison.Ordinal) || url.AbsolutePath.StartsWith("/vrsurvey/", StringComparison.Ordinal);
+
+    // Карточка может вести на другую вакансию hh.ru (Дикси, 2026-12-22: 35 из 50 карточек «Продавец»): откликаться надо на неё
+    private static string CardId(JsonElement card) => RedirectVacancyId(card) ?? card.GetProperty("vacancyId").ToString();
+
+    private static string? RedirectVacancyId(JsonElement card) => VacancyPath().Match(Str(card, "immediateRedirectUrl")) is { Success: true } m ? m.Groups[1].Value : null;
+
+    [GeneratedRegex(@"^https?://(?:[a-z0-9-]+\.)*hh\.ru/vacancy/(\d+)(?:[?#/]|$)")]
+    private static partial Regex VacancyPath();
 
     // Сколько всего нашлось по запросу: больше 2000 hh.ru не пролистает (#161)
     public static int? TotalResults(JsonElement state) =>

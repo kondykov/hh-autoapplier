@@ -23,7 +23,8 @@ public interface IVacancySource
 }
 
 // Total — сколько всего нашлось по запросу; null — источник не сказал
-public record SearchPage(IReadOnlyList<Vacancy> Vacancies, int? Total = null);
+// External — номера карточек, у которых отклик ведёт на сайт работодателя (#94): их страницу загружать незачем
+public record SearchPage(IReadOnlyList<Vacancy> Vacancies, int? Total = null, IReadOnlyCollection<string>? External = null);
 
 // Params — параметры запроса источника, понятны только ему
 public record SearchPart(string Name, string Params);
@@ -34,6 +35,9 @@ public enum VacancyPageState
 
     // Работодатель убрал вакансию в архив: откликаться некуда, страница при этом открывается как обычно
     Archived,
+
+    // Отклик ведёт на сайт работодателя, а не в форму источника (#94); страница и подробности обычные
+    External,
 
     // Страницы нет: вакансия удалена
     Unavailable,

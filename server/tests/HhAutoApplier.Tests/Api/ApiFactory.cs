@@ -196,6 +196,12 @@ public sealed class FakeVacancySource : IVacancySource
     // Вакансия в архиве: страница открывается как обычно
     public HashSet<string> ArchivedPages { get; } = [];
 
+    // Отклик только на сайте работодателя (#94)
+    public HashSet<string> ExternalPages { get; } = [];
+
+    // То же видно уже в выдаче: страницу загружать незачем
+    public HashSet<string> ExternalCards { get; } = [];
+
     // Страница отвечает 5xx
     public HashSet<string> ErrorPages { get; } = [];
 
@@ -243,6 +249,8 @@ public sealed class FakeVacancySource : IVacancySource
         _asIs.Clear();
         NoDetails.Clear();
         ArchivedPages.Clear();
+        ExternalPages.Clear();
+        ExternalCards.Clear();
         ErrorPages.Clear();
         BlockedDetails.Clear();
         WorkExperience.Clear();
@@ -289,7 +297,7 @@ public sealed class FakeVacancySource : IVacancySource
                 var v = Vacancy.Create(c.Id, c.Title, $"https://hh.ru/vacancy/{c.Id}", search.Name, DateTimeOffset.UtcNow);
                 v.RecordResponses(SearchResponses.TryGetValue(c.Id, out var n) ? n : null, DateTimeOffset.UtcNow);
                 return v;
-            }).ToList(), part is null ? Total : null);
+            }).ToList(), part is null ? Total : null, ExternalCards);
     }
 
     // Как HhWebSource: страница вакансии даёт и название, и описание, и зарплату
@@ -321,7 +329,8 @@ public sealed class FakeVacancySource : IVacancySource
             vacancy.UpdateCard("Acme", regional.Region, null, regional.Format, null, null);
         vacancy.UpdateDetails(card.Title, card.Description, [], WorkExperience.GetValueOrDefault(vacancy.Id));
         vacancy.RecordResponses(PageResponses.TryGetValue(vacancy.Id, out var responses) ? responses : null, DateTimeOffset.UtcNow);
-        return ArchivedPages.Contains(vacancy.Id) ? VacancyPageState.Archived : VacancyPageState.Available;
+        return ArchivedPages.Contains(vacancy.Id) ? VacancyPageState.Archived
+            : ExternalPages.Contains(vacancy.Id) ? VacancyPageState.External : VacancyPageState.Available;
     }
 }
 

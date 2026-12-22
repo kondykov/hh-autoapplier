@@ -32,6 +32,7 @@ public class CollectPageStep(
         try
         {
             var result = await source.SearchAsync(search, page, part, ct);
+            pass.External.UnionWith(result.External ?? []);
             return (await CollectAsync(pass, source, search, page, result.Vacancies, ct), result.Total);
         }
         catch (SourceBlockedException)
@@ -84,7 +85,11 @@ public class CollectPageStep(
                 unsavedFrom = pass.Added;
             }
 
-            if (!known.TryGetValue(card.Id, out var vacancy))
+            // Страницы на hh.ru у такой вакансии нет: карточка — с выдачи, отклик сразу закрывается с причиной (#94)
+            if (!known.TryGetValue(card.Id, out var vacancy) && pass.External.Contains(card.Id))
+                db.Vacancies.Add(vacancy = card);
+
+            if (vacancy is null)
             {
                 await pages.PauseAsync(ct);
                 var state = await source.LoadDetailsAsync(card, ct);
@@ -93,6 +98,8 @@ public class CollectPageStep(
 
                 if (state == VacancyPageState.Archived)
                     pass.Archived.Add(card.Id);
+                else if (state == VacancyPageState.External)
+                    pass.External.Add(card.Id);
 
                 vacancy = card;
                 db.Vacancies.Add(vacancy);
@@ -116,7 +123,7 @@ public class CollectPageStep(
         Dictionary<string, Vacancy> known, CancellationToken ct)
     {
         var unconfirmed = found.DistinctBy(v => v.Id)
-            .Where(v => known.TryGetValue(v.Id, out var k) && k.Imported && !pass.Unavailable.Contains(v.Id))
+            .Where(v => known.TryGetValue(v.Id, out var k) && k.Imported && !pass.Unavailable.Contains(v.Id) && !pass.External.Contains(v.Id))
             .Take(Math.Max(pass.Confirmations, 0)).ToList();
         foreach (var card in unconfirmed)
         {
@@ -124,10 +131,12 @@ public class CollectPageStep(
             await pages.PauseAsync(ct);
             // Временная ошибка: карточка остаётся импортной, отклик ждёт
             var state = await source.LoadDetailsAsync(card, ct);
-            if (state is VacancyPageState.Available or VacancyPageState.Archived)
+            if (state is VacancyPageState.Available or VacancyPageState.Archived or VacancyPageState.External)
                 known[card.Id].AcceptSourceCard(card);
             if (state == VacancyPageState.Archived)
                 pass.Archived.Add(card.Id);
+            else if (state == VacancyPageState.External)
+                pass.External.Add(card.Id);
             else if (state == VacancyPageState.Unavailable)
                 pass.Unavailable.Add(card.Id);
         }
@@ -145,6 +154,13 @@ public class CollectPageStep(
         if (pass.Archived.Contains(vacancy.Id))
         {
             application.CloseVacancyArchived(now);
+            pass.Skipped++;
+            return;
+        }
+
+        if (pass.External.Contains(vacancy.Id))
+        {
+            application.CloseExternalResponse(now);
             pass.Skipped++;
             return;
         }

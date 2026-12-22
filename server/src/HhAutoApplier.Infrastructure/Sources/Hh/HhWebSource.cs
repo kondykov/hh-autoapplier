@@ -62,7 +62,7 @@ public class HhWebSource : IVacancySource
 
         using var state = await LoadStateAsync(url, ct) ?? throw Blocked("на странице поиска нет данных");
         var vacancies = HhPageParser.ParseSearch(state.RootElement, search.Name, _clock.GetUtcNow()) ?? throw Blocked("на странице поиска нет выдачи");
-        return new SearchPage(vacancies, HhPageParser.TotalResults(state.RootElement));
+        return new SearchPage(vacancies, HhPageParser.TotalResults(state.RootElement), HhPageParser.ExternalCards(state.RootElement));
     }
 
     public async Task<VacancyPageState> LoadDetailsAsync(Vacancy vacancy, CancellationToken ct)
@@ -75,6 +75,10 @@ public class HhWebSource : IVacancySource
         catch (HttpRequestException e) when (e.StatusCode >= HttpStatusCode.InternalServerError)
         {
             return VacancyPageState.TemporaryError;
+        }
+        catch (EmployerPageException)
+        {
+            return VacancyPageState.External;
         }
         catch (ForbiddenVacancyException)
         {
@@ -103,6 +107,10 @@ public class HhWebSource : IVacancySource
     private async Task<JsonDocument?> LoadStateAsync(string url, CancellationToken ct, bool vacancyPage = false)
     {
         using var response = await _http.GetAsync(url, ct);
+        // Раньше кода ответа: он уже не от hh.ru. С https на http HttpClient сам не переходит — адрес берётся из Location
+        if (vacancyPage && Destination(response) is { } destination && HhPageParser.IsEmployerPage(destination))
+            throw new EmployerPageException();
+
         switch (response.StatusCode)
         {
             case HttpStatusCode.NotFound:
@@ -131,10 +139,18 @@ public class HhWebSource : IVacancySource
         return state is not null;
     }
 
+    private static Uri? Destination(HttpResponseMessage response) =>
+        response.RequestMessage?.RequestUri is not { } url ? null
+        : (int)response.StatusCode is >= 300 and < 400 && response.Headers.Location is { } location ? new Uri(url, location)
+        : url;
+
     private static bool IsCaptcha(HttpResponseMessage response) =>
         response.RequestMessage?.RequestUri?.AbsolutePath.Contains("captcha", StringComparison.OrdinalIgnoreCase) == true;
 
     private SourceBlockedException Blocked(string reason) => new(Name, reason);
+
+    // Страница вакансии увела на страницу работодателя (#94)
+    private sealed class EmployerPageException : Exception;
 
     // 403 на странице вакансии: блокировка или закрытая вакансия — решает контрольный запрос в LoadDetailsAsync
     private sealed class ForbiddenVacancyException : Exception;

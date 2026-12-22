@@ -19,7 +19,7 @@ public class SourcePages(IOptions<CollectorOptions> options, TimeProvider clock)
             var card = Vacancy.Create(vacancy.Id, "", "", vacancy.SearchName, clock.GetUtcNow());
             await PauseAsync(ct);
             var state = await source.LoadDetailsAsync(card, ct);
-            if (state is VacancyPageState.Available or VacancyPageState.Archived)
+            if (state is VacancyPageState.Available or VacancyPageState.Archived or VacancyPageState.External)
                 return (state, card);
             if (state == VacancyPageState.TemporaryError)
                 missing = state;

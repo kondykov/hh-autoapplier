@@ -293,21 +293,52 @@ public class HhSourceTests
     public async Task Source_BlockedOnArchivedPage_NotArchived(HttpStatusCode status, string? finalPath) =>
         await Assert.ThrowsAsync<SourceBlockedException>(() => Source(status, Page(ArchivedJson), finalPath).LoadDetailsAsync(Card("1", "x"), default));
 
-    // #94: карточка с immediateRedirectUrl ведёт с hh.ru на страницу работодателя — в выдачу сбора не попадает
+    // #94, живая выдача 2026-12-22, только нужные поля: Пятёрочка и Магнит уводят на страницу работодателя,
+    // Дикси — на другую вакансию hh.ru, откликаться надо на неё
     [Fact]
-    public void ParseSearch_SkipsCardsRedirectingOffHh()
+    public async Task Source_CardRedirects_ExternalOrOtherVacancy()
     {
-        using var state = System.Text.Json.JsonDocument.Parse("""
+        var page = await Source(HttpStatusCode.OK, Page("""
             {"vacancySearchResult":{"vacancies":[
-              {"vacancyId":201,"name":"Продавец","immediateRedirectUrl":"http://hh.ru/article/34504?utm_source=hh_lead_gen"},
+              {"vacancyId":140503155,"name":"Работник на склад","immediateRedirectUrl":"http://hh.ru/article/34507?utm_source=hh_lead_gen&utm_redirect_vacancy_id=140503155"},
+              {"vacancyId":140171093,"name":"Курьер","immediateRedirectUrl":"https://hh.ru/vrsurvey/courier_magnit?utm_source=hh_lead_gen"},
+              {"vacancyId":140916129,"name":"Продавец","immediateRedirectUrl":"https://hh.ru/vacancy/137677773?utm_redirect_vacancy_id=140916129","immediateRedirectVacancyId":137677773},
               {"vacancyId":202,"name":"C# разработчик","immediateRedirectUrl":""},
               {"vacancyId":203,"name":"PHP разработчик"}
             ]}}
-            """);
+            """)).SearchAsync(Search, 0, null, default);
 
-        var found = HhPageParser.ParseSearch(state.RootElement, "x", DateTimeOffset.UtcNow)!;
+        Assert.Equal(["140503155", "140171093", "137677773", "202", "203"], page.Vacancies.Select(v => v.Id));
+        Assert.Equal(["140171093", "140503155"], page.External!.Order());
+    }
 
-        Assert.Equal(["202", "203"], found.Select(v => v.Id));
+    // Страница такой вакансии — 301 на страницу работодателя; с https на http HttpClient сам не переходит
+    [Theory]
+    [InlineData("http://hh.ru/article/34507?utm_source=hh_lead_gen", VacancyPageState.External)]
+    [InlineData("https://rabota.example.ru/apply", VacancyPageState.External)]
+    public async Task Source_VacancyRedirectsToEmployer_IsExternal(string location, VacancyPageState expected)
+    {
+        Assert.Equal(expected, await new HhWebSource(new HttpClient(new RedirectHandler(location)), Options.Create(new HhOptions()), TimeProvider.System)
+            .LoadDetailsAsync(Card("140503155", "x"), default));
+        // Переход уже выполнен HttpClient: чужой сайт мог ответить и ошибкой
+        Assert.Equal(expected, await Source(HttpStatusCode.Forbidden, "", location).LoadDetailsAsync(Card("1", "x"), default));
+    }
+
+    // Вход и капча — не страница работодателя: отклик закрывать нельзя
+    [Theory]
+    [InlineData("/account/login?backurl=x")]
+    [InlineData("/account/captcha?backurl=x")]
+    public async Task Source_VacancyRedirectsToLoginOrCaptcha_IsBlocked(string path) =>
+        await Assert.ThrowsAsync<SourceBlockedException>(() => Source(HttpStatusCode.OK, "<html></html>", path).LoadDetailsAsync(Card("1", "x"), default));
+
+    private sealed class RedirectHandler(string location) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            var response = new HttpResponseMessage(HttpStatusCode.MovedPermanently) { RequestMessage = request };
+            response.Headers.Location = new Uri(location);
+            return Task.FromResult(response);
+        }
     }
 
     // Страница вакансии и главная отвечают по-разному: главная — контрольный запрос после 403 (#99)

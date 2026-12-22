@@ -5,7 +5,7 @@ import { pauseBetween, RANGES, wait } from "../core/delays";
 import type { AppState, Vacancy } from "../core/state";
 import type { PageType } from "../dom/page-type";
 import { toServerQuestions } from "../questions/fill";
-import { isPageOf, isQueueFailure, isSignInPage, pickNext, QUEUE_FAIL_LIMIT, responseUrl, toStatusReport, type QueueItem } from "../queue/queue-mode";
+import { isEmployerPage, isPageOf, isQueueFailure, isSignInPage, pickNext, QUEUE_FAIL_LIMIT, responseUrl, toStatusReport, type QueueItem } from "../queue/queue-mode";
 import { extractVacancyInfo } from "./vacancy-info";
 import { reportDailyLimit, stopQueue, type PageStep, type StepContext } from "./step-context";
 
@@ -135,6 +135,12 @@ export class QueueStep implements PageStep {
       await this.ctx.persist();
       return;
     }
+    if (!isPageOf(nav.url(), current.id) && isEmployerPage(nav.url())) {
+      // Вместо формы открылась страница работодателя (#94): это про вакансию, а не сбой — очередь идёт дальше
+      logger.log(`"${current.title}": отклик только на сайте работодателя — пропуск`, "warn");
+      await this.finish(current, "external");
+      return;
+    }
     if (!isPageOf(nav.url(), current.id)) {
       // Блокировка или другой сбой: о вакансии это ничего не говорит, а следующие
       // получили бы то же самое (#75). Статус не трогаем — отклик остаётся в очереди
@@ -211,7 +217,7 @@ export class QueueStep implements PageStep {
   // Архив закрывает только явный признак; ошибка проверки — отклик идёт как обычно.
   // Закрытая hh.ru вакансия (403 при открытой главной, #99) — тоже без «Отправить»: hh.ru ответил бы ошибкой
   // Та же страница даёт число откликов на вакансию перед своим (#148) — оно уходит в отчёт об отправке
-  private async checkOnHh(item: QueueItem): Promise<{ closed: "archived" | "unavailable" | null; responses?: number }> {
+  private async checkOnHh(item: QueueItem): Promise<{ closed: "archived" | "unavailable" | "external" | null; responses?: number }> {
     const { logger, config } = this.ctx;
     const check = await this.ctx.archive.check(item.id);
     if (check.state === "unknown") {
@@ -222,7 +228,7 @@ export class QueueStep implements PageStep {
       logger.log(`"${item.title}": откликов на hh.ru — ${check.responses ?? "нет данных"}`, "step");
       return { closed: null, responses: check.responses };
     }
-    const what = check.state === "archived" ? "вакансия в архиве" : "вакансия недоступна на hh.ru";
+    const what = { archived: "вакансия в архиве", unavailable: "вакансия недоступна на hh.ru", external: "отклик только на сайте работодателя" }[check.state];
     logger.log(`"${item.title}": ${what} — «Отправить» не нажимается${config.queueDryRun ? ", пробный режим: статус не отправляется" : ""}`, "warn");
     return { closed: check.state };
   }
