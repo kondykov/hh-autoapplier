@@ -21,10 +21,11 @@ using Telegram.Bot.Types.ReplyMarkups;
 
 namespace HhAutoApplier.Infrastructure.Telegram;
 
-// Бот: приём сообщений и нажатий через long polling (сервер без адреса в интернете — вебхук не нужен)
+// Бот: приём сообщений и нажатий — long polling или webhook (#145, TelegramOptions.Mode), обработка у них общая, —
 // и доставка outbox уведомлений. Логика команд — в обработчиках Application, здесь только транспорт
 public class TelegramHostedService(
     TelegramBot bot,
+    TelegramWebhook webhook,
     IServiceScopeFactory scopes,
     IOptions<TelegramOptions> options,
     IOptions<StageOptions> stage,
@@ -33,6 +34,10 @@ public class TelegramHostedService(
 ) : BackgroundService
 {
     private static readonly TimeSpan ErrorPause = TimeSpan.FromSeconds(10);
+
+    private static readonly TimeSpan WebhookCheckInterval = TimeSpan.FromMinutes(10);
+
+    private static readonly UpdateType[] AllowedUpdates = [UpdateType.Message, UpdateType.CallbackQuery];
 
     private static readonly LinkPreviewOptions NoPreview = new() { IsDisabled = true };
 
@@ -47,30 +52,87 @@ public class TelegramHostedService(
             return Task.CompletedTask;
         }
 
+        if (options.Value.UseWebhook)
+            return Task.WhenAll(SetCommandsAsync(client, stop), KeepWebhookAsync(client, stop), ReceiveWebhookAsync(client, stop), SendAsync(client, stop));
+
+        // Ошибка в настройках не оставляет без бота: он работает через polling, причина — в логах
+        if (options.Value.Mode == TelegramMode.Webhook)
+            logger.LogError("Telegram: webhook не включён, бот работает через polling. {Problem}", options.Value.WebhookProblem());
         return Task.WhenAll(SetCommandsAsync(client, stop), ReceiveAsync(client, stop), SendAsync(client, stop));
+    }
+
+    // Webhook: обновления кладёт в очередь контроллер, разбираются они здесь по одному, как при polling
+    private async Task ReceiveWebhookAsync(ITelegramBotClient client, CancellationToken stop)
+    {
+        await foreach (var update in webhook.ReadAllAsync(stop))
+            await TryHandleAsync(client, update, stop);
+    }
+
+    // Адрес приёма ставится при старте и проверяется раз в 10 минут: его мог снять другой экземпляр с тем же токеном,
+    // а о том, что запросы не доходят, Telegram сообщает только в getWebhookInfo
+    private async Task KeepWebhookAsync(ITelegramBotClient client, CancellationToken stop)
+    {
+        var url = options.Value.WebhookUrl!;
+        var installed = false;
+        DateTime? reported = null;
+        while (!stop.IsCancellationRequested)
+        {
+            var pause = WebhookCheckInterval;
+            try
+            {
+                var info = installed ? await client.GetWebhookInfo(stop) : null;
+                if (info?.Url != url)
+                {
+                    if (installed)
+                        logger.LogWarning("Telegram: адрес webhook изменён не этим сервером, ставится заново — тот же токен работает где-то ещё?");
+                    // Одно соединение — обновления приходят по порядку
+                    await client.SetWebhook(url, maxConnections: 1, allowedUpdates: AllowedUpdates, secretToken: options.Value.WebhookSecret, cancellationToken: stop);
+                    installed = true;
+                    logger.LogInformation("Telegram: webhook установлен — {Url}", url);
+                }
+                else if (info.LastErrorDate is { } at && at != reported)
+                {
+                    reported = at;
+                    logger.LogWarning("Telegram: обновления не доходили до webhook — {Message} ({At:u}), ждут доставки: {Pending}",
+                        info.LastErrorMessage, at, info.PendingUpdateCount);
+                }
+            }
+            catch (OperationCanceledException) when (stop.IsCancellationRequested)
+            {
+                return;
+            }
+            catch (Exception e)
+            {
+                logger.LogWarning("Telegram: webhook не установлен или не проверен — {Message}", e.Message);
+                pause = ErrorPause;
+            }
+
+            await Task.Delay(pause, stop);
+        }
     }
 
     private async Task ReceiveAsync(ITelegramBotClient client, CancellationToken stop)
     {
         var timeout = Math.Clamp(options.Value.PollTimeoutSeconds, 1, 50);
         int? offset = null;
+        var webhookRemoved = false;
         while (!stop.IsCancellationRequested)
         {
             try
             {
-                var updates = await client.GetUpdates(offset, 100, timeout, [UpdateType.Message, UpdateType.CallbackQuery], stop);
+                // Пока у бота есть webhook, getUpdates отвечает 409; накопленные обновления при снятии остаются
+                if (!webhookRemoved)
+                {
+                    await client.DeleteWebhook(cancellationToken: stop);
+                    webhookRemoved = true;
+                }
+
+                var updates = await client.GetUpdates(offset, 100, timeout, AllowedUpdates, stop);
                 foreach (var update in updates)
                 {
                     // Сдвиг до обработки: сообщение, уронившее обработчик, не будет приходить снова и снова
                     offset = update.Id + 1;
-                    try
-                    {
-                        await HandleAsync(client, update, stop);
-                    }
-                    catch (Exception e) when (e is not OperationCanceledException)
-                    {
-                        logger.LogError(e, "Telegram: обновление {Id} не обработано", update.Id);
-                    }
+                    await TryHandleAsync(client, update, stop);
                 }
             }
             catch (OperationCanceledException) when (stop.IsCancellationRequested)
@@ -88,6 +150,19 @@ public class TelegramHostedService(
                 logger.LogWarning(e, "Telegram: не удалось получить обновления");
                 await Task.Delay(ErrorPause, stop);
             }
+        }
+    }
+
+    // Сбой на одном обновлении приём не останавливает. Таймаут запроса — тоже OperationCanceledException, но не остановка сервера
+    private async Task TryHandleAsync(ITelegramBotClient client, Update update, CancellationToken stop)
+    {
+        try
+        {
+            await HandleAsync(client, update, stop);
+        }
+        catch (Exception e) when (!stop.IsCancellationRequested)
+        {
+            logger.LogError(e, "Telegram: обновление {Id} не обработано", update.Id);
         }
     }
 

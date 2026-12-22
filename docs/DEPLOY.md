@@ -97,6 +97,33 @@ Relay зависит от Happ: после перезагрузки Happ сам 
 
 Уведомление, не ушедшее в Telegram за 5 попыток из-за связи (сеть, прокси, таймаут, 429 и 5xx Bot API), не теряется, а ждёт: когда проверка снова видит Telegram, важные досылаются по одному, обычные (отклики на проверке, анкеты) — одним сообщением «📭 Пока не было связи». Старше суток — помечается «устарело» и не досылается. Запасного канала оповещения нет.
 
+### Telegram через webhook (#145)
+
+Без настройки бот опрашивает Telegram сам (polling). С webhook Telegram присылает сообщения и нажатия на `https://<домен>/api/telegram/webhook` через тот же Caddy, что и сайт: новых портов и сертификатов не нужно. Исходящие запросы (ответы, уведомления, установка webhook) по-прежнему идут через `HTTPS_PROXY`.
+
+1. В `server/.env` на сервере, секрет — `openssl rand -hex 32`:
+
+   ```bash
+   TELEGRAM_MODE=Webhook
+   TELEGRAM_WEBHOOK_URL=https://<домен>/api/telegram/webhook
+   TELEGRAM_WEBHOOK_SECRET=<секрет>
+   ```
+
+2. `docker compose up -d` в `/opt/hh-autoapplier/server` (пересборка не нужна, если версия уже с #145).
+3. `docker compose logs api | grep Telegram` — строка «webhook установлен». «Webhook не включён, бот работает через polling» — ошибка в адресе или секрете, причина там же.
+4. Снаружи `curl -s -o /dev/null -w '%{http_code}\n' -X POST https://<домен>/api/telegram/webhook` — `401`: путь открыт, без секрета не пускает. `404` — API работает в режиме polling.
+5. Отправить боту `/menu` и нажать кнопку. Не отвечает — посмотреть `last_error_message` и `pending_update_count` (токен берётся из `.env` и на экран не выводится):
+
+   ```bash
+   (. <(grep '^TELEGRAM_BOT_TOKEN=' .env); curl -s -x http://172.17.0.1:10810 "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/getWebhookInfo")
+   ```
+
+   `Connection timed out` — запросы Telegram не доходят до сервера (роутер, провайдер). `401 Unauthorized` — секрет разошёлся: перезапустить API.
+
+**Откат на polling:** `TELEGRAM_MODE=Polling` и `docker compose up -d`. API сам снимет webhook и заберёт накопившиеся сообщения (Telegram хранит их сутки). При откате на версию без #145 webhook надо снять до выката этим же переключением: старая версия его не снимает и получает 409.
+
+По желанию путь можно ограничить в Caddyfile подсетями Telegram `149.154.160.0/20` и `91.108.4.0/22`; если Telegram сменит адреса, бот замолчит.
+
 ### Runner (сервер, root)
 
 Скрипт [`server/deploy/install-runner.sh`](../server/deploy/install-runner.sh) скачивает runner в `/opt/actions-runner`, сверяет SHA256, ставит unit и хук. Версия и хеш записаны в скрипте (значения — со [страницы релиза actions/runner](https://github.com/actions/runner/releases)). Дальше runner обновляется сам.

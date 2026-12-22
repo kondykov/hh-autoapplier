@@ -55,6 +55,10 @@ services:
       # Кому верить в X-Forwarded-Proto/For (#172): прокси на хосте контейнер видит с адреса шлюза сети Docker
       Proxy__TrustedNetworks: ${TRUSTED_PROXIES:-172.16.0.0/12}
       Telegram__BotToken: ${TELEGRAM_BOT_TOKEN:-}
+      # Приём обновлений (#145): Polling — локально и на стендах, Webhook — на сервере с доменом и HTTPS
+      Telegram__Mode: ${TELEGRAM_MODE:-Polling}
+      Telegram__WebhookUrl: ${TELEGRAM_WEBHOOK_URL:-}
+      Telegram__WebhookSecret: ${TELEGRAM_WEBHOOK_SECRET:-}
       WebPush__PublicKey: ${WEB_PUSH_PUBLIC_KEY:-}
       WebPush__PrivateKey: ${WEB_PUSH_PRIVATE_KEY:-}
       WebPush__Subject: ${WEB_PUSH_SUBJECT:-}

@@ -11,7 +11,7 @@ server/
   src/HhAutoApplier.Application     Commands/ и Queries/ по фичам (команда + обработчик), Dtos/, Extractors/,
                                     Errors/, порты Abstractions/ (IAppDbContext, IVacancySource)
   src/HhAutoApplier.Infrastructure  EF Core (Npgsql, Configurations/, миграции, DbSeeder); Sources/Hh — источник hh.ru;
-                                    Collecting/ — фоновый сбор по расписанию; Telegram/ — бот (опрос и отправка уведомлений)
+                                    Collecting/ — фоновый сбор по расписанию; Telegram/ — бот (приём обновлений и отправка уведомлений)
   src/HhAutoApplier.Api             контроллеры, Auth/ (cookie и X-Api-Key), OpenAPI + Scalar
                                     (Identity — в Infrastructure/Identity, роли — Domain/Users)
   tests/HhAutoApplier.Tests         xunit: домен, правила, разбор страниц hh.ru; Api/ — интеграционные тесты
@@ -186,7 +186,9 @@ ASP.NET Core Identity (таблицы `AspNet*` в той же БД, мигра�
   - события расширения `POST /api/events` `{kind: Captcha|DailyLimit, message?}` — капча (раз в час) и дневной лимит (раз в сутки), владельцу ключа или токена;
   - приглашение или вопрос работодателя — коротко: суть и черновик ответа (#26), кнопки «Открыть чат», «Обработано», «Подробнее» (карточка на экране);
   - администраторам — источник заблокировал сбор и LLM остановилась (лимит, провайдер), раз в сутки на вид.
-- Приём — long polling (`getUpdates`), вебхук не нужен: сервер без адреса в интернете. Один токен — один работающий экземпляр (второй получает 409).
+- **Приём (#145)** — `Telegram:Mode` (`TELEGRAM_MODE`): `Polling` (по умолчанию; локально и на стендах) — `getUpdates`; `Webhook` (на сервере) — `POST /api/telegram/webhook`. Обработка общая (`TelegramHostedService.HandleAsync`), по одному обновлению. Один токен — один работающий экземпляр: второй при polling получает 409 или снимает webhook первого.
+  - Эндпоинт без входа, проверяется секрет в `X-Telegram-Bot-Api-Secret-Token` (нет или чужой — 401; при polling — 404). Обновление кладётся в очередь в памяти (`TelegramWebhook`, до 1000; полна — 503, Telegram повторит), ответ — сразу. Повтор уже принятого обновления отбрасывается по `update_id`. Принятое, но не обработанное до остановки API теряется — нажать кнопку ещё раз.
+  - При старте `Webhook` вызывает `setWebhook`, `Polling` — `deleteWebhook` (накопленные обновления остаются). Раз в 10 минут `getWebhookInfo`: адрес снят — ставится заново, запросы не доходят — предупреждение в логах. Сам на polling сервер не переходит. Ошибка в адресе или секрете — ошибка в логах и работа через polling. Настройка и откат — `docs/DEPLOY.md`.
 
 ## Ответы работодателей (#26)
 
