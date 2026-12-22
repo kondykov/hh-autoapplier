@@ -57,13 +57,14 @@ public class OrganizationDossierTests
          "employerOrganizationSchema":{"aggregateRating":{"ratingValue":"4.7","ratingCount":66}},"activeEmployerVacancyCount":4}
         """;
 
-    private static (OwnOrganizationSearch Search, Web Http, Model Llm) Create(Dictionary<string, Func<HttpResponseMessage>> pages, string answer = Good, int limit = 5)
+    private static (OwnOrganizationSearch Search, Web Http, Model Llm) Create(Dictionary<string, Func<HttpResponseMessage>> pages, string answer = Good, int limit = 5, string? web = null)
     {
         var (http, llm) = (new Web(pages), new Model(answer));
         var hh = Options.Create(new HhOptions());
-        var options = new OrganizationSearchOptions { DailyRequestLimit = limit }.Resolve(new LlmOptions());
+        var options = new OrganizationSearchOptions { DailyRequestLimit = limit, WebSearchUrl = web }.Resolve(new LlmOptions());
         return (new OwnOrganizationSearch(llm, new HhWebSource(new HttpClient(http), hh, TimeProvider.System),
-            new CompanySiteReader(new HttpClient(http), hh, NullLogger<CompanySiteReader>.Instance), options, new LlmBudget(TimeProvider.System),
+            new CompanySiteReader(new HttpClient(http), hh, NullLogger<CompanySiteReader>.Instance),
+            new WebSearchClient(new HttpClient(http), options, NullLogger<WebSearchClient>.Instance), options, new LlmBudget(TimeProvider.System),
             Options.Create(new CollectorOptions { DelayMinMs = 0, DelayMaxMs = 0 }), NullLogger<OwnOrganizationSearch>.Instance), http, llm);
     }
 
@@ -95,6 +96,45 @@ public class OrganizationDossierTests
         Assert.DoesNotContain("secret()", prompt);
         Assert.DoesNotContain("123-45-67", prompt);
     }
+
+    private static Func<HttpResponseMessage> Json(string json) => () => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
+
+    [Fact]
+    public async Task Отзывы_и_новости_из_своего_поиска_без_посторонних()
+    {
+        var pages = Pages();
+        string Url(string query) => new Uri($"http://searxng:8080/search?format=json&language=ru&q={Uri.EscapeDataString(query)}").ToString();
+        pages[Url("\"Acme\" отзывы сотрудников о работодателе")] = Json("""
+            {"results":[{"title":"Acme: отзывы","url":"https://reviews.example/acme","content":"Платят вовремя"},
+              {"title":"Другое","url":"https://x.example/","content":"про погоду"},{"title":"Acme","url":"javascript:alert(1)","content":"x"}]}
+            """);
+        pages[Url("\"Acme\" компания новости Москва")] = Json("""
+            {"results":[{"title":"Acme купили","url":"https://news.example/1","content":"Сделка закрыта","publishedDate":"2026-10-01T00:00:00"}],"unresponsive_engines":[["bing","timeout"]]}
+            """);
+        var (search, _, llm) = Create(pages, web: "http://searxng:8080/");
+
+        var answer = await search.SearchAsync(new OrganizationQuestion("Acme", [Card]), default);
+
+        Assert.Equal(["https://hh.ru/employer/5", "https://reviews.example/acme", "https://news.example/1"], answer.Sources.Take(3).Select(s => s.Url));
+        Assert.DoesNotContain(answer.Sources, s => s.Url.Contains("x.example"));
+        Assert.Contains("[3] Поиск: Acme купили — https://news.example/1\n2026-10-01. Сделка закрыта", llm.Request!.Messages[^1].Content.ReplaceLineEndings("\n"));
+    }
+
+    [Fact]
+    public async Task Поиск_не_ответил_досье_без_него()
+    {
+        var (search, _, _) = Create(Pages(), web: "http://searxng:8080");
+
+        var answer = await search.SearchAsync(new OrganizationQuestion("Acme", [Card]), default);
+
+        Assert.Null(answer.Problem);
+        Assert.Equal(4, answer.Sources.Count);
+    }
+
+    [Theory]
+    [InlineData("ООО «Вектор»", "ВЕКТОР сократил штат", true)]
+    [InlineData("ООО «Вектор»", "ООО Альфа сократила штат", false)]
+    public void Посторонняя_выдача_отсеивается(string company, string text, bool mentions) => Assert.Equal(mentions, WebSearchClient.Mentions(company, text));
 
     [Fact]
     public async Task Частное_лицо_без_досье()

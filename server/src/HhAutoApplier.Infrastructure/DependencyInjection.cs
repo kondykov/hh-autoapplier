@@ -166,9 +166,14 @@ public static class DependencyInjection
         else
         {
             services.AddHttpClient<CompanySiteReader>().ConfigurePrimaryHttpMessageHandler(PublicWebHandler.Create);
+            // Свой SearXNG рядом: прокси машины ему не нужен
+            services.AddHttpClient(nameof(WebSearchClient), client => client.Timeout = TimeSpan.FromSeconds(20))
+                .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { UseProxy = false, UseCookies = false, AllowAutoRedirect = false });
             // Источника hh.ru нет, если сбор с него выключен (Hh:Enabled)
             services.AddTransient<IOrganizationSearch>(sp => new OwnOrganizationSearch(sp.GetRequiredService<ILlmClient>(), sp.GetService<HhWebSource>(),
-                sp.GetRequiredService<CompanySiteReader>(), organizations, sp.GetRequiredKeyedService<LlmBudget>(OrganizationSearchOptions.Section),
+                sp.GetRequiredService<CompanySiteReader>(),
+                new WebSearchClient(sp.GetRequiredService<IHttpClientFactory>().CreateClient(nameof(WebSearchClient)), organizations, sp.GetRequiredService<ILogger<WebSearchClient>>()),
+                organizations, sp.GetRequiredKeyedService<LlmBudget>(OrganizationSearchOptions.Section),
                 sp.GetRequiredService<IOptions<CollectorOptions>>(), sp.GetRequiredService<ILogger<OwnOrganizationSearch>>()));
         }
 

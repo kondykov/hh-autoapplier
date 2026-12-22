@@ -114,6 +114,7 @@ services:
       # Досье о компаниях (#189): пустой ключ — от подключения Gemini из llm-providers.env, если оно есть
       OrganizationSearch__Enabled: ${ORGANIZATION_SEARCH_ENABLED:-true}
       OrganizationSearch__Engine: ${ORGANIZATION_SEARCH_ENGINE:-own}
+      OrganizationSearch__WebSearchUrl: ${ORGANIZATION_SEARCH_WEB_URL:-}
       OrganizationSearch__ApiKey: ${ORGANIZATION_SEARCH_API_KEY:-}
       OrganizationSearch__Model: ${ORGANIZATION_SEARCH_MODEL:-}
       OrganizationSearch__DailyRequestLimit: ${ORGANIZATION_SEARCH_DAILY_LIMIT:-20}
@@ -130,6 +131,20 @@ services:
     volumes:
       # Ключи подписи cookie: вне тома при каждом up --build слетают сессии входа
       - dpkeys:/home/app/.aspnet/DataProtection-Keys
+
+  # Свой поиск отзывов и новостей для досье (#189). Включается COMPOSE_PROFILES=search в .env, порт наружу не публикуется.
+  # Поисковики меняют вёрстку: перестал находить — обновить образ
+  searxng:
+    image: ${SEARXNG_IMAGE:-searxng/searxng@sha256:56b2e6d3c3d1ba7dc91d85404a84fadf9138e7ccb88bdd55571f2840390354e6}
+    profiles: ["search"]
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      SEARXNG_SECRET: ${SEARXNG_SECRET:-}
+      # По умолчанию образ слушает IPv6 и без него не стартует
+      GRANIAN_HOST: 0.0.0.0
+    volumes:
+      - ./searxng/settings.yml:/etc/searxng/settings.yml:ro
 
 volumes:
   pgdata:

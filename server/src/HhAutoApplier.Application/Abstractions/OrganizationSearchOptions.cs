@@ -27,6 +27,9 @@ public class OrganizationSearchOptions
 
     public string? Model { get; set; }
 
+    // Адрес своего SearXNG для отзывов и новостей (режим own); пусто — досье без них
+    public string? WebSearchUrl { get; set; }
+
     // На всё досье: чтение страниц и ответ модели
     public int TimeoutSeconds { get; set; } = 180;
 
@@ -47,6 +50,7 @@ public class OrganizationSearchOptions
         {
             Enabled = Enabled,
             Engine = engine,
+            WebSearchUrl = string.IsNullOrWhiteSpace(WebSearchUrl) ? null : WebSearchUrl.Trim().TrimEnd('/'),
             BaseUrl = string.IsNullOrWhiteSpace(BaseUrl) ? DefaultBaseUrl : BaseUrl.Trim(),
             ApiKey = string.IsNullOrWhiteSpace(ApiKey) ? null : ApiKey.Trim(),
             Model = string.IsNullOrWhiteSpace(Model) ? null : Model.Trim(),

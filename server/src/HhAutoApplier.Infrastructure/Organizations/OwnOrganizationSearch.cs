@@ -10,17 +10,21 @@ using Microsoft.Extensions.Options;
 namespace HhAutoApplier.Infrastructure.Organizations;
 
 // Своя обвязка досье (#189): страницы читает сервер, модель — любая, что подключена. Источники: карточка работодателя на hh.ru,
-// собранные вакансии и сайт компании. Только по кнопке, с паузой сбора между страницами hh.ru
+// собранные вакансии, сайт компании и, если настроен, поиск отзывов и новостей. Только по кнопке, с паузой сбора между страницами hh.ru
 public sealed class OwnOrganizationSearch(
     ILlmClient llm,
     HhWebSource? hh,
     CompanySiteReader sites,
+    WebSearchClient web,
     OrganizationSearchOptions options,
     LlmBudget budget,
     IOptions<CollectorOptions> collector,
     ILogger<OwnOrganizationSearch> logger
 ) : IOrganizationSearch
 {
+    // Чтобы осталось место сайту компании
+    private const int MaxVacancy = 2000;
+
     public string Engine => OrganizationSearchOptions.Own;
 
     public bool IsConfigured => options.Enabled && llm.IsConfigured;
@@ -74,8 +78,12 @@ public sealed class OwnOrganizationSearch(
         if (employer is not null)
             pages.Add(new OrganizationPage($"hh.ru: {employer.Name}", employer.Url, employer.Text));
 
+        // Поиск сам по себе — не досье: без карточки и вакансий не проверить, что нашлась та самая компания
+        if (employer is not null || question.Vacancies.Count > 0)
+            pages.AddRange(await web.SearchAsync(question.Name, question.Vacancies.Select(v => v.Area).FirstOrDefault(a => a != "") ?? "", PauseAsync, ct));
+
         pages.AddRange(question.Vacancies.Where(v => v.Description.Trim() != "").Take(2)
-            .Select(v => new OrganizationPage($"Вакансия: {v.Title}", v.Url, $"{v.Title}{(v.Area == "" ? "" : $", {v.Area}")}\n{v.Description}")));
+            .Select(v => new OrganizationPage($"Вакансия: {v.Title}", v.Url, $"{v.Title}{(v.Area == "" ? "" : $", {v.Area}")}\n{(v.Description.Length > MaxVacancy ? v.Description[..MaxVacancy] : v.Description)}")));
 
         if (employer is { SiteUrl.Length: > 0 })
             pages.AddRange(await sites.ReadAsync(employer.SiteUrl, ct));
