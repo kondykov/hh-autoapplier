@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { Button, Card, Bars, Checks, el, Funnel, Meta, safeUrl, StackTable, Strong, Toast } from "../src/ui";
+import { Button, Card, Bars, Checks, el, Facts, Funnel, Meta, safeUrl, SplitRow, SplitView, StackTable, Strong, Toast } from "../src/ui";
 import TOKENS from "../src/tokens.css?raw";
 import KIT from "../src/ui.ts?raw";
 
@@ -125,6 +125,29 @@ describe("Палитра", () => {
     const funnel = Funnel([{ label: "Собрано", value: 10, base: null }, { label: "Отказ", value: 2, base: 10, color: "var(--bad)" }]);
     expect([...funnel.querySelectorAll("s")].map((s) => s.getAttribute("style")?.includes("--bad"))).toEqual([false, true]);
     expect(Bars([{ total: 2, parts: [{ value: 1, tone: "ok" }, { value: 1, tone: "bad" }] }]).querySelector("u.bad")).not.toBeNull();
+  });
+
+  it("Facts: пустые значения и пустой список пропускаются", () => {
+    const facts = Facts([["Формат", "Удалённо"], ["Опыт", null], null, ["Откликов", "5 → 7", "было и стало"]])!;
+    expect([...facts.querySelectorAll("dt")].map((dt) => dt.textContent)).toEqual(["Формат", "Откликов"]);
+    expect(Facts([["Опыт", null]])).toBeNull();
+  });
+
+  it("SplitView: ↓ открывает соседнюю строку, Ctrl+клик остаётся ссылкой", () => {
+    const picked: string[] = [];
+    const rows = el("div", {}, ...["a", "b"].map((id) => SplitRow({ href: `#${id}`, title: id, onSelect: () => picked.push(id) })));
+    const onBack = vi.fn();
+    document.body.append(SplitView(rows, el("div"), { label: "Список", back: "Назад", onBack }));
+    const [a, b] = rows.querySelectorAll("a");
+    a.focus();
+    a.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }));
+    expect(picked).toEqual(["b"]);
+    expect(document.activeElement).toBe(b);
+    const click = new MouseEvent("click", { ctrlKey: true, bubbles: true, cancelable: true });
+    a.dispatchEvent(click);
+    expect([click.defaultPrevented, picked.length]).toEqual([false, 1]);
+    document.querySelector<HTMLButtonElement>(".split-back")!.click();
+    expect(onBack).toHaveBeenCalledOnce();
   });
 
   it("Meta: Strong внутри строки, пустые части пропускаются", () => {

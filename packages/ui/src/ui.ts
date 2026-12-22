@@ -305,6 +305,74 @@ export const ToggleChip = (text: string, on: boolean, onChange: (on: boolean) =>
 // Filters — группы Chips в одну строку с переносом; на телефоне каждая — своя строка с прокруткой
 export const Filters = (...groups: Child[]) => el("div", { className: "filter-row" }, groups);
 
+// ── SplitView (#222): список слева, выбранная запись справа ───────────
+// Score — балл плашкой
+export const Score = (value: number | string) => el("span", { className: "score", textContent: String(value), title: `Балл ${value}` });
+
+// Facts — сведения подписанными колонками; пустые пропускаются
+export function Facts(items: ([label: string, value: string | null | undefined | false, title?: string] | null)[]): HTMLElement | null {
+  const shown = items.filter((i) => i?.[1]) as [string, string, string?][];
+  return shown.length ? el("dl", { className: "facts" }, shown.map(([label, value, title]) =>
+    el("div", { title }, el("dt", { textContent: label }), el("dd", { textContent: value })))) : null;
+}
+
+export interface CardTopOptions {
+  score?: number | string | null;
+  title: Node;
+  sub?: string | null;
+  // Справа от названия (зарплата); на телефоне — под ним
+  aside?: string | null;
+  pills?: (HTMLElement | null)[];
+}
+
+// CardTop — шапка подробной карточки: балл, название, строка под ним, метки, главное значение справа
+export const CardTop = ({ score, title, sub, aside, pills = [] }: CardTopOptions) => el("div", { className: "card-top" },
+  score != null ? Score(score) : null,
+  el("div", {}, title, sub ? el("div", { className: "meta", textContent: sub }) : null, el("div", { className: "pills" }, pills)),
+  aside ? el("div", { className: "aside", textContent: aside }) : null);
+
+export interface SplitRowOptions {
+  href: string;
+  title: string;
+  score?: number | string | null;
+  // Первым в строке, тоном warn: то, что нельзя пропустить
+  flag?: string | null;
+  meta?: MetaParts;
+  aside?: string | null;
+  onSelect: () => void;
+}
+
+// SplitRow — строка списка SplitView: ссылка, поэтому новая вкладка и средняя кнопка работают как обычно
+export function SplitRow({ href, title, score, flag, meta, aside, onSelect }: SplitRowOptions): HTMLAnchorElement {
+  const row = el("a", { className: "split-row", href }, score != null ? Score(score) : null,
+    el("span", { className: "split-text" }, el("b", { textContent: title }),
+      Meta([flag ? el("em", { textContent: flag }) : null, ...(Array.isArray(meta) ? meta : [meta])]),
+      aside ? el("span", { className: "aside", textContent: aside }) : null));
+  row.addEventListener("click", (e) => {
+    if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    onSelect();
+  });
+  // ↑↓ — соседняя строка
+  row.addEventListener("keydown", (e) => {
+    const next = e.key === "ArrowDown" ? row.nextElementSibling : e.key === "ArrowUp" ? row.previousElementSibling : null;
+    if (!(next instanceof HTMLAnchorElement)) return;
+    e.preventDefault();
+    next.focus();
+    next.click();
+  });
+  return row;
+}
+
+// SplitView — на телефоне видно одно: список, а с классом open — подробности с кнопкой «назад»
+export const SplitView = (rows: HTMLElement, detail: HTMLElement, { label, back, onBack }: { label: string; back: string; onBack: () => void }) => {
+  rows.classList.add("split-list");
+  rows.setAttribute("role", "navigation");
+  rows.setAttribute("aria-label", label);
+  return el("div", { className: "split" }, rows,
+    el("div", { className: "split-detail" }, Button(back, { kind: "ghost", className: "split-back", onClick: onBack }), detail));
+};
+
 // ── Stat, Meter, Funnel, Bars, RankList ───────────────────────────────
 export interface StatOptions {
   value: number | string;
