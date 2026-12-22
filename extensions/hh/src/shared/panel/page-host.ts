@@ -28,6 +28,7 @@ const HOST_CSS = `
 export function pillText(state: PanelState): string {
   if (state.captcha) return "капча — нужна помощь";
   const q = state.queue;
+  if (q.running && q.waiting) return "отклик ждёт вас";
   if (q.running) return `очередь идёт · ${q.runLimit > 0 ? `${q.runApplied}/${q.runLimit}` : q.runApplied}`;
   if (state.serverQueue) return `очередь ${state.serverQueue.queued} · проверка ${state.serverQueue.review}`;
   return "панель";

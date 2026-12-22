@@ -1,13 +1,17 @@
 import { describeServer, incompatibleMessage, UNKNOWN_VERSION_MESSAGE } from "../api/version";
 import type { ApplyResult } from "../apply/pipeline";
 import { hhLimitSignal, isAlreadyRespondedOnPage, isChatAfterSubmit, isHhLimitReached } from "../apply/outcome-detector";
+import { submitButtonNow } from "../apply/submit";
 import { pauseBetween, RANGES, wait } from "../core/delays";
+import { SELECTORS } from "../core/selectors";
 import type { AppState, Vacancy } from "../core/state";
+import type { HumanWait, SubmitMode } from "../shared/panel/model";
 import type { PageType } from "../dom/page-type";
+import { qs } from "../dom/query";
 import { toServerQuestions } from "../questions/fill";
 import { isEmployerPage, isPageOf, isQueueFailure, isSignInPage, pickNext, QUEUE_FAIL_LIMIT, responseUrl, toStatusReport, type QueueItem } from "../queue/queue-mode";
 import { extractVacancyInfo } from "./vacancy-info";
-import { failureOf, markSubmitted, reportDailyLimit, stopQueue, type PageStep, type StepContext } from "./step-context";
+import { failureOf, markSubmitted, pageOf, reportDailyLimit, stopQueue, unmarkSubmitted, type PageStep, type StepContext } from "./step-context";
 
 // Режим «из очереди»: следующая одобренная вакансия с backend → страница отклика → исход на сервер → следующая
 export class QueueStep implements PageStep {
@@ -45,6 +49,60 @@ export class QueueStep implements PageStep {
     return this.guarded(() => this.doResume());
   }
 
+  // Вакансия ждёт человека (#207). Не хранится: после загрузки страницы решается заново
+  private waiting: HumanWait | null = null;
+
+  // «Пропустить» нажато, пока форма ждёт: читает конвейер
+  declined = false;
+
+  private setWaiting(waiting: HumanWait | null): void {
+    this.waiting = waiting;
+    this.ctx.panel.setQueueWaiting(waiting);
+  }
+
+  // Конвейер заполнил форму и ждёт нажатия человека
+  async ready(): Promise<void> {
+    const { state, panel, logger } = this.ctx;
+    const current = state.queueCurrent;
+    if (!current) return;
+    current.waiting = true;
+    this.declined = false;
+    this.setWaiting("form");
+    panel.setStep(`Очередь: "${current.title}" ждёт вас`);
+    logger.log(`"${current.title}": форма заполнена — проверьте её и нажмите «Отправить» на странице или «Пропустить» в панели`, "success");
+    await this.ctx.persist();
+  }
+
+  // Человек ушёл с формы, не отправив (открыл вакансию, работодателя): статус не трогаем, решать ему
+  private async away(current: QueueItem): Promise<void> {
+    this.setWaiting("away");
+    this.ctx.panel.setStep(`Очередь: "${current.title}" ждёт вас — отклик не отправлен`);
+    this.ctx.logger.log(`"${current.title}": вы ушли с формы, отклик не отправлен — откройте форму снова или пропустите вакансию`, "warn");
+    await this.ctx.persist();
+  }
+
+  async skip(): Promise<void> {
+    if (this.waiting === "form") {
+      this.declined = true;
+      return;
+    }
+    const current = this.takeAway();
+    if (current) await this.guarded(() => this.finish(current, "declined"));
+  }
+
+  async reopen(): Promise<void> {
+    const current = this.takeAway();
+    if (current) await this.guarded(() => this.openForm(current));
+  }
+
+  // Вакансия, с формы которой ушли; второе нажатие её уже не получит
+  private takeAway(): QueueItem | null {
+    const { state } = this.ctx;
+    if (this.waiting !== "away" || !state.queueRunning || !this.owns(state)) return null;
+    this.setWaiting(null);
+    return state.queueCurrent;
+  }
+
   private async guarded(action: () => Promise<void>): Promise<void> {
     try {
       await action();
@@ -75,10 +133,7 @@ export class QueueStep implements PageStep {
     // Старая отметка уже решённой капчи не должна остановить новый запуск; капчу на странице consumeHit увидит и потом
     captcha.consumeHit();
     panel.setQueueActive(true);
-    logger.log(
-      config.queueDryRun ? "Очередь: пробный режим — «Отправить» не нажимается, статусы на сервер не уходят" : "Очередь: отклики отправляются",
-      config.queueDryRun ? "warn" : "step",
-    );
+    logger.log(START_LOG[config.submitMode], config.submitMode === "dry" ? "warn" : "step");
     await this.ctx.persist();
     if (await this.serverCompatible()) await this.openNext();
   }
@@ -132,6 +187,11 @@ export class QueueStep implements PageStep {
       await this.stopSignedOut(current);
       return;
     }
+    // Форма этой вакансии уже открывалась и ждала человека: он ушёл с неё сам, это не сбой
+    if (!isPageOf(nav.url(), current.id) && current.waiting) {
+      await this.away(current);
+      return;
+    }
     if (!isPageOf(nav.url(), current.id) && isEmployerPage(nav.url())) {
       // Вместо формы открылась страница работодателя (#94): это про вакансию, а не сбой — очередь идёт дальше
       logger.log(`"${current.title}": отклик только на сайте работодателя — пропуск`, "warn");
@@ -161,6 +221,8 @@ export class QueueStep implements PageStep {
     // В состояние уходит вместе с отметкой «Отправить» (onSubmit): страница может перезагрузиться раньше исхода (#169)
     if (state.queueCurrent?.id === current.id) state.queueCurrent.responses = responses;
 
+    // Ждала человека до загрузки этой страницы
+    const waited = current.waiting === true;
     let result: ApplyResult;
     try {
       result = await pipeline.applyOnPage(vacancy);
@@ -169,10 +231,22 @@ export class QueueStep implements PageStep {
       await this.ctx.persist();
       await this.snapshot(current, `ошибка отклика: ${(e as Error).message}`);
       return;
+    } finally {
+      this.setWaiting(null);
     }
 
     // Остановку уже записал stopQueue; при перезапуске в работе другая вакансия — её не трогаем
     if (result === "stopped") return;
+    // Без формы и без «Вы откликнулись»: человек открыл страницу вакансии, а не форма сломалась
+    if (result === "away" || (waited && (result === "skipped" || result === "failed"))) {
+      if (state.queueRunning && state.queueCurrent?.id === current.id) await this.away(current);
+      return;
+    }
+    if (state.queueCurrent?.id === current.id) {
+      // Отправлено, но само нажатие замечено не было — отклик всё равно учитывается в лимитах
+      if (waited && result === "success" && state.queueSubmitted !== current.id) await markSubmitted(this.ctx);
+      if (result === "declined" && state.queueSubmitted === current.id) await unmarkSubmitted(this.ctx);
+    }
     if (result === "captcha") {
       // Отметка ставится до клика: по ней видно, нажата ли «Отправить»
       stopQueue(this.ctx, state.queueSubmitted === current.id ? captchaAfterSubmit(current) : "Капча посреди отклика: «Отправить» не нажата — решите капчу и запустите очередь снова");
@@ -189,7 +263,7 @@ export class QueueStep implements PageStep {
       await this.snapshot(current, "кнопка «Отправить» неактивна");
       return;
     }
-    if (result === "dry_run")
+    if (result === "dry_run" && this.ctx.config.submitMode === "dry")
       logger.log(`Пробный режим: "${vacancy.title}" готов к отправке`, "success");
     if (result === "outline") {
       const sent = await this.sendQuestionnaire(current);
@@ -231,7 +305,7 @@ export class QueueStep implements PageStep {
   }
 
   // Единственный переход к вакансии. Перед ним — проверка, не отправит ли hh.ru отклик сам при открытии страницы (#201):
-  // в пробном режиме такая страница не открывается никогда, а если проверить не вышло — тоже
+  // в пробном режиме и «нажимаю сам» такая страница не открывается никогда, а если проверить не вышло — тоже
   private async openForm(item: QueueItem): Promise<void> {
     const { state, config, logger, nav } = this.ctx;
     const mine = () => state.queueRunning && state.queueCurrent?.id === item.id;
@@ -243,19 +317,20 @@ export class QueueStep implements PageStep {
       await this.stopSignedOut(item);
       return;
     }
-    if (config.queueDryRun && probe.state !== "form") {
+    if (config.submitMode !== "auto" && probe.state !== "form") {
+      const mode = config.submitMode === "dry" ? "Пробный режим" : "Режим «нажимаю сам»";
       if (probe.state === "captcha") {
-        stopQueue(this.ctx, `Пробный режим: hh.ru просит капчу — очередь остановлена, "${item.title}" не открыта. Решите капчу на hh.ru и запустите очередь снова`);
+        stopQueue(this.ctx, `${mode}: hh.ru просит капчу — очередь остановлена, "${item.title}" не открыта. Решите капчу на hh.ru и запустите очередь снова`);
         await this.ctx.persist();
         return;
       }
       if (probe.state === "quick") {
-        logger.log(`Пробный режим: "${item.title}" не открываю — hh.ru отправил бы резюме сразу, без формы`, "warn");
+        logger.log(`${mode}: "${item.title}" не открываю — hh.ru отправил бы резюме сразу, без формы; вакансия остаётся в очереди`, "warn");
         await this.finish(item, "dry_run");
         return;
       }
-      logger.log(`Пробный режим: "${item.title}" не открываю — не удалось узнать, не отправит ли hh.ru отклик сам (${probe.error})`, "warn");
-      await this.finish(item, "skipped");
+      logger.log(`${mode}: "${item.title}" не открываю — не удалось узнать, не отправит ли hh.ru отклик сам (${probe.error})`, "warn");
+      await this.finish(item, "unopened");
       return;
     }
 
@@ -274,8 +349,8 @@ export class QueueStep implements PageStep {
       }
       item.quick = true;
       item.responses = responses;
-      // Пробный режим могли включить, пока шла проверка: страница отправила бы отклик
-      if (config.queueDryRun) {
+      // Режим могли сменить, пока шла проверка: страница отправила бы отклик
+      if (config.submitMode !== "auto") {
         await this.finish(item, "dry_run");
         return;
       }
@@ -293,10 +368,10 @@ export class QueueStep implements PageStep {
       logger.log(`"${item.title}": не удалось узнать, есть ли форма отклика (${probe.error}) — открываю как обычно`, "warn");
     state.queueOpened = true;
     await this.ctx.persist();
-    // Пробный режим, включённый после проверки, открывать форму не мешает; неизвестную страницу — мешает
+    // Режим, смененный после проверки, открывать форму не мешает; неизвестную страницу — мешает
     if (!mine()) return;
-    if (config.queueDryRun && probe.state !== "form") {
-      await this.finish(item, "skipped");
+    if (config.submitMode !== "auto" && probe.state !== "form") {
+      await this.finish(item, "unopened");
       return;
     }
     nav.go(responseUrl(item.id));
@@ -318,7 +393,7 @@ export class QueueStep implements PageStep {
       return { closed: null, responses: check.responses };
     }
     const what = { archived: "вакансия в архиве", unavailable: "вакансия недоступна на hh.ru", external: "отклик только на сайте работодателя" }[check.state];
-    logger.log(`"${item.title}": ${what} — «Отправить» не нажимается${config.queueDryRun ? ", пробный режим: статус не отправляется" : ""}`, "warn");
+    logger.log(`"${item.title}": ${what} — «Отправить» не нажимается${config.submitMode === "dry" ? ", пробный режим: статус не отправляется" : ""}`, "warn");
     return { closed: check.state };
   }
 
@@ -328,6 +403,13 @@ export class QueueStep implements PageStep {
     const result = await waitSubmitted(() => this.ctx.captcha.consumeHit(), current.quick ? QUICK_WAIT_MS : undefined);
     if (result === "limit") {
       await this.stopByHhLimit(current);
+      return;
+    }
+    // Человек нажал «Отправить», hh.ru отклик не принял, и страницу перезагрузили (#207): форма снова ждёт его
+    if (result === "unclear" && current.waiting && isPageOf(this.ctx.nav.url(), current.id) && formStillOpen(this.ctx)) {
+      this.ctx.logger.log(`"${current.title}": отклик не ушёл, форма снова открыта`, "warn");
+      await unmarkSubmitted(this.ctx);
+      if (this.ctx.state.queueRunning && this.ctx.state.queueCurrent?.id === current.id) await this.doResume();
       return;
     }
     if (result === "captcha") {
@@ -444,7 +526,7 @@ export class QueueStep implements PageStep {
     const { state, logger, backend, config } = this.ctx;
     // Лимит запуска учтён в момент нажатия (onSubmit)
     const sentToHh = result === "success" || result === "unclear";
-    const report = sentToHh || (state.queueRunning && !config.queueDryRun) ? toStatusReport(result) : null;
+    const report = sentToHh || (state.queueRunning && config.submitMode !== "dry") ? toStatusReport(result) : null;
     if (report?.status === "Applied" && responses !== undefined) report.responses = responses;
     if (report) {
       const sent = await backend.reportStatus(item.id, report, resume ?? item.resume);
@@ -474,6 +556,15 @@ export class QueueStep implements PageStep {
       await this.openNext();
   }
 }
+
+const START_LOG: Record<SubmitMode, string> = {
+  dry: "Очередь: пробный режим — «Отправить» не нажимается, статусы на сервер не уходят",
+  manual: "Очередь: форма заполняется, «Отправить» нажимаете вы",
+  auto: "Очередь: отклики отправляются",
+};
+
+// Кнопка «Откликнуться» на странице вакансии — не форма
+const formStillOpen = (ctx: StepContext) => (pageOf(ctx) === "response" || qs(SELECTORS.responseModal) !== null) && submitButtonNow() !== null;
 
 const QUICK_WAIT_MS = 15000;
 

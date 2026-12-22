@@ -15,6 +15,20 @@ export const PANEL_MODES: { mode: PanelMode; label: string; title: string }[] = 
 
 export const isPanelMode = (v: unknown): v is PanelMode => v === "side" || v === "floating" || v === "pill";
 
+// Кто нажимает «Отправить» в очереди: dry — никто (пробный режим), manual — человек (#207), auto — расширение
+export type SubmitMode = "dry" | "manual" | "auto";
+
+export const SUBMIT_MODES: { mode: SubmitMode; label: string; title: string }[] = [
+  { mode: "dry", label: "Пробный", title: "Форма заполняется, но не отправляется; статусы на сервер не уходят" },
+  { mode: "manual", label: "Нажимаю сам", title: "Форма заполняется и ждёт: «Отправить» нажимаете вы" },
+  { mode: "auto", label: "Авто", title: "Расширение отправляет отклики само" },
+];
+
+export const isSubmitMode = (v: unknown): v is SubmitMode => v === "dry" || v === "manual" || v === "auto";
+
+// Вакансия ждёт человека: form — форма заполнена, away — человек ушёл с формы, не отправив
+export type HumanWait = "form" | "away";
+
 // none — во вкладке нет нашей страницы (другой сайт или расширение на ней не запущено)
 export type PageKind = "search" | "vacancy" | "chat" | "other" | "none";
 
@@ -56,7 +70,8 @@ export interface PanelState {
     running: boolean;
     // Очередь ведёт другая вкладка: эта только показывает
     elsewhere: boolean;
-    dryRun: boolean;
+    submitMode: SubmitMode;
+    waiting: HumanWait | null;
     runApplied: number;
     runLimit: number;
     daily: number;
@@ -80,7 +95,7 @@ export const emptyState = (version: string): PanelState => ({
   pageTitle: "",
   step: "",
   captcha: false,
-  queue: { running: false, elsewhere: false, dryRun: true, runApplied: 0, runLimit: 0, daily: 0, dailyLimit: 0 },
+  queue: { running: false, elsewhere: false, submitMode: "dry", waiting: null, runApplied: 0, runLimit: 0, daily: 0, dailyLimit: 0 },
   server: { state: "unknown", label: "сервер", detail: "Связь с сервером не проверялась" },
   serverQueue: null,
   importSearch: "",
@@ -92,7 +107,10 @@ export const emptyState = (version: string): PanelState => ({
 
 export type PanelCommand =
   | { kind: "queue.toggle" }
-  | { kind: "queue.dryRun"; enabled: boolean }
+  | { kind: "queue.submitMode"; mode: SubmitMode }
+  // Вакансия, которая ждёт человека: не откликаться или снова открыть её форму
+  | { kind: "queue.skip" }
+  | { kind: "queue.reopen" }
   | { kind: "search.send" }
   | { kind: "chats.sync" }
   | { kind: "server.check" }
@@ -106,7 +124,7 @@ export type PanelCommand =
 export type PanelSection =
   | "openSite" // во вкладке нет нашей страницы: открыть сайт
   | "sendSearch" // выдача → поиск на сервере
-  | "queue" // очередь: запуск, пробный режим, прогресс, лимит
+  | "queue" // очередь: запуск, кто нажимает «Отправить», прогресс, лимит
   | "syncChats" // главное действие на «Чатах»
   | "syncChatsLink" // с другой страницы: открыть «Чаты» и синхронизировать
   | "oldTools"; // «Next Отказ», «Авто-отказ» — свёрнуто

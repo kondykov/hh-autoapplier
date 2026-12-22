@@ -52,10 +52,11 @@ describe("queue-mode", () => {
 
   // #49: остановленная очередь не отправляет, даже если пробный режим снят
   it("пробный режим — fail-closed", () => {
-    expect(isDryRun(true, true)).toBe(true);
-    expect(isDryRun(true, false)).toBe(false);
-    expect(isDryRun(false, true)).toBe(true);
-    expect(isDryRun(false, false)).toBe(true);
+    expect(isDryRun(true, "dry")).toBe(true);
+    expect(isDryRun(true, "manual")).toBe(true);
+    expect(isDryRun(true, "auto")).toBe(false);
+    expect(isDryRun(false, "dry")).toBe(true);
+    expect(isDryRun(false, "auto")).toBe(true);
   });
 
   it("очередь ведёт вакансию страницы, пока не остановлена и не сменила вакансию", () => {

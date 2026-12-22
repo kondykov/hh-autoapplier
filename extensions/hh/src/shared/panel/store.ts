@@ -1,8 +1,8 @@
 import type { LogLevel, LogSink } from "../../infra/logger";
-import { appendLog, emptyState, type PageKind, type PanelMode, type PanelState, type ServerLink, type ServerQueue } from "./model";
+import { appendLog, emptyState, type HumanWait, type PageKind, type PanelMode, type PanelState, type ServerLink, type ServerQueue, type SubmitMode } from "./model";
 
 export interface PanelSettings {
-  dryRun: boolean;
+  submitMode: SubmitMode;
   dailyLimit: number;
   runLimit: number;
   importSearch: string;
@@ -63,7 +63,12 @@ export class PanelStore implements LogSink {
 
   // elsewhere — очередь ведёт другая вкладка
   setQueueActive(running: boolean, elsewhere = false): void {
-    this.patchQueue({ running, elsewhere: running && elsewhere });
+    this.patchQueue({ running, elsewhere: running && elsewhere, ...(running && !elsewhere ? {} : { waiting: null }) });
+  }
+
+  // Вакансия ждёт человека (#207)
+  setQueueWaiting(waiting: HumanWait | null): void {
+    this.patchQueue({ waiting });
   }
 
   setRejectActive(rejectsActive: boolean): void {
@@ -87,7 +92,7 @@ export class PanelStore implements LogSink {
   }
 
   setSettings(s: PanelSettings): void {
-    this.patchQueue({ dryRun: s.dryRun, dailyLimit: s.dailyLimit, runLimit: s.runLimit });
+    this.patchQueue({ submitMode: s.submitMode, dailyLimit: s.dailyLimit, runLimit: s.runLimit });
     this.patch({ importSearch: s.importSearch, thanksOnReject: s.thanksOnReject, mode: s.mode });
   }
 

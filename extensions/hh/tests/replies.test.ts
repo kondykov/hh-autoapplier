@@ -85,7 +85,7 @@ describe("deliverReply — подтверждённый ответ в откры
 
 describe("ReplyCourier — фон (#48)", () => {
   const reply = (chatId: number): PendingReply => ({ chatId, messageId: chatId * 10, title: "C#", company: "Acme" });
-  const ENABLED: AppConfig = { ...DEFAULT_CONFIG, queueDryRun: false, server: { url: "http://127.0.0.1:8080", apiKey: "k" } };
+  const ENABLED: AppConfig = { ...DEFAULT_CONFIG, submitMode: "auto", server: { url: "http://127.0.0.1:8080", apiKey: "k" } };
 
   function setup(pending: PendingReply[], config: Partial<AppConfig> = {}) {
     let now = 1_000_000;
@@ -136,7 +136,7 @@ describe("ReplyCourier — фон (#48)", () => {
   });
 
   it.each([
-    ["пробный режим", { queueDryRun: true }],
+    ["пробный режим", { submitMode: "dry" as const }],
     ["выключено в настройках", { sendApprovedReplies: false }],
     ["нет токена", { server: { url: "http://127.0.0.1:8080", apiKey: "" } }],
   ])("%s — сервер не спрашивается, чат не открывается", async (_name, config) => {
@@ -150,7 +150,7 @@ describe("ReplyCourier — фон (#48)", () => {
     const s = setup([reply(1)]);
     const courier = s.wake();
     await courier.poll();
-    s.settings.queueDryRun = true;
+    s.settings.submitMode = "dry";
     expect(await courier.handle({ type: "hh-reply", step: "claim" }, 1)).toHaveProperty("error");
     expect(s.backend.claimReply).not.toHaveBeenCalled();
   });

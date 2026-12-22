@@ -28,7 +28,7 @@ export const browserNavigator: Navigator = {
 };
 
 // То, что шагам нужно от панели; полное состояние панели — shared/panel/store.ts
-export type StepPanel = Pick<PanelStore, "setStep" | "setQueueActive" | "setRejectActive">;
+export type StepPanel = Pick<PanelStore, "setStep" | "setQueueActive" | "setQueueWaiting" | "setRejectActive">;
 
 // Общее для всех шагов: состояние, настройки, панель, конвейер отклика и служебные действия
 export interface StepContext {
@@ -81,6 +81,14 @@ export async function markSubmitted(ctx: Pick<StepContext, "state" | "limit" | "
   await ctx.persist();
   const current = ctx.state.queueCurrent;
   if (current) await ctx.failures.keepSteps(failureOf(current));
+}
+
+// Отмеченный отклик не ушёл (#207): hh.ru оставил форму открытой
+export async function unmarkSubmitted(ctx: Pick<StepContext, "state" | "limit" | "persist">): Promise<void> {
+  ctx.state.queueSubmitted = null;
+  ctx.state.queueRunApplied = Math.max(0, ctx.state.queueRunApplied - 1);
+  await ctx.limit.decrement();
+  await ctx.persist();
 }
 
 // Шаг страницы: продолжает работу после загрузки страницы, если его режим включён
