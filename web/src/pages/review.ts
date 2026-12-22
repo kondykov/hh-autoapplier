@@ -6,7 +6,7 @@ import { isManual, responsesPill, salary, sourceName, vacancyRegions } from "../
 import type { WatchView } from "../live-refresh";
 import type { Route } from "../router";
 import { act, app, readOnly, scoped, setStatus } from "../state";
-import { Actions, Button, Callout, Card, Disclosure, el, Field, KeyHints, Meta, nodes, Note, PageHead, Pre, Result, safeUrl, type Child } from "@hh-autoapplier/ui";
+import { ActionGroups, Actions, Button, Callout, Card, CardHead, Disclosure, el, Field, KeyHints, Meta, nodes, PageHead, Pre, Result, safeUrl, type Child } from "@hh-autoapplier/ui";
 import { answerField } from "./answer-field";
 import { liveField, liveVacancyList } from "./live-vacancy-list";
 import { bindReviewKeys, REVIEW_KEY_HINTS } from "./review-keys";
@@ -118,9 +118,8 @@ function reviewCard(v: Vacancy): HTMLElement {
   decline.dataset.key = "decline";
   // tabIndex -1 — карточку можно сделать текущей клавишами J/K и кликом
   const node = Card({ as: "article", tabIndex: -1,
-    head: el("h2", {}, el("a", { href: safeUrl(v.url), target: "_blank", rel: "noopener", textContent: v.title }), responsesPill(v) ? [" ", responsesPill(v)] : null, v.employerRejections ? [" ", rejectionsPill(v)] : null),
-    meta: [sourceName(v), v.company, vacancyRegions(v), salary(v) ?? "зарплата не указана", v.workFormat, v.workExperience && `опыт: ${v.workExperience}`, `балл ${v.score}`, v.resumeProfile && `резюме ${v.resumeProfile}`, v.hasTest && "есть тест"],
-    actions: readOnly() ? null : [approve, reason, decline, result] },
+    head: CardHead(el("h2", {}, el("a", { href: safeUrl(v.url), target: "_blank", rel: "noopener", textContent: v.title })), responsesPill(v), rejectionsPill(v)),
+    meta: [sourceName(v), v.company, vacancyRegions(v), salary(v) ?? "зарплата не указана", v.workFormat, v.workExperience && `опыт: ${v.workExperience}`, `балл ${v.score}`, v.resumeProfile && `резюме ${v.resumeProfile}`, v.hasTest && "есть тест"] },
   Callout(v.statusReason ?? v.llmReason ?? "LLM сомневается"),
   v.stack?.length ? Meta(`Стек: ${v.stack.join(", ")}`) : null,
   rejectionsBlock(v),
@@ -129,12 +128,14 @@ function reviewCard(v: Vacancy): HTMLElement {
     questions.map((q, i) => {
       const f = answerFields[i];
       return f
-        ? el("div", { className: "reason" }, f.label, q.remembered ? Note("Из сохранённых: вы уже одобряли этот ответ") : null, f.node)
+        ? el("div", { className: "reason" }, f.label, q.remembered ? Meta("Из сохранённых: вы уже одобряли этот ответ") : null, f.node)
         : el("div", { className: "reason" }, el("b", { textContent: q.question }), el("br"), q.answer.length ? q.answer.join("; ") : "ответа нет");
     }), { open: answered }) : null,
   v.letterRequestsState === "Failed" ? letterRequestsBlock(v) : null,
   requestRows.length ? Disclosure(`Просьбы к письму (${requestRows.length})`, [requestRows, refresh ? Actions([refresh]) : null], { open: true }) : null,
-  Field(v.coverLetterModel ? `Письмо (${v.coverLetterModel === "manual" ? "ваше" : v.coverLetterModel})` : "Письмо", letter, { stacked: true }));
+  Field(v.coverLetterModel ? `Письмо (${v.coverLetterModel === "manual" ? "ваше" : v.coverLetterModel})` : "Письмо", letter, { stacked: true }),
+  // «Отклонить» — рядом со своей причиной, отдельно от «Одобрить»
+  readOnly() ? null : ActionGroups([approve], [reason, decline, result]));
   node.dataset.liveVacancy = v.id;
   return node;
 }

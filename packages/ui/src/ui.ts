@@ -325,7 +325,7 @@ export const Stats = (children: Child[], { tiles }: { tiles?: boolean } = {}) =>
 // Meter — доля value из max полосой; color — цвет заполнения (токен), по умолчанию акцент
 export const Meter = (value: number, max: number, { color, label }: { color?: string; label?: string } = {}) => el("div", { className: "track", role: "meter",
   "aria-valuenow": value, "aria-valuemin": 0, "aria-valuemax": max, "aria-label": label },
-el("s", { style: `width:${max ? (value / max) * 100 : 0}%${color ? `;background:${color}` : ""}` }));
+value > 0 ? el("s", { style: `width:${max ? (value / max) * 100 : 0}%${color ? `;background:${color}` : ""}` }) : null);
 
 export interface FunnelRow {
   label: string;
@@ -464,6 +464,12 @@ export function StackTable(columns: Column[], rows: Cell[][]): HTMLDivElement {
 }
 
 // ── Field, Form ───────────────────────────────────────────────────────
+// Checks — флажки одной группы строкой FormGrid: слева название группы, справа флажки с подписями
+export const Checks = (title: string, boxes: [string, HTMLInputElement][]): Node[] => [
+  el("span", { className: "checks-title", textContent: title }),
+  el("div", { className: "checks", role: "group", "aria-label": title }, boxes.map(([text, input]) => el("label", {}, input, text))),
+];
+
 // Field — подпись и поле: в сетке FormGrid (wide — на всю ширину) или stacked — подпись над полем
 let fieldIds = 0;
 export function Field(label: string, control: HTMLElement, { wide, stacked }: { wide?: boolean; stacked?: boolean } = {}): Node[] {

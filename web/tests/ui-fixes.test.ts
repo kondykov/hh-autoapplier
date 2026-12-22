@@ -2,6 +2,7 @@
 import { nodes } from "@hh-autoapplier/ui";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Dialog, EmployerLink, Vacancy } from "../src/api/types";
+import { salary } from "../src/format";
 import { startLiveRefresh, type RefreshView, type WatchView } from "../src/live-refresh";
 import { openFromPush } from "../src/open-from-push";
 import { dialogs, openDialogs } from "../src/pages/dialogs";
@@ -186,5 +187,13 @@ describe("клик по уведомлению", () => {
   it("окон нет или окно не отвечает — новое окно", async () => {
     expect(await click([])).toHaveBeenCalledWith(target);
     expect(await click([appWindow("https://app.example/dashboard", false)])).toHaveBeenCalledWith(target);
+  });
+});
+
+describe("Валюта зарплаты", () => {
+  it("код hh.ru — знаком, незнакомый код — как есть", () => {
+    expect(salary({ salaryFrom: 200000, salaryTo: null, salaryCurrency: "RUR" })).toContain("₽");
+    expect(salary({ salaryFrom: 200000, salaryTo: null, salaryCurrency: "RUR" })).not.toContain("RUR");
+    expect(salary({ salaryFrom: 200000, salaryTo: null, salaryCurrency: "KZT" })).toContain("KZT");
   });
 });

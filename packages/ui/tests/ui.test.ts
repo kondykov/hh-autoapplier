@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { Button, Card, el, safeUrl, StackTable, Toast } from "../src/ui";
+import { Button, Card, Checks, el, safeUrl, StackTable, Toast } from "../src/ui";
 import KIT from "../src/ui.ts?raw";
 
 afterEach(() => {
@@ -89,5 +89,15 @@ describe("Граница UI kit", () => {
   it("ничего не импортирует: в нём нет кода приложений", () => {
     expect(KIT.length).toBeGreaterThan(0);
     expect(KIT).not.toMatch(/^\s*import\s/m);
+  });
+});
+
+describe("Checks", () => {
+  it("группа флажков: подпись группы и текст у каждого флажка", () => {
+    const input = el("input", { type: "checkbox" });
+    const group = el("div", {}, Checks("Сайты", [["hh.ru", input], ["Хабр Карьера", el("input", { type: "checkbox" })]]));
+    expect(group.textContent).toContain("Сайты");
+    expect([...group.querySelectorAll("label")].map((l) => l.textContent)).toEqual(["hh.ru", "Хабр Карьера"]);
+    expect(input.closest("label")?.textContent).toBe("hh.ru");
   });
 });

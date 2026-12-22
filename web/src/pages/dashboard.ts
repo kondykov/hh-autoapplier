@@ -5,6 +5,7 @@ import { ago, date } from "../format";
 import { page, readOnly, scoped, session } from "../state";
 import { AttentionCard, attentionItems } from "./attention";
 import { awaitsReply } from "./dialogs";
+import { LLM_TASKS } from "./llm";
 import { Bars, Caption, Card, Chips, el, EmptyState, Funnel, Meter, Meta, nodes, Note, PageHead, pct, Pill, RankList, Segmented, Skeleton, StackTable, Stat, Stats,
   type ChoiceOption } from "@hh-autoapplier/ui";
 import { COMPETITION_SLICES, competitionRows, delta, funnelRows, PERIODS, savedPeriod, savePeriod, seriesBars, type CompetitionSlice } from "./dashboard-data";
@@ -116,7 +117,7 @@ function CompetitionCard(d: Dashboard): HTMLElement {
       : EmptyState("За период нет отправленных откликов."));
   };
   draw();
-  return Card({ style: "margin-top:var(--sp-3)" }, Caption(`Конкуренция: исходы по числу откликов · ${d.period} дней`),
+  return Card({}, Caption(`Конкуренция: исходы по числу откликов · ${d.period} дней`),
     Segmented(COMPETITION_SLICES.map((s) => ({ value: s.value as CompetitionSlice, label: s.label })), state.competition,
       (s) => { state.competition = s; draw(); }, { label: "Число откликов" }),
     body,
@@ -151,9 +152,9 @@ function SystemBlock(s: SystemDashboard): HTMLElement {
         el("p", { className: "small", textContent: `Запросов ${req.server}${req.limit ? ` из ${req.limit}` : ""}, ошибок за 24 ч ${s.llm.errors.total}` }),
         req.limit ? Meter(req.server, req.limit, { label: "Дневной лимит сервера", color: req.server >= req.limit ? "var(--bad)" : undefined }) : null,
         StackTable([{ title: "Задача" }, { title: "Модель" }, { title: "Вызовов", num: true }, { title: "Ошибок", num: true }],
-          s.llm.routes.map((r) => [r.task, `${r.connection.name} · ${r.connection.model}`, r.calls, r.errors])),
-        paused.length ? el("p", { className: "small", style: "color:var(--warn)", textContent: `На паузе: ${paused.map((r) => r.connection.name).join(", ")}` }) : null)),
-    Card({ style: "margin-top:var(--sp-3)" }, Caption(`Пользователи за ${s.period} дней`),
+          s.llm.routes.map((r) => [LLM_TASKS.find(([task]) => task === r.task)?.[1] ?? r.task, `${r.connection.name} · ${r.connection.model}`, r.calls, r.errors])),
+        paused.length ? el("p", { className: "small", style: "color:var(--warn)", textContent: `На паузе: ${[...new Set(paused.map((r) => r.connection.name))].join(", ")}` }) : null)),
+    Card({}, Caption(`Пользователи за ${s.period} дней`),
       users.length
         ? StackTable([{ title: "Пользователь" }, { title: "Собрано", num: true }, { title: "Отправлено", num: true }, { title: "LLM", num: true },
           { title: "Ошибок LLM", num: true }, { title: "Последний отклик" }, { title: "Чаты" }], users)

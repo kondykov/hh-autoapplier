@@ -5,7 +5,7 @@ import { path, type Route } from "../router";
 import { me } from "../state";
 import { currentTheme, setTheme, type Theme } from "../theme";
 import {
-  ActionGroups, Actions, Badge, Bars, Button, Callout, Caption, Card, CardHead, Chips, Confirm, Count, Disclosure, el, EmptyState, Field, Filters, Form, FormGrid, Funnel, Icon, ICONS, KeyHints, LinkButton, Meta, Meter,
+  ActionGroups, Actions, Badge, Bars, Button, Callout, Caption, Card, CardHead, Checks, Chips, Confirm, Count, Disclosure, el, EmptyState, Field, Filters, Form, FormGrid, Funnel, Icon, ICONS, KeyHints, LinkButton, Meta, Meter,
   Menu, Note, PageHead, Pill, Pre, Quote, RankList, Result, Secret, Segmented, Sheet, SheetLinks, Skeleton, StackTable, Stat, Stats, Tabs, Toast, ToggleChip,
   FilterList, PickRow, SelectionBar, type PickElement, Alert, CommandPalette, SearchButton,
   type Child, type MenuElement, type PaletteElement, type SelectionBarElement, type SheetElement,
@@ -84,7 +84,7 @@ function kitGallery(): HTMLElement {
       row("Count", el("span", {}, "Проверка", Count(7)), el("span", {}, "Ответы", Count(120)))),
     sec("Card",
       el("div", { className: "cols" },
-        Card({ title: "C# разработчик (выдуманная)", href: "https://example.com/vacancy/1", meta: ["ООО «Пример»", "Москва", "от 250 000 RUR", "удалённо", "балл 82"],
+        Card({ title: "C# разработчик (выдуманная)", href: "https://example.com/vacancy/1", meta: ["ООО «Пример»", "Москва", "от 250 000 ₽", "удалённо", "балл 82"],
           actions: [Button("В очередь", { kind: "primary" }), Button("Скрыть"), Result()] },
         Callout("LLM: стек совпадает, но в тексте — 5 лет опыта, у кандидата 3."), Disclosure("Описание вакансии", Pre("Описание вакансии с переносами строк.\nВторая строка."))),
         Card({ title: "Решённая карточка", meta: "одобрено, в очереди", decided: true, actions: [Result("одобрено, в очереди")] }, Quote("Здравствуйте! Приглашаем на собеседование в четверг."))),
@@ -131,7 +131,7 @@ function kitGallery(): HTMLElement {
     sec("Field, Form",
       Form({ onSubmit: () => Toast("Форма отправлена (витрина: запроса нет)", { tone: "ok" }), submit: null },
         FormGrid(Field("Название", el("input", { value: "dotnet-remote" })), Field("Запрос", el("input", { placeholder: "C# OR .NET" })),
-          Field("Включён", el("input", { type: "checkbox", checked: true })), Field("Выключено", el("input", { value: "только чтение", disabled: true })),
+          Checks("Сайты", [["hh.ru", el("input", { type: "checkbox", checked: true })], ["Хабр Карьера", el("input", { type: "checkbox" })]]), Field("Выключено", el("input", { value: "только чтение", disabled: true })),
           Field("Формат", el("select", {}, options([["", "любой"], ["remote", "удалённо"]]))), Field("Описание (wide)", el("textarea", { value: "Поле на всю ширину" }), { wide: true })),
         Field("Подпись над полем (stacked)", el("textarea", { placeholder: "Черновик ответа" }), { stacked: true }),
         Actions([el("input", { placeholder: "Причина (необязательно)", "aria-label": "Причина" }), Button("Сохранить", { kind: "primary", type: "submit" }), Result("сохранено")]))),

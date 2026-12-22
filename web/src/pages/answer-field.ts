@@ -18,7 +18,7 @@ export interface AnswerField {
 function ownTextField(q: Question, id: string) {
   const prefix = `${q.ownOption}: `;
   const written = q.ownOption ? q.answer.find((a) => !q.options.includes(a) && a.startsWith(prefix)) : undefined;
-  const input = el("textarea", { id: `${id}-own`, value: written?.slice(prefix.length) ?? "", disabled: readOnly(),
+  const input = el("textarea", { className: "short", id: `${id}-own`, value: written?.slice(prefix.length) ?? "", disabled: readOnly(),
     placeholder: "Свой текст: без него ответ не примется", "aria-label": `${q.question}: ${q.ownOption}` });
   return {
     input,
@@ -33,7 +33,7 @@ function ownTextField(q: Question, id: string) {
 export function answerField(q: Question, id: string): AnswerField | null {
   const label = el("label", { className: "field", for: id, textContent: q.question });
   if (q.type === "Text") {
-    const input = el("textarea", { value: q.answer.join("\n"), id, disabled: readOnly(), "aria-label": q.question });
+    const input = el("textarea", { className: "short", value: q.answer.join("\n"), id, disabled: readOnly(), "aria-label": q.question });
     return { label, node: input, inputs: [input], value: () => [input.value.trim()] };
   }
   if (q.type === "Radio") {
@@ -61,10 +61,10 @@ export function answerField(q: Question, id: string): AnswerField | null {
       own.show(ownBox.checked);
       ownBox.addEventListener("change", () => own.show(ownBox.checked));
       node.append(own.input);
-      return { label: el("b", { textContent: q.question }), node, inputs: [...boxes, own.input],
+      return { label: el("span", { className: "field-title", textContent: q.question }), node, inputs: [...boxes, own.input],
         value: () => boxes.filter((b) => b.checked).map((b) => (b === ownBox ? own.answer() : b.value)) };
     }
-    return { label: el("b", { textContent: q.question }), node, inputs: boxes, value: () => boxes.filter((b) => b.checked).map((b) => b.value) };
+    return { label: el("span", { className: "field-title", textContent: q.question }), node, inputs: boxes, value: () => boxes.filter((b) => b.checked).map((b) => b.value) };
   }
   return null;
 }
