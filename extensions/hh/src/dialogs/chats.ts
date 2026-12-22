@@ -133,6 +133,12 @@ const REASONS: Record<string, string> = {
 
 export const describeWriteReason = (reason: string | null): string => (reason && REASONS[reason]) || reason || "писать нельзя";
 
+// Переписка запрашивается отдельно для каждого чата: не больше стольких за синхронизацию, начиная с новых
+export const MAX_HISTORIES = 20;
+
+// Нужна для черновика ответа (#187): последним написал работодатель и это не отказ
+export const needsHistory = (chat: DialogChat) => chat.fromEmployer && chat.state !== "DISCARD";
+
 export type JsonFetch = (url: string) => Promise<unknown>;
 
 // В расширении — fetch со страницы hh.ru с её cookie

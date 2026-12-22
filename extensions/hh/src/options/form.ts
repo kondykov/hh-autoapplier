@@ -13,6 +13,7 @@ export interface SettingsForm {
   rejectionReply: string;
   thanksOnReject: boolean;
   sendApprovedReplies: boolean;
+  autoChatSync: boolean;
   letter: string;
   panelMode: string;
 }
@@ -30,6 +31,7 @@ export const toForm = (c: AppConfig): SettingsForm => ({
   rejectionReply: c.rejectionReply,
   thanksOnReject: c.thanksOnReject,
   sendApprovedReplies: c.sendApprovedReplies,
+  autoChatSync: c.autoChatSync,
   letter: c.coverLetterTemplate,
   panelMode: c.panelMode,
 });
@@ -64,6 +66,7 @@ export function applyForm(config: AppConfig, form: SettingsForm): FormResult {
       rejectionReply,
       thanksOnReject: form.thanksOnReject,
       sendApprovedReplies: form.sendApprovedReplies,
+      autoChatSync: form.autoChatSync,
       coverLetterTemplate: letter,
       panelMode: isPanelMode(form.panelMode) ? form.panelMode : config.panelMode,
     },

@@ -1,3 +1,4 @@
+import { COLLECT_STATUS, type CollectStatus } from "../background/chat-collector";
 import { BackendClient, runtimeSender } from "../api/client";
 import { fetchLink } from "../api/server-link";
 import { serverOriginPattern } from "../api/transport";
@@ -32,6 +33,7 @@ function fill(config: AppConfig) {
     input(key).value = form[key];
   input("thanksOnReject").checked = form.thanksOnReject;
   input("sendApprovedReplies").checked = form.sendApprovedReplies;
+  input("autoChatSync").checked = form.autoChatSync;
   input("apiKey").value = "";
   input("apiKey").placeholder = config.server.apiKey ? `сохранён: ${maskToken(config.server.apiKey)} — введите новый, чтобы заменить` : "не задан";
 }
@@ -46,6 +48,7 @@ function read(): SettingsForm {
     rejectionReply: input("rejectionReply").value,
     thanksOnReject: input("thanksOnReject").checked,
     sendApprovedReplies: input("sendApprovedReplies").checked,
+    autoChatSync: input("autoChatSync").checked,
     letter: input("letter").value,
     panelMode: input("panelMode").value,
   };
@@ -82,12 +85,21 @@ async function checkLink() {
   show("link", link.state === "ok" ? `на связи, ${link.label}` : link.detail, link.state === "ok" ? "ok" : link.state === "warn" ? "warn" : "err");
 }
 
+// Автосбор идёт в фоне: сбой виден только здесь
+async function renderCollect() {
+  const last = await storage.get<CollectStatus | null>(COLLECT_STATUS, null);
+  if (!last) return show("collect", "Автоматического сбора ещё не было.");
+  const at = new Date(last.at).toLocaleString("ru-RU", { dateStyle: "short", timeStyle: "short" });
+  show("collect", last.error ? `Последний сбор ${at} не удался: ${last.error}` : `Последний сбор ${at}, новых сообщений: ${last.newMessages ?? 0}.`, last.error ? "warn" : "ok");
+}
+
 async function init() {
   $("meta").textContent = `расширение ${VERSION} · контракт API ${API_VERSION}`;
   const config = await loadConfig(storage);
   fill(config);
   await renderAccess(config.server.url);
   void checkLink();
+  void renderCollect();
 
   $<HTMLFormElement>("form").onsubmit = async (event) => {
     event.preventDefault();

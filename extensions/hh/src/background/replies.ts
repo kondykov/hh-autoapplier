@@ -112,6 +112,9 @@ export class ReplyCourier {
     });
   }
 
+  // Идёт доставка: сбор чатов подождёт, чтобы не менять ту же запись на сервере одновременно
+  busy = async (): Promise<boolean> => (await this.job()) !== null;
+
   // true — прежняя доставка ещё не закончена
   private async finishPrevious(): Promise<boolean> {
     const job = await this.job();

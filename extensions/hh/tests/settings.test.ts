@@ -35,12 +35,12 @@ describe("Страница настроек: форма", () => {
   const config = { ...DEFAULT_CONFIG, server: { url: "http://127.0.0.1:8080", apiKey: "hh_secret_token_3f9a" }, queueDryRun: false };
 
   it("пустой токен оставляет сохранённый, остальные поля переносятся", () => {
-    const form = { ...toForm(config), url: " http://192.168.0.104:8080/ ", importSearch: " dotnet-remote ", dailyLimit: "148", queueRunLimit: "10", thanksOnReject: false, sendApprovedReplies: false, panelMode: "floating" };
+    const form = { ...toForm(config), url: " http://192.168.0.104:8080/ ", importSearch: " dotnet-remote ", dailyLimit: "148", queueRunLimit: "10", thanksOnReject: false, sendApprovedReplies: false, autoChatSync: false, panelMode: "floating" };
     const result = applyForm(config, form);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.config.server).toEqual({ url: "http://192.168.0.104:8080", apiKey: "hh_secret_token_3f9a" });
-    expect(result.config).toMatchObject({ importSearch: "dotnet-remote", dailyLimit: 148, queueRunLimit: 10, thanksOnReject: false, sendApprovedReplies: false, panelMode: "floating" });
+    expect(result.config).toMatchObject({ importSearch: "dotnet-remote", dailyLimit: 148, queueRunLimit: 10, thanksOnReject: false, sendApprovedReplies: false, autoChatSync: false, panelMode: "floating" });
     // Пробного режима на странице нет — его значение не трогается
     expect(result.config.queueDryRun).toBe(false);
   });

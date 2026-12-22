@@ -189,8 +189,8 @@ export class BackendClient {
   }
 
   // Чаты откликов (#26): статусы и сообщения работодателей; разбор LLM — на сервере, в ответе — чаты для автоответа на отказ
-  async importDialogs(chats: DialogChat[]): Promise<DialogsResult> {
-    const res = await this.call({ type: "hh-api", path: "/api/dialogs", method: "POST", body: { chats } });
+  async importDialogs(chats: DialogChat[], quiet = false): Promise<DialogsResult> {
+    const res = await this.call({ type: "hh-api", path: "/api/dialogs", method: "POST", body: { chats }, quiet });
     if (res.status !== 200) return { ok: false, error: describe(res) };
     const result = parse<DialogsCounts>(res);
     return result ? { ok: true, result } : { ok: false, error: notJson(res) };
