@@ -118,8 +118,10 @@ const SOURCES = import.meta.glob("../src/{shared,infra}/**/*.ts", { query: "?raw
 function resolveFrom(file: string, spec: string): string {
   const parts = file.replace(/^\.\.\/src\//, "").split("/").slice(0, -1);
   for (const piece of spec.split("/")) {
-    if (piece === "..") parts.length && parts.at(-1) !== ".." ? parts.pop() : parts.push("..");
-    else if (piece !== ".") parts.push(piece);
+    if (piece === "..") {
+      if (parts.length && parts.at(-1) !== "..") parts.pop();
+      else parts.push("..");
+    } else if (piece !== ".") parts.push(piece);
   }
   return parts.join("/");
 }

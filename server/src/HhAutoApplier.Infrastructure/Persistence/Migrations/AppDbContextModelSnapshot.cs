@@ -18,7 +18,7 @@ namespace HhAutoApplier.Infrastructure.Persistence.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.13")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -165,6 +165,42 @@ namespace HhAutoApplier.Infrastructure.Persistence.Migrations
                     NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex("UserId"), false);
 
                     b.ToTable("CandidateProfiles", (string)null);
+                });
+
+            modelBuilder.Entity("HhAutoApplier.Domain.Dialogs.ChatMessage", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTimeOffset>("At")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("ChatId")
+                        .HasColumnType("bigint");
+
+                    b.Property<bool>("FromEmployer")
+                        .HasColumnType("boolean");
+
+                    b.Property<long>("MessageId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "ChatId", "MessageId")
+                        .IsUnique();
+
+                    b.ToTable("ChatMessages");
                 });
 
             modelBuilder.Entity("HhAutoApplier.Domain.Dialogs.EmployerMessage", b =>
@@ -736,6 +772,9 @@ namespace HhAutoApplier.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<string>("DescriptionHash")
+                        .HasColumnType("text");
+
                     b.Property<bool>("HasTest")
                         .HasColumnType("boolean");
 
@@ -787,6 +826,8 @@ namespace HhAutoApplier.Infrastructure.Persistence.Migrations
                         .HasColumnType("text");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("DescriptionHash");
 
                     b.HasIndex("SearchName");
 
@@ -1148,6 +1189,15 @@ namespace HhAutoApplier.Infrastructure.Persistence.Migrations
                         });
 
                     b.Navigation("Skills");
+                });
+
+            modelBuilder.Entity("HhAutoApplier.Domain.Dialogs.ChatMessage", b =>
+                {
+                    b.HasOne("HhAutoApplier.Infrastructure.Identity.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("HhAutoApplier.Domain.Dialogs.EmployerMessage", b =>

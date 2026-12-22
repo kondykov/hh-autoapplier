@@ -1,6 +1,6 @@
 # Инструкция пользователя
 
-Как поставить и каждый день пользоваться hh-autoapplier. Для разработчиков — [ARCHITECTURE.md](ARCHITECTURE.md), [BACKEND.md](BACKEND.md), API — `/scalar` на сервере.
+Как поставить и каждый день пользоваться hh-autoapplier. Для разработчиков — [ARCHITECTURE.md](ARCHITECTURE.md), [BACKEND.md](BACKEND.md), API — `/scalar` на сервере (после входа).
 
 ## Что это и чего ждать
 

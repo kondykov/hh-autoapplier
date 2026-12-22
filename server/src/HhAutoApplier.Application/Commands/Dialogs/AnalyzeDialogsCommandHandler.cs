@@ -61,7 +61,8 @@ public class AnalyzeDialogsCommandHandler(
             var resume = message.VacancyId is { } v && applied.GetValueOrDefault((message.UserId, v)) is { } name
                 ? resumes.GetValueOrDefault((message.UserId, name))
                 : null;
-            var request = DialogAnalysis.BuildRequest(message, resume, profiles.FirstOrDefault(p => p.UserId == message.UserId));
+            var request = DialogAnalysis.BuildRequest(message, resume, profiles.FirstOrDefault(p => p.UserId == message.UserId),
+                await HistoryAsync(message, ct));
             var prompt = VacancyAssessment.Serialize(request);
             var subject = message.VacancyId ?? $"chat:{message.ChatId}";
 
@@ -117,5 +118,15 @@ public class AnalyzeDialogsCommandHandler(
         logger.LogInformation("Разбор ответов работодателей: разобрано {Analyzed}, не разобрано {Failed}, ждут {Remaining}",
             analyzed, failed, remaining);
         return new DialogsAnalysisResultDto(analyzed, failed, remaining, stoppedBy);
+    }
+
+    // Что было в чате до разбираемого сообщения (#187), от старых к новым
+    private async Task<List<ChatMessage>> HistoryAsync(EmployerMessage message, CancellationToken ct)
+    {
+        var latest = await db.ChatMessages.AsNoTracking()
+            .Where(m => m.UserId == message.UserId && m.ChatId == message.ChatId && m.MessageId != message.MessageId && m.At <= message.At)
+            .OrderByDescending(m => m.At).ThenByDescending(m => m.MessageId).Take(DialogAnalysis.MaxHistory).ToListAsync(ct);
+        latest.Reverse();
+        return latest;
     }
 }

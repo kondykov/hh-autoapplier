@@ -8,10 +8,15 @@
     "extensions/*"
   ],
   "scripts": {
+    "lint": "eslint .",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "npm test --workspaces --if-present",
     "build": "node extensions/hh/scripts/build.mjs",
     "watch": "node extensions/hh/scripts/build.mjs --watch",
     "build:web": "node web/scripts/build.mjs"
+  },
+  "devDependencies": {
+    "eslint": "^10.17.0",
+    "typescript-eslint": "^8.77.0"
   }
 }

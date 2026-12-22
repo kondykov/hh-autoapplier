@@ -149,7 +149,10 @@ public class OwnershipTests(ApiFactory factory) : IAsyncLifetime
             search,
             vacancies = items.Select(v => new
             {
-                id = v.Id, title = v.Title, company = v.Company, description = "ASP.NET Core",
+                id = v.Id,
+                title = v.Title,
+                company = v.Company,
+                description = "ASP.NET Core",
                 publishedAt = DateTimeOffset.UtcNow.AddDays(-v.DaysAgo),
             }),
         }));

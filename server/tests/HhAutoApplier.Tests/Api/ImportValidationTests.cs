@@ -52,8 +52,11 @@ public class ImportValidationTests(ApiFactory factory) : IAsyncLifetime
     {
         var response = await Import(new
         {
-            id = "123456789012", title = new string('x', 500), company = new string('x', 500),
-            description = new string('я', 100_000), stack = new[] { new string('x', 100) },
+            id = "123456789012",
+            title = new string('x', 500),
+            company = new string('x', 500),
+            description = new string('я', 100_000),
+            stack = new[] { new string('x', 100) },
         });
 
         Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());

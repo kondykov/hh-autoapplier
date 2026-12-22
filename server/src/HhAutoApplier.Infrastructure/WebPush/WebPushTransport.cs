@@ -38,7 +38,8 @@ internal sealed class WebPushTransport(IHttpClientFactory clients, IOptions<WebP
             body = content.Body,
             path = content.Path,
             tag = $"hh-{notificationId}",
-        })) { TimeToLive = (int)ttl.TotalSeconds };
+        }))
+        { TimeToLive = (int)ttl.TotalSeconds };
         var subscription = new PushSubscription
         {
             Endpoint = endpoint.AbsoluteUri,

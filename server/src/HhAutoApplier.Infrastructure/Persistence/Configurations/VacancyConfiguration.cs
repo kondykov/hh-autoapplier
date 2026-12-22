@@ -10,6 +10,8 @@ public class VacancyConfiguration : IEntityTypeConfiguration<Vacancy>
     {
         builder.HasKey(x => x.Id);
         builder.HasIndex(x => x.SearchName);
+        // Поиск повторных публикаций (#177)
+        builder.HasIndex(x => x.DescriptionHash);
 
         // Value object собирается из колонок SalaryFrom/SalaryTo/SalaryCurrency
         builder.Ignore(x => x.Salary);

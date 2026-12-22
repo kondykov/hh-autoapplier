@@ -36,8 +36,11 @@ public class LlmRoutesTests
     {
         var routes = LlmRoutes.Resolve(Main((LlmRoutes.Evaluation, new LlmRouteOptions
         {
-            Provider = LlmOptions.GigaChatProvider, BaseUrl = "https://gigachat.devices.sberbank.ru/api/v1", ApiKey = "giga-key",
-            Model = "GigaChat-2-Max", DailyRequestLimit = 500,
+            Provider = LlmOptions.GigaChatProvider,
+            BaseUrl = "https://gigachat.devices.sberbank.ru/api/v1",
+            ApiKey = "giga-key",
+            Model = "GigaChat-2-Max",
+            DailyRequestLimit = 500,
         })));
 
         var giga = routes[LlmRoutes.Evaluation];
@@ -114,7 +117,8 @@ public class LlmRoutesTests
         var letters = new Fake("letters");
         var router = new RoutingLlmClient(main, new Dictionary<string, ILlmClient>
         {
-            [LlmRoutes.Letters] = letters, [LlmRoutes.Dialogs] = new Fake("dialogs", configured: false),
+            [LlmRoutes.Letters] = letters,
+            [LlmRoutes.Dialogs] = new Fake("dialogs", configured: false),
         });
 
         Assert.True(router.IsConfigured);

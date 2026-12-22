@@ -46,6 +46,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
 
     public DbSet<EmployerMessage> EmployerMessages => Set<EmployerMessage>();
 
+    public DbSet<ChatMessage> ChatMessages => Set<ChatMessage>();
+
     public DbSet<LinkOutage> LinkOutages => Set<LinkOutage>();
 
     // Маппинг каждой сущности — в своём классе в Configurations/; схема Identity — из базового класса

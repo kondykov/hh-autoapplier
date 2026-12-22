@@ -139,9 +139,9 @@ function reviewCard(v: Vacancy): HTMLElement {
     const text = letter.value.trim();
     const edited = answerFields.some((f, i) => f && !sameAnswer(f.value(), questions[i]));
     const answers = edited ? questions.map((q, i) => answerFields[i]?.value() ?? q.answer) : null;
-    decide({ approve: true, coverLetter: text && text !== (v.coverLetter ?? "").trim() ? text : null, answers }, "одобрено, в очереди");
+    void decide({ approve: true, coverLetter: text && text !== (v.coverLetter ?? "").trim() ? text : null, answers }, "одобрено, в очереди");
   } });
-  const decline = Button("Отклонить", { kind: "danger", onClick: () => { decide({ approve: false, reason: reason.value.trim() || null }, "отклонено"); } });
+  const decline = Button("Отклонить", { kind: "danger", onClick: () => { void decide({ approve: false, reason: reason.value.trim() || null }, "отклонено"); } });
 
   approve.dataset.key = "approve";
   decline.dataset.key = "decline";
