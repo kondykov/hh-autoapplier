@@ -37,7 +37,7 @@ public class LlmOptions
     public int DailyRequestLimit { get; set; } = 300;
 
     // Сверять каждое письмо с резюме вторым запросом (#134): вдвое больше запросов на письма, зато выдуманное о кандидате не уходит
-    public bool CheckLetters { get; set; } = true;
+    public bool CheckLetters { get; set; }
 
     // Доля одного пользователя в дневном лимите (#56, решение владельца 2026-11-06); 0 — без доли
     public int UserDailyRequestLimit { get; set; } = 150;

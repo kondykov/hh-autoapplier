@@ -75,7 +75,7 @@ services:
       Llm__Model: ${LLM_MODEL:-openai/gpt-oss-120b}
       Llm__DailyRequestLimit: ${LLM_DAILY_LIMIT:-300}
       Llm__UserDailyRequestLimit: ${LLM_USER_DAILY_LIMIT:-150}
-      Llm__CheckLetters: ${LLM_CHECK_LETTERS:-true}
+      Llm__CheckLetters: ${LLM_CHECK_LETTERS:-false}
       # Маршруты под задачи (#104): пусто — основной провайдер; другой провайдер или адрес — со своим ключом
       Llm__Routes__Evaluation__Provider: ${LLM_EVALUATION_PROVIDER:-}
       Llm__Routes__Evaluation__BaseUrl: ${LLM_EVALUATION_BASE_URL:-}
