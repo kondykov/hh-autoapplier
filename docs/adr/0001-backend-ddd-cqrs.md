@@ -17,8 +17,8 @@ Backend вырос из прототипа: вся логика эндпоинт
 - Команда/запрос — `record` с DataAnnotations; обработчик — отдельный класс рядом: `Application/Commands/<Фича>/XxxCommand.cs` + `XxxCommandHandler.cs`.
 - Контроллер получает обработчик через `[FromServices]` и переводит результат `OneOf` в HTTP-ответ. В отличие от образца — не через `Match`, а через `.Value` в общем `FromResult` (см. «Переезд на union-типы»).
 - Ошибки — типы-записи (`NotFoundError`, `ConflictError`, …) вместо исключений для ожидаемых ситуаций.
-- Маппинг сущность → DTO — экстракторы `IExtractor<TSource, TTarget>`.
-- Автоматическая регистрация обработчиков и экстракторов сканированием сборки.
+- Маппинг сущность → DTO — статические методы самого DTO: `From` и `Projection` (с #166; раньше — отдельные экстракторы, см. «Маппинг в DTO»).
+- Автоматическая регистрация обработчиков сканированием сборки.
 - Контроллеры с XML-документацией и `ProducesResponseType`, OpenAPI.
 
 ## Что добавляем: DDD
@@ -53,10 +53,10 @@ server/src/
     Services/       VacancyEvaluator, ResumePicker, StackExtractor, TextNormalizer
     DomainException.cs
   HhAutoApplier.Application/            → Domain
-    Cqrs/           ICommandHandler, IQueryHandler, IExtractor
+    Cqrs/           ICommandHandler, IQueryHandler
     Errors/         NotFoundError, ConflictError, ValidationError, SourceUnavailableError
     Abstractions/   IAppDbContext (DbSet-ы), IVacancySource, SourceBlockedException, CollectorOptions
-    DependencyInjection.cs  AddApplication: Scrutor-сканирование обработчиков и экстракторов
+    DependencyInjection.cs  AddApplication: Scrutor-сканирование обработчиков
     Commands/
       Vacancies/    ImportVacancies, SetVacancyStatus
       Collecting/   CollectVacancies
@@ -68,7 +68,6 @@ server/src/
       Resumes/      GetResumes
       Reports/      GetApplicationsReport (json/csv)
     Dtos/           VacancyDto, SearchDto, ResumeDto, ImportResultDto, CollectResultDto, FileDto
-    Extractors/     VacancyExtractor, SearchExtractor, ResumeExtractor
   HhAutoApplier.Infrastructure/         → Application
     Persistence/    AppDbContext : IAppDbContext, Configurations/, миграции, DbSeeder, DatabaseInitializer
     Sources/Hh/     HhWebSource, HhPageParser
@@ -129,7 +128,7 @@ public async Task<SetVacancyStatusResult> Handle(SetVacancyStatusCommand command
     }
 
     await db.SaveChangesAsync(ct);
-    return extractor.Extract(vacancy);
+    return VacancyDto.From(vacancy);
 }
 
 // VacanciesController.cs — только вызов и перевод результата в HTTP
@@ -154,11 +153,20 @@ public async Task<IActionResult> SetStatus(
 |---|---|
 | Проекты | 4 проекта: Domain, Application, Infrastructure, Api |
 | Результаты | `OneOf` + `OneOf.SourceGenerator`: на каждый сценарий именованный тип `[GenerateOneOf] partial class XxxResult : OneOfBase<...>` рядом с командой |
-| Регистрация обработчиков | `Scrutor`: сканирование Application по `ICommandHandler<,>`, `IQueryHandler<,>`, `IExtractor<,>` |
+| Регистрация обработчиков | `Scrutor`: сканирование Application по `ICommandHandler<,>`, `IQueryHandler<,>` |
 | HTTP | MVC-контроллеры с XML-доками; общий `ApiController.FromResult` переводит результат в ответ |
 | OpenAPI UI | `Microsoft.AspNetCore.OpenApi` + `Scalar` на `/scalar` |
 | Схема БД | не менялась (проверено `has-pending-model-changes`): `Salary` собирается из прежних колонок |
 | API для расширения | маршруты и формат ответов сохранены; тело ошибок — `{ "message": "..." }` |
+
+### Маппинг в DTO
+
+Решение от 2026-12-22 (#166). Раньше на каждый DTO был класс-экстрактор `IExtractor<TSource, TTarget>`, который внедряли в обработчики. Теперь правило лежит рядом с полями, а обработчику лишняя зависимость не нужна:
+
+- `XxxDto.From(entity)` — для уже загруженной сущности (команды, одиночные чтения).
+- `XxxDto.Projection` — выражение для `.Select(...)` в запросах: из базы читаются только нужные колонки. `From` — это скомпилированный `Projection`, правило одно.
+- Проекции нет у `VacancyDto` и `SavedAnswerDto`: часть их полей вычисляют методы агрегата, в SQL они не переводятся. Сущность загружается целиком, затем `From`.
+- Автомапперы не используем.
 
 ### Переезд на union-типы .NET 11
 

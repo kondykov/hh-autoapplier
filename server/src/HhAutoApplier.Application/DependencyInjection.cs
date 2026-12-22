@@ -12,12 +12,12 @@ namespace HhAutoApplier.Application;
 
 public static class DependencyInjection
 {
-    // Обработчики команд и запросов и экстракторы регистрируются автоматически: новый класс в папке — без правок здесь
+    // Обработчики команд и запросов регистрируются автоматически: новый класс в папке — без правок здесь
     public static IServiceCollection AddApplication(this IServiceCollection services)
     {
         services.Scan(scan => scan
             .FromAssemblyOf<ApplicationAssembly>()
-            .AddClasses(classes => classes.AssignableToAny(typeof(ICommandHandler<,>), typeof(IQueryHandler<,>), typeof(IExtractor<,>)))
+            .AddClasses(classes => classes.AssignableToAny(typeof(ICommandHandler<,>), typeof(IQueryHandler<,>)))
             .AsImplementedInterfaces()
             .AsSelf()
             .WithScopedLifetime());

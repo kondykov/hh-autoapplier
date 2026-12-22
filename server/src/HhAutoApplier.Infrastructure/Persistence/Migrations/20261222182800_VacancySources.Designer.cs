@@ -13,7 +13,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace HhAutoApplier.Infrastructure.Persistence.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20261222175915_VacancySources")]
+    [Migration("20261222182800_VacancySources")]
     partial class VacancySources
     {
         /// <inheritdoc />
@@ -305,6 +305,9 @@ namespace HhAutoApplier.Infrastructure.Persistence.Migrations
                         .HasColumnType("bigint");
 
                     b.Property<DateTimeOffset>("ReceivedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("RejectedAt")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("Reply")

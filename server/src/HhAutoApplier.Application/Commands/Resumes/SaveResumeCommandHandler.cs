@@ -10,7 +10,6 @@ namespace HhAutoApplier.Application.Commands.Resumes;
 
 public class SaveResumeCommandHandler(
     IAppDbContext db,
-    IExtractor<ResumeProfile, ResumeDto> extractor,
     ICurrentUser current
 ) : ICommandHandler<SaveResumeCommand, SaveResumeResult>
 {
@@ -35,6 +34,6 @@ public class SaveResumeCommandHandler(
         }
 
         await db.SaveChangesAsync(ct);
-        return extractor.Extract(resume);
+        return ResumeDto.From(resume);
     }
 }

@@ -10,7 +10,6 @@ namespace HhAutoApplier.Application.Commands.Searches;
 
 public class SaveSearchCommandHandler(
     IAppDbContext db,
-    IExtractor<SearchProfile, SearchDto> extractor,
     ICurrentUser current
 ) : ICommandHandler<SaveSearchCommand, SaveSearchResult>
 {
@@ -36,6 +35,6 @@ public class SaveSearchCommandHandler(
         }
 
         await db.SaveChangesAsync(ct);
-        return extractor.Extract(search);
+        return SearchDto.From(search);
     }
 }
