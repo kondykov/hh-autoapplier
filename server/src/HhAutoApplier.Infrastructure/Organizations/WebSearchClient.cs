@@ -28,9 +28,9 @@ public sealed partial class WebSearchClient(HttpClient http, OrganizationSearchO
         {
             if (i > 0)
                 await pause(ct);
-            // Один сайт — один отрывок на запрос; hh.ru уже прочитан карточкой
+            // Один сайт — один отрывок на запрос
             found.AddRange((await QueryAsync(queries[i], ct))
-                .Where(p => Mentions(name, $"{p.Title} {p.Text}") && !IsHh(p.Url) && found.All(f => f.Url != p.Url))
+                .Where(p => Mentions(name, $"{p.Title} {p.Text}") && !IsSkipped(p.Url) && found.All(f => f.Url != p.Url))
                 .DistinctBy(p => new Uri(p.Url).Host).Take(MaxPerQuery).ToList());
         }
 
@@ -67,7 +67,10 @@ public sealed partial class WebSearchClient(HttpClient http, OrganizationSearchO
                 $"{(r.Date.Length >= 10 ? $"{r.Date[..10]}. " : "")}{(r.Text.Length > MaxText ? r.Text[..MaxText] : r.Text)}")).ToList();
     }
 
-    private static bool IsHh(string url) => $".{new Uri(url).Host}".EndsWith(".hh.ru", StringComparison.Ordinal);
+    // hh.ru уже прочитан карточкой; у Авито на страницах брендов даты и числа о профиле на площадке, модель принимает их за данные компании
+    private static readonly string[] Skipped = [".hh.ru", ".avito.ru"];
+
+    private static bool IsSkipped(string url) => Skipped.Any(s => $".{new Uri(url).Host}".EndsWith(s, StringComparison.Ordinal));
 
     // Отсев посторонней выдачи: в тексте есть хотя бы одно слово названия, кроме формы собственности
     public static bool Mentions(string company, string text)

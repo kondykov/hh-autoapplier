@@ -34,7 +34,8 @@ public static partial class OrganizationDossier
         Чего в источниках нет — так и напиши: «не нашёл». Не додумывай цифры, имена и даты.
         Описание на hh.ru и свой сайт компания пишет о себе сама: похвалы не пересказывай как факты.
         Источники с пометкой «{SearchMark}» — отрывки поисковой выдачи. Они могут быть о другой компании с похожим названием: сверяй отрасль,
-        город и сайт, сомнительные пропускай.
+        город и сайт, сомнительные пропускай. Юридическое лицо и ИНН бери только из одного и того же источника. Год основания — только если
+        источник прямо говорит, когда основана компания, а не когда она появилась на площадке.
         Ответ — обычный текст без вступления, таблиц и жирного шрифта, ровно с такими заголовками по порядку:
         ## {OrganizationResearch.Headings[0]}
         2–4 предложения: чем занимается, для кого, на чём зарабатывает.
@@ -86,12 +87,29 @@ public static partial class OrganizationDossier
         return cited.Count == 0 ? NoCitations : cited.Any(n => n < 1 || n > sources) ? UnknownSource : null;
     }
 
+    // Повтор после ответа без ссылок: модели попроще иногда их пропускают
+    public static bool WorthRetry(string? problem) => problem is NoCitations or UnknownSource;
+
+    public const string RetryNote = "Прошлый ответ не принят: в нём не было верных ссылок на источники. После каждого утверждения поставь номер источника в квадратных скобках, например [1].";
+
+    public const string UnconfirmedInn = "не подтверждён: в источниках нет однозначного ответа";
+
+    // ИНН однофамильца хуже, чем никакого: остаётся, только если во всех источниках он один и тот же
+    public static string CheckInn(string text, IReadOnlyList<OrganizationPage> pages)
+    {
+        var known = pages.SelectMany(p => Inn().Matches($"{p.Title}\n{p.Text}")).Select(m => m.Groups[2].Value).Distinct().ToList();
+        return Inn().Replace(text, m => known.Count == 1 && known[0] == m.Groups[2].Value ? m.Value : $"{m.Groups[1].Value}{UnconfirmedInn}");
+    }
+
     // Почта, телефоны и ники в мессенджерах — чаще всего контакты рекрутеров: в досье не нужны, а чужие персональные данные
     // провайдеру модели передавать нельзя
     public static string Mask(string text) => Contacts().Replace(text, "[контакт]");
 
     [GeneratedRegex(@"\[(\d+(?:\s*,\s*\d+)*)\]")]
     private static partial Regex Citations();
+
+    [GeneratedRegex(@"(ИНН[\s:*—-]*)(\d{12}|\d{10})(?!\d)", RegexOptions.IgnoreCase)]
+    private static partial Regex Inn();
 
     [GeneratedRegex(@"[\w.+-]+@[\w-]+(?:\.[\w-]+)+|(?:https?://)?(?:t\.me|wa\.me|telegram\.me)/[\w+/]+|(?<![\w/.])@[A-Za-z]\w{3,}|(?<![\d.])(?:\+\d{1,3}|8)[\s(\-]*\d{3}[\s)\-]*\d{3}[\s\-]*\d{2}[\s\-]*\d{2}(?!\d)",
         RegexOptions.IgnoreCase)]

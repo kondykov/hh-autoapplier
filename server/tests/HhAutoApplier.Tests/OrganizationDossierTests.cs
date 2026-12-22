@@ -16,6 +16,8 @@ public class OrganizationDossierTests
 {
     private const string Good = "## Кратко\nДелает CRM [1].\n## На что обратить внимание\nне нашёл";
 
+    private const string NoLinks = "## Кратко\nДелает CRM.\n## На что обратить внимание\nне нашёл";
+
     private static readonly OrganizationVacancy Card = new("77", VacancySites.Hh, "C#", "Москва", "https://hh.ru/vacancy/77", "Пишем CRM на .NET. Звоните: +7 (999) 123-45-67");
 
     private sealed class Web(Dictionary<string, Func<HttpResponseMessage>> pages) : HttpMessageHandler
@@ -31,8 +33,10 @@ public class OrganizationDossierTests
         }
     }
 
-    private sealed class Model(string answer) : ILlmClient
+    private sealed class Model(params string[] answers) : ILlmClient
     {
+        public int Calls { get; private set; }
+
         public LlmRequest? Request { get; private set; }
 
         public bool IsConfigured => true;
@@ -40,7 +44,7 @@ public class OrganizationDossierTests
         public Task<LlmResult> CompleteAsync(LlmRequest request, CancellationToken ct)
         {
             Request = request;
-            return Task.FromResult(new LlmResult(answer, "giga", 10, 5, request.Provider));
+            return Task.FromResult(new LlmResult(answers[Math.Min(Calls++, answers.Length - 1)], "giga", 10, 5, request.Provider));
         }
     }
 
@@ -57,9 +61,9 @@ public class OrganizationDossierTests
          "employerOrganizationSchema":{"aggregateRating":{"ratingValue":"4.7","ratingCount":66}},"activeEmployerVacancyCount":4}
         """;
 
-    private static (OwnOrganizationSearch Search, Web Http, Model Llm) Create(Dictionary<string, Func<HttpResponseMessage>> pages, string answer = Good, int limit = 5, string? web = null)
+    private static (OwnOrganizationSearch Search, Web Http, Model Llm) Create(Dictionary<string, Func<HttpResponseMessage>> pages, string answer = Good, int limit = 5, string? web = null, string? retry = null)
     {
-        var (http, llm) = (new Web(pages), new Model(answer));
+        var (http, llm) = (new Web(pages), new Model(answer, retry ?? answer));
         var hh = Options.Create(new HhOptions());
         var options = new OrganizationSearchOptions { DailyRequestLimit = limit, WebSearchUrl = web }.Resolve(new LlmOptions());
         return (new OwnOrganizationSearch(llm, new HhWebSource(new HttpClient(http), hh, TimeProvider.System),
@@ -107,7 +111,7 @@ public class OrganizationDossierTests
         pages[Url("\"Acme\" отзывы сотрудников о работодателе")] = Json("""
             {"results":[{"title":"Acme: отзывы","url":"https://reviews.example/acme","content":"Платят вовремя"},
               {"title":"Acme: отзывы, стр. 2","url":"https://reviews.example/acme?page=2","content":"Acme"},{"title":"Работа в Acme","url":"https://hh.ru/employer/5","content":"20 отзывов"},
-              {"title":"GENANSWER Acme","url":"http://yandex.ru/genanswer_fake_BSA","content":""},{"title":"Другое","url":"https://x.example/","content":"про погоду"},{"title":"Acme","url":"javascript:alert(1)","content":"x"}]}
+              {"title":"GENANSWER Acme","url":"http://yandex.ru/genanswer_fake_BSA","content":""},{"title":"Acme на Авито","url":"https://www.avito.ru/brands/1","content":"Acme с 2023 года"},{"title":"Другое","url":"https://x.example/","content":"про погоду"},{"title":"Acme","url":"javascript:alert(1)","content":"x"}]}
             """);
         pages[Url("\"Acme\" компания новости Москва")] = Json("""
             {"results":[{"title":"Acme купили","url":"https://news.example/1","content":"Сделка закрыта","publishedDate":"2026-10-01T00:00:00"}],"unresponsive_engines":[["bing","timeout"]]}
@@ -139,6 +143,31 @@ public class OrganizationDossierTests
     [InlineData("ООО «Вектор»", "ВЕКТОР сократил штат", true)]
     [InlineData("ООО «Вектор»", "ООО Альфа сократила штат", false)]
     public void Посторонняя_выдача_отсеивается(string company, string text, bool mentions) => Assert.Equal(mentions, WebSearchClient.Mentions(company, text));
+
+    [Theory]
+    [InlineData(Good, 2, null)]
+    [InlineData(NoLinks, 2, OrganizationDossier.NoCitations)]
+    public async Task Ответ_без_ссылок_повторяется_один_раз(string second, int calls, string? problem)
+    {
+        var (search, _, llm) = Create(Pages(), NoLinks, retry: second);
+
+        var answer = await search.SearchAsync(new OrganizationQuestion("Acme", [Card]), default);
+
+        Assert.Equal((calls, problem, 20, 10), (llm.Calls, answer.Problem, answer.PromptTokens, answer.CompletionTokens));
+        Assert.EndsWith(OrganizationDossier.RetryNote, llm.Request!.Messages[^1].Content);
+        Assert.Equal(1, search.UsedToday);
+    }
+
+    [Theory]
+    [InlineData("ИНН 7701234567", "ИНН: 7701234567, ОГРН 1", true)]
+    [InlineData("ИНН 7701234567", "ИНН 7709999999", false)]
+    [InlineData("ОГРН 1027700123456", "без реквизитов", false)]
+    public void ИНН_остаётся_только_однозначный(string first, string second, bool kept)
+    {
+        var text = OrganizationDossier.CheckInn("ИНН: 7701234567 ([1])\nГород: Москва", [new("a", "https://a.example/", first), new("b", "https://b.example/", second)]);
+
+        Assert.Equal(kept ? "ИНН: 7701234567 ([1])\nГород: Москва" : $"ИНН: {OrganizationDossier.UnconfirmedInn} ([1])\nГород: Москва", text);
+    }
 
     [Fact]
     public async Task Частное_лицо_без_досье()

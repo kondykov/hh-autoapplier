@@ -52,11 +52,21 @@ public sealed class OwnOrganizationSearch(
                 throw new LlmUnavailableException("источников нет: у компании нет вакансий с описанием, а карточка на hh.ru не открылась", notSent: true);
 
             var prompt = OrganizationDossier.Question(question.Name, pages);
-            var result = await llm.CompleteAsync(new LlmRequest([LlmMessage.System(OrganizationDossier.Instruction), LlmMessage.User(prompt)],
+            var result = await AskAsync(prompt);
+            var problem = OrganizationDossier.Problem(result.Content, pages.Count);
+            var (promptTokens, completionTokens) = (result.PromptTokens, result.CompletionTokens);
+            if (OrganizationDossier.WorthRetry(problem))
+            {
+                result = await AskAsync($"{prompt}\n{OrganizationDossier.RetryNote}");
+                problem = OrganizationDossier.Problem(result.Content, pages.Count);
+                (promptTokens, completionTokens) = (promptTokens + result.PromptTokens, completionTokens + result.CompletionTokens);
+            }
+
+            return new OrganizationSearchAnswer(OrganizationDossier.CheckInn(result.Content, pages), pages.Select(p => new OrganizationSource(p.Title, p.Url)).ToList(), "",
+                problem, result.Model, promptTokens, completionTokens, prompt, result.Content, result.Connection);
+
+            Task<LlmResult> AskAsync(string text) => llm.CompleteAsync(new LlmRequest([LlmMessage.System(OrganizationDossier.Instruction), LlmMessage.User(text)],
                 Temperature: 0.1, MaxTokens: OrganizationDossier.MaxTokens, Purpose: OrganizationResearch.Purpose, Provider: question.Provider), timeout.Token);
-            return new OrganizationSearchAnswer(result.Content, pages.Select(p => new OrganizationSource(p.Title, p.Url)).ToList(), "",
-                OrganizationDossier.Problem(result.Content, pages.Count), result.Model, result.PromptTokens, result.CompletionTokens,
-                prompt, result.Content, result.Connection);
         }
         catch (SourceBlockedException e)
         {
