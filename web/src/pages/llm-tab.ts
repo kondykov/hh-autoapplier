@@ -126,14 +126,14 @@ export async function rejects(route: Route): Promise<Child> {
 
   // Обратимое: «Вернуть» (обратное — Skip с причиной LLM) и «Скрыть» (обратное — Unhide)
   const reversible = (ids: string[], action: "Requeue" | "Hide") => undoable(() => bulk(action, ids), {
-    done: (r) => { refresh(); return summary(action === "Requeue" ? "Вернули в очередь" : "Скрыли", r); },
+    done: (r) => { void refresh(); return summary(action === "Requeue" ? "Вернули в очередь" : "Скрыли", r); },
     undo: () => bulk(action === "Requeue" ? "Skip" : "Unhide", ids),
     undone: action === "Requeue" ? "Снова в отсеве" : "Снова в списке",
     onUndone: refresh,
   });
   const reevaluate = async (ids: string[], provider?: string) => {
     const r = await act(() => bulk("Reevaluate", ids, provider));
-    if (r) { Toast(summary(provider ? `Оценили заново через ${provider}` : "Отправили на оценку заново", r), { tone: r.failed.length ? "bad" : "ok" }); refresh(); }
+    if (r) { Toast(summary(provider ? `Оценили заново через ${provider}` : "Отправили на оценку заново", r), { tone: r.failed.length ? "bad" : "ok" }); void refresh(); }
   };
   // Больше CONFIRM_OVER — с подтверждением
   const confirmed = async (ids: string[], title: string, text: string) =>

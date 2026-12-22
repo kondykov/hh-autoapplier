@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace HhAutoApplier.Application.Commands.Vacancies;
 
-// Повторная публикация (#158, первая часть): та же компания, название и описание, на которую у пользователя уже есть отправленный отклик.
+// Повторная публикация (#158, первая часть): та же компания, название и описание (по хэшу, без учёта регистра и пробелов, #177), на которую у пользователя уже есть отправленный отклик.
 // Регион и зарплата не сравниваются: работодатель перевыкладывает вакансию с другим id, а отклик у него уже есть.
 // Такой отклик не идёт в очередь (экономит дневной лимит hh.ru), но остаётся в «Отсеянных»: «В очередь» вернёт его вручную
 internal static class RepostedVacancies
@@ -20,7 +20,7 @@ internal static class RepostedVacancies
     // Только подтверждённая источником карточка с описанием: обрывок из импорта совпадает слишком часто
     public static bool Comparable(Vacancy vacancy) => !vacancy.Imported
         && !string.IsNullOrWhiteSpace(vacancy.Company) && !string.IsNullOrWhiteSpace(vacancy.Title)
-        && !string.IsNullOrWhiteSpace(vacancy.Description);
+        && vacancy.DescriptionHash is not null;
 
     // Новый отклик: уже отправленный на такую же вакансию — пропустить без оценки
     public static async Task<bool> SkipAsync(IAppDbContext db, JobApplication application, DateTimeOffset now, CancellationToken ct)
@@ -32,7 +32,7 @@ internal static class RepostedVacancies
         var sent = await db.JobApplications
             .Where(other => other.UserId == application.UserId && other.VacancyId != vacancy.Id && SentStatuses.Contains(other.Status)
                 && other.Vacancy.Company == vacancy.Company && other.Vacancy.Title == vacancy.Title
-                && other.Vacancy.Description == vacancy.Description)
+                && other.Vacancy.DescriptionHash == vacancy.DescriptionHash)
             .OrderBy(other => other.AppliedAt).Select(other => other.VacancyId).FirstOrDefaultAsync(ct);
         if (sent is null)
             return false;
@@ -52,7 +52,7 @@ internal static class RepostedVacancies
             .Where(other => other.UserId == sent.UserId && other.VacancyId != vacancy.Id && AwaitingStatuses.Contains(other.Status)
                 && other.DuplicateOfVacancyId == null && !other.Vacancy.Imported
                 && other.Vacancy.Company == vacancy.Company && other.Vacancy.Title == vacancy.Title
-                && other.Vacancy.Description == vacancy.Description)
+                && other.Vacancy.DescriptionHash == vacancy.DescriptionHash)
             .ToListAsync(ct);
         foreach (var twin in twins)
             twin.SkipRepost(vacancy.Id, now);
@@ -64,14 +64,14 @@ internal static class RepostedVacancies
     {
         var found = await db.ActiveApplications(blocked)
             .Where(a => AwaitingStatuses.Contains(a.Status) && a.Status != VacancyStatus.New && a.DuplicateOfVacancyId == null
-                && !a.Vacancy.Imported && a.Vacancy.Description != "" && a.Vacancy.Company != "" && a.Vacancy.Title != "")
+                && !a.Vacancy.Imported && a.Vacancy.DescriptionHash != null && a.Vacancy.Company != "" && a.Vacancy.Title != "")
             .Select(a => new
             {
                 Application = a,
                 Sent = db.JobApplications
                     .Where(other => other.UserId == a.UserId && other.VacancyId != a.VacancyId && SentStatuses.Contains(other.Status)
                         && other.Vacancy.Company == a.Vacancy.Company && other.Vacancy.Title == a.Vacancy.Title
-                        && other.Vacancy.Description == a.Vacancy.Description)
+                        && other.Vacancy.DescriptionHash == a.Vacancy.DescriptionHash)
                     .OrderBy(other => other.AppliedAt).Select(other => other.VacancyId).FirstOrDefault(),
             })
             .Where(pair => pair.Sent != null)

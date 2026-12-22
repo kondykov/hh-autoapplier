@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AppState, StateRepository } from "../src/core/state";
+import { StateRepository } from "../src/core/state";
 import { MemoryStorage } from "../src/infra/storage";
 
 describe("StateRepository", () => {

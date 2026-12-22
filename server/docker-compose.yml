@@ -16,6 +16,17 @@ services:
       timeout: 3s
       retries: 10
 
+  # Ключи cookie в томе dpkeys до #174 писал root: отдаём их пользователю app (UID 1654) образа API. Выполняется перед каждым
+  # стартом API и сразу завершается. После отката на старый образ (root) ключи тоже читаются
+  dpkeys-owner:
+    image: postgres:17-alpine
+    user: root
+    network_mode: none
+    restart: "no"
+    entrypoint: ["chown", "-R", "1654:1654", "/keys"]
+    volumes:
+      - dpkeys:/keys
+
   api:
     build:
       # Контекст — корень репозитория: образ собирает и веб из web/ (#130)
@@ -27,6 +38,10 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      dpkeys-owner:
+        condition: service_completed_successfully
+    security_opt:
+      - no-new-privileges:true
     # Подключения LLM для выбора пользователем (#107): строки Llm__Providers__<имя>__<поле>=… — имена произвольные,
     # поэтому отдельным файлом рядом с .env, а не переменными. Нет файла — подключений нет, всё идёт маршрутами сервера
     env_file:
@@ -88,7 +103,7 @@ services:
       - "${API_BIND:-127.0.0.1}:${API_PORT:-8080}:8080"
     volumes:
       # Ключи подписи cookie: вне тома при каждом up --build слетают сессии входа
-      - dpkeys:/root/.aspnet/DataProtection-Keys
+      - dpkeys:/home/app/.aspnet/DataProtection-Keys
 
 volumes:
   pgdata:

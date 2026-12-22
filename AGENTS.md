@@ -8,6 +8,7 @@
 ```powershell
 # Всё — из корня репозитория: npm workspaces (extensions/hh, web, packages/ui), один npm install / npm ci в корне
 npm run typecheck                 # tsc --noEmit во всех workspaces (расширение, веб, UI kit)
+npm run lint                      # ESLint по TypeScript (eslint.config.js): забытые await, неиспользуемое
 npm test                          # vitest во всех workspaces: extensions/hh/tests, web/tests, packages/ui/tests
 npm run build                     # расширение → extensions/hh/dist (content.js, background.js, options, sidepanel; esbuild)
 npm run build:web                 # веб web/ → server/src/HhAutoApplier.Api/wwwroot (генерируется, не в git); нужен до dotnet test и запуска API без Docker
@@ -39,7 +40,7 @@ cd server; docker compose up -d --build   # postgres:17 + api на 127.0.0.1:808
 - Чистая логика расширения — тесты в `extensions/hh/tests/` (vitest + happy-dom), без живого hh.ru; разметка формы отклика hh.ru — `extensions/hh/tests/fixtures/response-form.ts` (по живой странице), её же брать для новых тестов конвейера
 - Веб — `web/tests/` (vitest + happy-dom): роутинг, расчёты дашборда, разделы; UI kit — `packages/ui/tests/`
 - Backend — `server/tests/HhAutoApplier.Tests`
-- Перед «готово»: typecheck + test + build (веб — ещё `build:web`; или `dotnet test`); то же гоняет CI (`.github/workflows/ci.yml`) на каждый push, плюс проверку, что модель EF совпадает с миграциями
+- Перед «готово»: lint + typecheck + test + build (веб — ещё `build:web`; или `dotnet format --verify-no-changes` + `dotnet test`); то же гоняет CI (`.github/workflows/ci.yml`) на каждый push, плюс проверку, что модель EF совпадает с миграциями
 - Живую страницу проверять read-only через CDP; не нажимать «Отправить». Перед открытием вакансии убедиться, что очередь выключена и пробный режим включён — режим очереди переживает перезапуск браузера. Перед закрытием или перезапуском dev-браузера проверить вкладки: открыто что-то кроме стартовой страницы — спросить владельца
 
 ## Project Structure

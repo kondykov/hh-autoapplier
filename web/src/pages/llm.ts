@@ -92,7 +92,7 @@ async function models(): Promise<Child> {
   const empty = providers.providers.length === 0;
   return Form({ submit: save, onSubmit: () => act(() => put<UserLlmSettings>("/api/profile/llm",
     { choices: Object.fromEntries([...selects].map(([task, s]) => [task, s.value || null])) }),
-  () => { app.render(); return "Модели LLM сохранены"; }) },
+  () => { void app.render(); return "Модели LLM сохранены"; }) },
   el("h2", { textContent: "Мои модели" }),
   el("p", { className: "muted", textContent: `Для откликов ${owner}. Модель для каждой задачи — из подключений сервера или «как на сервере»; ключей здесь нет. Разово другой моделью — «Оценить заново через» на карточке отсеянной вакансии, настройка не меняется.` }),
   empty ? EmptyState("На сервере нет подключений для выбора: все задачи идут как на сервере. Подключения задаёт администратор в .env (Llm__Providers__…).", { icon: "llm" }) : null,

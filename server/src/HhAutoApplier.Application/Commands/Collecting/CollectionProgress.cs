@@ -49,7 +49,11 @@ public class CollectionProgress(TimeProvider clock)
     public void Finish(CollectResultDto result) =>
         End(run => run with
         {
-            Searches = result.Searches, Seen = result.Seen, Added = result.Added, Queued = result.Queued, Skipped = result.Skipped,
+            Searches = result.Searches,
+            Seen = result.Seen,
+            Added = result.Added,
+            Queued = result.Queued,
+            Skipped = result.Skipped,
         });
 
     // Счётчики остаются как были на момент сбоя: найденное до него сохранено

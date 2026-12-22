@@ -115,7 +115,7 @@ describe("ApplyPipeline.applyOnPage — страница отклика", () => 
 
   it("анкета без ответов: «outline», не переходит на поиск в режиме очереди", async () => {
     renderResponsePage({ questionnaire: true });
-    const { deps, pipeline } = setup();
+    const { pipeline } = setup();
 
     expect(await run(pipeline.applyOnPage(vacancy()))).toBe("outline");
     expect(location.href).toBe(RESPONSE_URL);
@@ -125,7 +125,7 @@ describe("ApplyPipeline.applyOnPage — страница отклика", () => 
   // Живая страница 2026-10-25: подзаголовок про вопросы есть и у вакансий без анкеты
   it("подзаголовок «ответить на вопросы» без самих вопросов — не анкета, отклик уходит", async () => {
     renderResponsePage({ outline: true });
-    const { deps, pipeline } = setup();
+    const { pipeline } = setup();
 
     expect(await run(pipeline.applyOnPage(vacancy()))).toBe("success");
     expect(submits).toBe(1);

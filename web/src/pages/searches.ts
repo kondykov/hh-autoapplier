@@ -38,7 +38,7 @@ function searchForm(s: Search | null): HTMLFormElement {
   const save = Button(s ? "Сохранить" : "Добавить", { kind: "primary", type: "submit" });
   const remove = s ? Button("Удалить", { kind: "danger", onClick: async () => {
     if (await Confirm({ title: `Удалить поиск «${s.name}»?`, text: "Сбор по нему прекратится, правила пропадут. Собранные вакансии останутся. Вернуть нельзя.", confirm: "Удалить", kind: "danger" }))
-      return act(() => del(`/api/searches/${s.id}`), () => { app.render(); return `Поиск «${s.name}» удалён`; });
+      return act(() => del(`/api/searches/${s.id}`), () => { void app.render(); return `Поиск «${s.name}» удалён`; });
   } }) : null;
 
   return Form({ submit: save, onSubmit: () => act(() => put<Search>("/api/searches", {
@@ -50,7 +50,7 @@ function searchForm(s: Search | null): HTMLFormElement {
       minScore: Number(inputs.minScore.value || 0), requireSalary: inputs.requireSalary.checked,
       skipWithTest: inputs.skipWithTest.checked, skipReview: inputs.skipReview.checked,
     },
-  }), (saved) => { app.render(); return `Поиск «${saved.name}» сохранён`; }) },
+  }), (saved) => { void app.render(); return `Поиск «${saved.name}» сохранён`; }) },
   el("h2", { textContent: s ? s.name : "Новый поиск" }),
   FormGrid(
     Field("Название", inputs.name), Field("Запрос", inputs.query), Field("Регион (area)", inputs.area), Field("Доп. параметры", inputs.extraParams),

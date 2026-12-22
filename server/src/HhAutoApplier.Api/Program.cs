@@ -37,9 +37,10 @@ app.UseAuthentication();
 app.UseAuthorization();
 app.UseRateLimiter();
 
-// Без входа: проверка живости и документация API
-app.MapOpenApi().AllowAnonymous();
-app.MapScalarApiReference().AllowAnonymous();
+// Документация API — только после входа (#174): политика по умолчанию требует вошедшего
+app.MapOpenApi();
+app.MapScalarApiReference();
+// Без входа: проверка живости
 app.MapGet("/health", () => Results.Ok(new { status = "ok" })).AllowAnonymous();
 app.MapControllers();
 // Пути разделов веба (/vacancies, /kit/frame) — index.html; после API, неизвестный /api/... — 404

@@ -1,4 +1,5 @@
 using HhAutoApplier.Application.Abstractions;
+using HhAutoApplier.Application.Commands.Collecting;
 using HhAutoApplier.Application.Cqrs;
 using HhAutoApplier.Application.Telegram;
 using HhAutoApplier.Application.Links;
@@ -32,6 +33,14 @@ public static class DependencyInjection
             .WithScopedLifetime());
 
         services.AddScoped<Commands.Vacancies.VacancyArchiveCheck>();
+
+        // Шаги сбора (#176): каждый берётся из своего scope — с отдельным контекстом EF
+        services.AddScoped<SourcePages>();
+        services.AddScoped<CollectPageStep>();
+        services.AddScoped<ConfirmWaitingStep>();
+        services.AddScoped<SkipRepostsStep>();
+        services.AddScoped<CheckArchiveStep>();
+
         services.AddScoped<Notifier>();
         services.AddScoped<LlmUserQuota>();
         services.AddScoped<LlmQualityMonitor>();

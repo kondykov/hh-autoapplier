@@ -49,9 +49,14 @@ public sealed partial class EmployerLink
             var hash = SHA256.HashData(Encoding.UTF8.GetBytes(uri.AbsoluteUri));
             yield return new EmployerLink
             {
-                Key = Convert.ToHexStringLower(hash.AsSpan(0, 8)), Url = uri.AbsoluteUri, Domain = host,
-                Kind = kind.Value, MessageId = messageId, Quote = text[..Math.Min(400, text.Length)],
-                DetectedAt = now, RemindAt = now.AddDays(1),
+                Key = Convert.ToHexStringLower(hash.AsSpan(0, 8)),
+                Url = uri.AbsoluteUri,
+                Domain = host,
+                Kind = kind.Value,
+                MessageId = messageId,
+                Quote = text[..Math.Min(400, text.Length)],
+                DetectedAt = now,
+                RemindAt = now.AddDays(1),
             };
         }
     }

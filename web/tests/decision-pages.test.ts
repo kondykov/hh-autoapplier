@@ -1,0 +1,322 @@
+// Страницы, где человек решает об откликах (#180): «Проверка», «Вакансии», «Ответы работодателей».
+// Проверяется то, что уходит на сервер, и что видно после решения; живое обновление — в live-vacancy-updates.test.ts
+import { nodes, type Child } from "@hh-autoapplier/ui";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Dialog, EmployerLink, Vacancy } from "../src/api/types";
+import { dialogs } from "../src/pages/dialogs";
+import { review } from "../src/pages/review";
+import { vacancies } from "../src/pages/vacancies";
+import { parseRoute } from "../src/router";
+import { app, session } from "../src/state";
+
+interface Sent { method: string; path: string; body: unknown }
+
+const vacancy: Vacancy = { id: "42", url: "https://hh.ru/vacancy/42", title: "Backend", company: "Acme", score: 50, status: "Review" };
+const originalApp = { ...app };
+let sent: Sent[];
+let routes: Record<string, unknown>;
+
+// Сервер для теста: ответ — по «МЕТОД /путь» без параметров; число — код ошибки. Неизвестный запрос роняет тест
+beforeEach(() => {
+  sent = [];
+  routes = {};
+  vi.stubGlobal("fetch", vi.fn(async (url: string, options: RequestInit = {}) => {
+    const method = options.method ?? "GET";
+    sent.push({ method, path: url, body: options.body ? JSON.parse(String(options.body)) : undefined });
+    const key = `${method} ${url.split("?")[0]}`;
+    if (!(key in routes)) throw new Error(`неожиданный запрос ${key}`);
+    const answer = routes[key];
+    return typeof answer === "number"
+      ? new Response(JSON.stringify({ message: `ошибка ${answer}` }), { status: answer })
+      : new Response(JSON.stringify(answer));
+  }));
+});
+
+afterEach(() => {
+  session.viewedUser = null;
+  Object.assign(app, originalApp);
+  document.body.replaceChildren();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+function mount(content: Child) {
+  const status = document.createElement("div");
+  status.id = "status";
+  const view = document.createElement("main");
+  view.id = "view";
+  view.append(...nodes(content));
+  document.body.append(status, view);
+}
+
+const button = (text: string, root: ParentNode = document) =>
+  [...root.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === text);
+const press = (text: string, root?: ParentNode) => {
+  const found = button(text, root);
+  if (!found) throw new Error(`нет кнопки «${text}»`);
+  found.click();
+};
+const status = () => document.querySelector("#status")!;
+const card = () => document.querySelector<HTMLElement>("article.card")!;
+const posts = () => sent.filter((r) => r.method === "POST");
+
+describe("Проверка", () => {
+  const REVIEW = "POST /api/vacancies/42/review";
+  const open = async (...items: Vacancy[]) => {
+    routes["GET /api/vacancies"] = items;
+    routes[REVIEW] = {};
+    mount(await review(parseRoute("/review"), () => {}));
+  };
+  const decided = () => vi.waitFor(() => expect(card().classList.contains("decided")).toBe(true));
+
+  it("показывает вакансии по убыванию балла", async () => {
+    await open({ ...vacancy, id: "1", title: "Слабая", score: 10 }, { ...vacancy, id: "2", title: "Сильная", score: 90 });
+    expect([...document.querySelectorAll("article h2")].map((h) => h.textContent)).toEqual(["Сильная", "Слабая"]);
+    expect(sent[0].path).toContain("status=Review");
+  });
+
+  it("«Одобрить» без правок не отправляет письмо и ответы: остаются варианты LLM", async () => {
+    await open({ ...vacancy, coverLetter: "Письмо LLM", questions: [{ type: "Text", question: "Опыт?", options: [], answer: ["Три года"] }] });
+    press("Одобрить");
+    await decided();
+    expect(posts()).toEqual([{ method: "POST", path: "/api/vacancies/42/review", body: { approve: true, coverLetter: null, answers: null } }]);
+    expect(card().textContent).toContain("одобрено, в очереди");
+    expect(button("Одобрить")!.disabled).toBe(true);
+    expect(document.querySelector<HTMLTextAreaElement>("#letter-42")!.disabled).toBe(true);
+    expect(status().textContent).toContain("Без решения: 0");
+  });
+
+  it("«Одобрить» с правками отправляет своё письмо и ответы на все вопросы по порядку", async () => {
+    await open({ ...vacancy, coverLetter: "Письмо LLM", questions: [
+      { type: "Text", question: "Опыт?", options: [], answer: ["Три года"] },
+      { type: "Radio", question: "Город?", options: ["Москва", "Тверь"], answer: ["Москва"] },
+      { type: "Checkbox", question: "Языки?", options: ["C#", "Go"], answer: ["C#"] },
+    ] });
+    document.querySelector<HTMLTextAreaElement>("#letter-42")!.value = "  Моё письмо ";
+    document.querySelector<HTMLSelectElement>("#answer-42-1")!.value = "Тверь";
+    document.querySelector<HTMLInputElement>("#answer-42-2-1")!.checked = true;
+    press("Одобрить");
+    await decided();
+    expect(posts()[0].body).toEqual({ approve: true, coverLetter: "Моё письмо", answers: [["Три года"], ["Тверь"], ["C#", "Go"]] });
+  });
+
+  it("«Отклонить» отправляет причину, пустая причина — null", async () => {
+    await open(vacancy);
+    document.querySelector<HTMLInputElement>('[aria-label="Причина отказа"]')!.value = " далеко ";
+    press("Отклонить");
+    await decided();
+    expect(posts()[0].body).toEqual({ approve: false, reason: "далеко" });
+
+    document.body.replaceChildren();
+    sent = [];
+    await open(vacancy);
+    press("Отклонить");
+    await decided();
+    expect(posts()[0].body).toEqual({ approve: false, reason: null });
+  });
+
+  it("ошибка сервера: карточка не решена, правки и кнопки остаются", async () => {
+    await open(vacancy);
+    routes[REVIEW] = 409;
+    const letter = document.querySelector<HTMLTextAreaElement>("#letter-42")!;
+    letter.value = "Моё письмо";
+    press("Одобрить");
+    await vi.waitFor(() => expect(status().className).toBe("error"));
+    expect(status().textContent).toBe("«Backend»: ошибка 409");
+    expect(card().classList.contains("decided")).toBe(false);
+    expect([letter.value, letter.disabled, button("Одобрить")!.disabled, button("Отклонить")!.disabled]).toEqual(["Моё письмо", false, false, false]);
+  });
+
+  it("сессия кончилась — показывается вход", async () => {
+    await open(vacancy);
+    routes[REVIEW] = 401;
+    app.showLogin = vi.fn();
+    press("Одобрить");
+    await vi.waitFor(() => expect(app.showLogin).toHaveBeenCalledOnce());
+  });
+
+  it("клавиша A одобряет только текущую карточку и переходит к следующей", async () => {
+    await open({ ...vacancy, id: "1", title: "Первая", score: 90 }, { ...vacancy, id: "2", title: "Вторая", score: 10 });
+    routes["POST /api/vacancies/1/review"] = {};
+    const key = (code: string) => document.dispatchEvent(new KeyboardEvent("keydown", { code }));
+    // Без выбранной карточки клавиша только выбирает первую
+    key("KeyA");
+    expect(posts()).toHaveLength(0);
+    key("KeyA");
+    await decided();
+    expect(posts().map((r) => r.path)).toEqual(["/api/vacancies/1/review"]);
+    expect(document.querySelector("article.current h2")!.textContent).toBe("Вторая");
+  });
+
+  it("кодовое слово вставляется в письмо только по кнопке", async () => {
+    const letterRequests = [{ type: "CodeWord", text: "Напишите слово", value: "кактус", closed: false }] as unknown as Vacancy["letterRequests"];
+    await open({ ...vacancy, letterRequests, letterRequestsState: "Found" });
+    routes["POST /api/vacancies/42/letter-requests/resolve"] = { ...vacancy, coverLetter: "Письмо. кактус" };
+    press("Вставить слово «кактус»");
+    await vi.waitFor(() => expect(document.querySelector<HTMLTextAreaElement>("#letter-42")!.value).toBe("Письмо. кактус"));
+    expect(posts()).toEqual([{ method: "POST", path: "/api/vacancies/42/letter-requests/resolve", body: { confirmCodeWords: [0] } }]);
+  });
+
+  it("чужие данные — только чтение", async () => {
+    session.viewedUser = "u1";
+    await open(vacancy);
+    expect(button("Одобрить")).toBeUndefined();
+    expect(button("Отклонить")).toBeUndefined();
+    expect(document.querySelector<HTMLTextAreaElement>("#letter-42")!.disabled).toBe(true);
+    expect(sent[0].path).toContain("userId=u1");
+  });
+});
+
+describe("Вакансии", () => {
+  const STATUS = "POST /api/vacancies/42/status";
+  const open = async (item: Partial<Vacancy>, providers: unknown[] = []) => {
+    routes["GET /api/vacancies"] = [{ ...vacancy, ...item }];
+    routes["GET /api/searches"] = [];
+    routes["GET /api/llm/providers"] = { providers };
+    routes[STATUS] = {};
+    mount(await vacancies(parseRoute("/vacancies", "?view=all"), () => {}));
+  };
+
+  it("«Пропустить» из очереди с причиной, «Отменить» возвращает в очередь", async () => {
+    await open({ status: "Queued" });
+    document.querySelector<HTMLInputElement>('[aria-label="Причина пропуска"]')!.value = "далеко";
+    press("Пропустить");
+    await vi.waitFor(() => expect(button("Отменить")).toBeDefined());
+    expect(posts()[0].body).toEqual({ status: "Skipped", reason: "пропущено вручную: далеко" });
+    expect(card().classList.contains("decided")).toBe(true);
+
+    press("Отменить");
+    await vi.waitFor(() => expect(button("Пропустить")).toBeDefined());
+    expect(posts()[1].body).toEqual({ status: "Queued" });
+    expect(card().classList.contains("decided")).toBe(false);
+  });
+
+  it("ожидающая оценки пропускается без «Отменить»: вернуть её на оценку нельзя", async () => {
+    await open({ status: "Pending" });
+    press("Пропустить");
+    await vi.waitFor(() => expect(document.querySelector(".toast")).not.toBeNull());
+    expect(posts()[0].body).toEqual({ status: "Skipped", reason: "пропущено вручную" });
+    expect(button("Отменить")).toBeUndefined();
+  });
+
+  it("отсеянная возвращается в очередь, отмена восстанавливает прежнюю причину", async () => {
+    await open({ status: "Skipped", statusReason: "стоп-слово «php»", dismissed: true });
+    press("В очередь");
+    await vi.waitFor(() => expect(button("Отменить")).toBeDefined());
+    press("Отменить");
+    await vi.waitFor(() => expect(posts()).toHaveLength(2));
+    expect(posts().map((r) => r.body)).toEqual([{ status: "Queued" }, { status: "Skipped", reason: "стоп-слово «php»" }]);
+  });
+
+  it("у «ошибки» нет «Скрыть» и «Оценить заново»: отклик мог уйти на hh.ru", async () => {
+    await open({ status: "Failed" });
+    expect(button("В очередь")).toBeDefined();
+    expect(button("Скрыть")).toBeUndefined();
+    expect(button("Оценить заново")).toBeUndefined();
+  });
+
+  it("«Оценить заново»: вакансия в архиве не оценивалась", async () => {
+    await open({ status: "Skipped", dismissed: true });
+    routes["POST /api/vacancies/42/reevaluate"] = { ...vacancy, status: "Skipped", statusReason: "вакансия в архиве" };
+    press("Оценить заново");
+    await vi.waitFor(() => expect(card().textContent).toContain("не оценивалась: вакансия в архиве"));
+    expect(button("В очередь")).toBeUndefined();
+  });
+
+  it("решения по сомнительной — только в «Проверке», отправленную изменить нельзя", async () => {
+    await open({ status: "Review" });
+    expect(card().querySelector<HTMLAnchorElement>('a[href="/review"]')).not.toBeNull();
+    expect(card().querySelector("button")).toBeNull();
+    document.body.replaceChildren();
+    await open({ status: "Applied" });
+    expect(card().querySelector("button")).toBeNull();
+  });
+
+  it("ошибка сервера: карточка и кнопки на месте, тоста нет", async () => {
+    await open({ status: "Queued" });
+    routes[STATUS] = 409;
+    press("Пропустить");
+    await vi.waitFor(() => expect(status().className).toBe("error"));
+    expect(button("Пропустить")).toBeDefined();
+    expect(card().classList.contains("decided")).toBe(false);
+    expect(document.querySelector(".toast")).toBeNull();
+  });
+
+  it("список подключений LLM недоступен — вакансии всё равно показаны", async () => {
+    routes["GET /api/llm/providers"] = 500;
+    routes["GET /api/vacancies"] = [vacancy];
+    routes["GET /api/searches"] = [];
+    mount(await vacancies(parseRoute("/vacancies"), () => {}));
+    expect(card().textContent).toContain("Backend");
+  });
+});
+
+describe("Ответы работодателей", () => {
+  const message: Dialog = { chatId: 7, title: "Backend", company: "Acme", at: "2026-12-20T10:00:00Z", text: "Когда удобно созвониться?",
+    kind: "Question", suggestedReply: "Завтра в 12:00" };
+  const link: EmployerLink = { chatId: 7, title: "Backend", company: "Acme", key: "a/b", url: "https://forms.example/1", domain: "forms.example",
+    kind: "Form", state: "Pending", quote: "Заполните анкету", detectedAt: "2026-12-20T10:00:00Z" };
+  const open = async (messages: Dialog[], links: EmployerLink[] = [], query = "") => {
+    routes["GET /api/dialogs"] = messages;
+    routes["GET /api/dialogs/external-links"] = links;
+    mount(await dialogs(parseRoute("/dialogs", query)));
+  };
+
+  it("по умолчанию — необработанные без отказов, ?filter=all — все", async () => {
+    const rejection: Dialog = { ...message, chatId: 8, title: "Отказали", kind: "Rejection" };
+    await open([message, rejection]);
+    expect(sent.at(-1)!.path).toContain("handled=false");
+    expect(document.querySelectorAll("article")).toHaveLength(1);
+
+    document.body.replaceChildren();
+    await open([message, rejection], [], "?filter=all");
+    expect(sent.at(-1)!.path).not.toContain("handled=false");
+    expect(document.querySelectorAll("article")).toHaveLength(2);
+    // На отказ отвечать нечего
+    expect(button("Копировать и открыть чат", document.querySelectorAll("article")[1])).toBeUndefined();
+  });
+
+  it("черновик с правкой копируется, чат открывается; на сервер ничего не уходит", async () => {
+    await open([message]);
+    const writeText = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
+    const openWindow = vi.spyOn(window, "open").mockReturnValue(null);
+    document.querySelector<HTMLTextAreaElement>("#reply-7")!.value = "В пятницу";
+    press("Копировать и открыть чат");
+    await vi.waitFor(() => expect(openWindow).toHaveBeenCalledWith("https://hh.ru/chat/7", "_blank", "noopener"));
+    expect(writeText).toHaveBeenCalledWith("В пятницу");
+    expect(posts()).toHaveLength(0);
+  });
+
+  it("«Обработано» отмечает сообщение, при ошибке кнопка остаётся", async () => {
+    await open([message]);
+    routes["POST /api/dialogs/7/handled"] = 500;
+    press("Обработано");
+    await vi.waitFor(() => expect(status().className).toBe("error"));
+    expect(card().classList.contains("decided")).toBe(false);
+
+    routes["POST /api/dialogs/7/handled"] = {};
+    await vi.waitFor(() => expect(button("Обработано")!.disabled).toBe(false));
+    press("Обработано");
+    await vi.waitFor(() => expect(card().classList.contains("decided")).toBe(true));
+    expect(button("Обработано")).toBeUndefined();
+  });
+
+  it("внешняя ссылка: решение уходит с ключом ссылки, раздел перерисовывается", async () => {
+    await open([], [link, { ...link, key: "done", state: "Completed" }], "?tab=external");
+    app.render = vi.fn(async () => {});
+    routes["POST /api/dialogs/7/external-links/a%2Fb"] = { ...link, state: "Dismissed" };
+    press("Не буду");
+    await vi.waitFor(() => expect(app.render).toHaveBeenCalledOnce());
+    expect(posts()).toEqual([{ method: "POST", path: "/api/dialogs/7/external-links/a%2Fb", body: { decision: "Dismiss" } }]);
+    expect(document.body.textContent).toContain("Обработанные ссылки (1)");
+  });
+
+  it("чужие данные — без «Обработано» и решений по ссылкам", async () => {
+    session.viewedUser = "u1";
+    await open([message]);
+    expect(button("Обработано")).toBeUndefined();
+    document.body.replaceChildren();
+    await open([], [link], "?tab=external");
+    expect(button("Заполнил")).toBeUndefined();
+  });
+});
