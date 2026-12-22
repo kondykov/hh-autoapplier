@@ -48,6 +48,7 @@ public class GetVacanciesQueryHandler(
 
         var rows = await q.OrderByDescending(a => a.Vacancy.PublishedAt)
             .Skip(Math.Max(query.Skip, 0)).Take(take).ToListAsync(ct);
-        return await RegionalVacancyVariants.EnrichAsync(db, scope.AsT0, rows.Select(extractor.Extract).ToList(), ct);
+        var cards = await RegionalVacancyVariants.EnrichAsync(db, scope.AsT0, rows.Select(extractor.Extract).ToList(), ct);
+        return await EmployerRejections.EnrichAsync(db, scope.AsT0, cards, ct);
     }
 }

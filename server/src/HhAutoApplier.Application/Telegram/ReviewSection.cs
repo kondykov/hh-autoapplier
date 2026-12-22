@@ -194,7 +194,8 @@ public class ReviewSection(
         var text = new StringBuilder()
             .Append($"<b>{Link(v.Title, v.Url)}</b>\n")
             .Append(E(string.Join(" · ", meta.Where(m => !string.IsNullOrWhiteSpace(m))))).Append('\n')
-            .Append(I(Cut(v.StatusReason ?? v.LlmReason ?? "LLM сомневается", 500)));
+            .Append(I(Cut(v.StatusReason ?? v.LlmReason ?? "LLM сомневается", 500)))
+            .Append(RejectionsText(v));
         if (v.Stack.Length > 0)
             text.Append('\n').Append(E($"Стек: {string.Join(", ", v.Stack)}"));
 
@@ -225,6 +226,10 @@ public class ReviewSection(
             : $"\n\n{B($"Письмо{model}")}\n{Quote(Cut(letter, 2500))}");
         return text.ToString();
     }
+
+    // Прежние отказы работодателя (#91): в сообщении — только число и дата, список вакансий — в вебе
+    public static string RejectionsText(VacancyDto v) => v.EmployerRejections is { } r
+        ? $"\n{E($"↩️ Отказов этого работодателя: {r.Count}, последний {Date(r.LastAt)}")}" : "";
 
     // Просьбы работодателя к письму (#72) — в карточке проверки и вакансии
     public static string RequestsText(VacancyDto v)

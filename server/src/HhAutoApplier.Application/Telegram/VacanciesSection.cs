@@ -245,6 +245,7 @@ public class VacanciesSection(
             .Append(E($"найдена {Date(v.CollectedAt)} · встречалась {Date(v.LastSeenAt)}"));
         if ((v.StatusReason ?? v.LlmReason) is { } reason)
             text.Append($"\n\n{I(Cut(reason, 500))}");
+        text.Append(ReviewSection.RejectionsText(v));
         text.Append(ReviewSection.RequestsText(v));
         if (!string.IsNullOrWhiteSpace(v.CoverLetter))
             text.Append($"\n\n{B("Письмо")}\n{Quote(Cut(v.CoverLetter, 1500))}");

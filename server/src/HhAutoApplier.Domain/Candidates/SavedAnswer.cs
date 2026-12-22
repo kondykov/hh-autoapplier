@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using HhAutoApplier.Domain.Applications;
+using HhAutoApplier.Domain.Services;
 using HhAutoApplier.Domain.Vacancies;
 
 namespace HhAutoApplier.Domain.Candidates;
@@ -28,10 +29,6 @@ public class SavedAnswer
     private static readonly Regex Contextual = new(
         @"\b(это|этот|эта|эти|этого|этой|этому|этим|этом|эту|этих|данн(ый|ая|ое|ым|ого|ому|ой|ом|ую)|(выше|ниже)?указанн\w*|выше|ниже|следующ\w*"
         + @"|мы|нас|нам|нами|наш\w*|компани\w*|ваканси\w*|позици\w*|должност\w*|we|us|our|this|these|company|position|vacancy)\b",
-        RegexOptions.CultureInvariant | RegexOptions.IgnoreCase, RegexTimeout);
-
-    // «ООО «Ромашка»» → «Ромашка»: в анкете компанию называют без формы собственности и кавычек
-    private static readonly Regex LegalForm = new(@"^(ооо|ао|пао|зао|оао|ип|гк)\s+|[«»""'„“”]",
         RegexOptions.CultureInvariant | RegexOptions.IgnoreCase, RegexTimeout);
 
     // Для EF
@@ -113,7 +110,8 @@ public class SavedAnswer
     // Название компании в вопросе или в ответе своими словами: другому работодателю такой ответ не годится
     private static bool Names(Vacancy vacancy, VacancyQuestion question)
     {
-        var company = LegalForm.Replace(vacancy.Company.Trim(), "").Trim();
+        // В анкете компанию называют без формы собственности и кавычек
+        var company = EmployerName.WithoutForm(vacancy.Company);
         return company.Length > 1 && question.Answer.Append(question.Text)
             .Any(t => Regex.IsMatch(t, $@"(?<![\p{{L}}\p{{N}}]){Regex.Escape(company)}(?![\p{{L}}\p{{N}}])",
                 RegexOptions.CultureInvariant | RegexOptions.IgnoreCase, RegexTimeout));
