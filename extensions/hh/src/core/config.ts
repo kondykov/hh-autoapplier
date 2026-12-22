@@ -1,3 +1,4 @@
+import { DEFAULT_ACCENT, isAccent, type Accent } from "@hh-autoapplier/ui";
 import type { KeyValueStorage } from "../infra/storage";
 import { isPanelMode, isSubmitMode, type PanelMode, type SubmitMode } from "../shared/panel/model";
 
@@ -31,6 +32,8 @@ export interface AppConfig {
   autoChatSync: boolean;
   // Вид панели (#123): боковая панель браузера, плавающая на странице или плашка; связь со страницей у всех одна
   panelMode: PanelMode;
+  // Главный цвет панели и настроек (#222); веб хранит свой выбор отдельно
+  accent: Accent;
 }
 
 declare const __DEFAULT_LETTER__: string | undefined;
@@ -49,6 +52,7 @@ export const DEFAULT_CONFIG: AppConfig = {
   sendApprovedReplies: true,
   autoChatSync: true,
   panelMode: "side",
+  accent: DEFAULT_ACCENT,
 };
 
 const KEY = "hh_autoapply_config";
@@ -84,6 +88,7 @@ function fromSaved(saved: SavedConfig): AppConfig {
     sendApprovedReplies: saved.sendApprovedReplies ?? DEFAULT_CONFIG.sendApprovedReplies,
     autoChatSync: saved.autoChatSync ?? DEFAULT_CONFIG.autoChatSync,
     panelMode: isPanelMode(saved.panelMode) ? saved.panelMode : DEFAULT_CONFIG.panelMode,
+    accent: isAccent(saved.accent) ? saved.accent : DEFAULT_CONFIG.accent,
   };
 }
 

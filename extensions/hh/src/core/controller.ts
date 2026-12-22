@@ -157,6 +157,7 @@ export class Controller {
       case "mode":
         return this.settings.setPanelMode(command.mode);
       case "options.open":
+      case "extension.reload":
       case "site.open":
         // Это делает вид: у content script нет доступа к этим API
         return;
