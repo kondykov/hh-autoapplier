@@ -1,5 +1,6 @@
 import { serverOriginPattern } from "../api/transport";
 import type { AppConfig, ServerSettings } from "../core/config";
+import { isAccent } from "@hh-autoapplier/ui";
 import { isPanelMode } from "../shared/panel/model";
 
 // Форма страницы настроек (#123): значения полей как строки, проверка и перенос в конфиг — без DOM, чтобы тестировать
@@ -16,6 +17,7 @@ export interface SettingsForm {
   autoChatSync: boolean;
   letter: string;
   panelMode: string;
+  accent: string;
 }
 
 export type FormField = keyof SettingsForm;
@@ -34,6 +36,7 @@ export const toForm = (c: AppConfig): SettingsForm => ({
   autoChatSync: c.autoChatSync,
   letter: c.coverLetterTemplate,
   panelMode: c.panelMode,
+  accent: c.accent,
 });
 
 const int = (s: string) => (/^\s*\d+\s*$/.test(s) ? parseInt(s, 10) : NaN);
@@ -66,6 +69,7 @@ export function applyForm(config: AppConfig, form: SettingsForm): FormResult {
   const letter = form.letter.trim();
   if (!letter) errors.letter = "Письмо не может быть пустым";
   if (!isPanelMode(form.panelMode)) errors.panelMode = "Неизвестный вид панели";
+  if (!isAccent(form.accent)) errors.accent = "Неизвестный цвет";
   if (Object.keys(errors).length) return { ok: false, errors };
 
   return {
@@ -82,6 +86,7 @@ export function applyForm(config: AppConfig, form: SettingsForm): FormResult {
       autoChatSync: form.autoChatSync,
       coverLetterTemplate: letter,
       panelMode: isPanelMode(form.panelMode) ? form.panelMode : config.panelMode,
+      accent: isAccent(form.accent) ? form.accent : config.accent,
     },
   };
 }
