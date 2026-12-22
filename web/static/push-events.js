@@ -13,6 +13,17 @@ self.addEventListener("push", event => {
   }));
 });
 
+// Просьба окну перейти в раздел; ответ — true, если перешло
+function openInApp(client, path) {
+  return new Promise(resolve => {
+    const { port1, port2 } = new MessageChannel();
+    const done = value => { clearTimeout(timer); port1.close(); resolve(value); };
+    const timer = setTimeout(() => done(false), 1000);
+    port1.onmessage = event => done(event.data === true);
+    client.postMessage({ type: "open", path }, [port2]);
+  });
+}
+
 self.addEventListener("notificationclick", event => {
   event.notification.close();
   const path = event.notification.data?.path;
@@ -26,13 +37,12 @@ self.addEventListener("notificationclick", event => {
       await exact.focus();
       return;
     }
-    // Раздел не открыт — переходим в уже открытом окне приложения, а не плодим новые.
-    // navigate отказывает окну, которым этот worker не управляет, — тогда новое окно
+    // Раздел не открыт — переход внутри уже открытого приложения, без перезагрузки. Окно с несохранённым вводом
+    // отказывается (или не отвечает вовсе) — тогда новое окно, чтобы черновик не пропал
     for (const client of windows) {
-      try {
-        const focused = await client.focus();
-        if (await focused.navigate(target)) return;
-      } catch { /* следующее окно */ }
+      if (!await openInApp(client, path)) continue;
+      await client.focus();
+      return;
     }
     await self.clients.openWindow(target);
   })());

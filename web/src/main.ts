@@ -6,6 +6,7 @@ import { api, apiChanges, post, ServerUnreachable, Unauthorized } from "./api/ht
 import type { Dialog, EmployerLink, LlmOverview, Me, Stats, User, Vacancy } from "./api/types";
 import { llmAlert, paletteGroups, vacancySource, visibleSections, type Section } from "./commands";
 import { startLiveRefresh, type RefreshView, type WatchView } from "./live-refresh";
+import { openFromPush } from "./open-from-push";
 import { account } from "./pages/account";
 import { candidate } from "./pages/candidate";
 import { dashboard } from "./pages/dashboard";
@@ -211,6 +212,7 @@ async function render() {
     const content = await routes[route.name](route, (update) => { refresh = update; });
     if (current !== page.renders) return;
     view.replaceChildren(...nodes(content));
+    push.rendered();
     shownRoute = route.name;
     if (refresh) stopLiveRefresh = startLiveRefresh(refresh, () => { void loadCounts(); }, showLogin, showStale);
     // ?section= — блок раздела (пункты меню аккаунта)
@@ -285,6 +287,7 @@ async function showSession(user: Me) {
   await render();
 }
 
+const push = openFromPush(view, navigate, () => session.me !== null);
 Object.assign(app, { render, showLogin, navigate, loadUsers });
 initThemeButton(byId<HTMLButtonElement>("theme"));
 
@@ -353,6 +356,7 @@ async function restoreSession() {
 void restoreSession();
 
 if (window.isSecureContext && "serviceWorker" in navigator) {
+  navigator.serviceWorker.addEventListener("message", push.onMessage);
   void navigator.serviceWorker.register("/service-worker.js", { updateViaCache: "none" })
     .catch((error: unknown) => console.warn("Не удалось зарегистрировать service worker", error));
 }

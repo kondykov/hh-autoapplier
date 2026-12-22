@@ -3,6 +3,7 @@ import { nodes } from "@hh-autoapplier/ui";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Dialog, EmployerLink, Vacancy } from "../src/api/types";
 import { startLiveRefresh, type RefreshView, type WatchView } from "../src/live-refresh";
+import { openFromPush } from "../src/open-from-push";
 import { dialogs, openDialogs } from "../src/pages/dialogs";
 import { review } from "../src/pages/review";
 import { vacancies } from "../src/pages/vacancies";
@@ -134,7 +135,7 @@ it("без HTTPS причина названа, браузер ни при чё�
 describe("клик по уведомлению", () => {
   const target = "https://app.example/review";
 
-  async function click(windows: { url: string; focus: () => unknown; navigate?: (url: string) => unknown }[]) {
+  async function click(windows: ReturnType<typeof appWindow>[]) {
     const handlers: Record<string, (event: unknown) => void> = {};
     const openWindow = vi.fn();
     const scope = { location: { origin: "https://app.example" }, clients: { matchAll: async () => windows, openWindow },
@@ -146,13 +147,18 @@ describe("клик по уведомлению", () => {
     return openWindow;
   }
 
-  function appWindow(url: string, navigate = vi.fn().mockResolvedValue({})) {
-    const client = { url, navigate, focus: vi.fn() };
-    client.focus.mockResolvedValue(client);
-    return client;
+  // Окно приложения с полем ввода; reachable: false — страница не отвечает worker'у
+  function appWindow(url: string, reachable = true) {
+    const view = document.createElement("section");
+    view.append(document.createElement("textarea"));
+    const navigate = vi.fn();
+    const push = openFromPush(view, navigate, () => true);
+    return { url, navigate, push, focus: vi.fn(),
+      type: () => view.querySelector("textarea")!.dispatchEvent(new Event("input", { bubbles: true })),
+      postMessage: (data: unknown, ports: MessagePort[]) => { if (reachable) push.onMessage({ data, ports } as unknown as MessageEvent); } };
   }
 
-  it("открытый раздел получает фокус без перезагрузки", async () => {
+  it("открытый раздел получает фокус без перехода", async () => {
     const other = appWindow("https://app.example/dashboard");
     const exact = appWindow(target);
     expect(await click([other, exact])).not.toHaveBeenCalled();
@@ -161,14 +167,24 @@ describe("клик по уведомлению", () => {
     expect(other.focus).not.toHaveBeenCalled();
   });
 
-  it("другой раздел — переход в том же окне", async () => {
+  it("другой раздел — переход внутри того же окна", async () => {
     const other = appWindow("https://app.example/dashboard");
     expect(await click([other])).not.toHaveBeenCalled();
-    expect(other.navigate).toHaveBeenCalledWith(target);
+    expect(other.navigate).toHaveBeenCalledWith("/review");
+    expect(other.focus).toHaveBeenCalled();
   });
 
-  it("окон нет или перейти нельзя — новое окно", async () => {
+  it("несохранённый ввод не теряется: новое окно, а после отрисовки раздела — снова то же", async () => {
+    const other = appWindow("https://app.example/dialogs");
+    other.type();
+    expect(await click([other])).toHaveBeenCalledWith(target);
+    expect(other.navigate).not.toHaveBeenCalled();
+    other.push.rendered();
+    expect(await click([other])).not.toHaveBeenCalled();
+  });
+
+  it("окон нет или окно не отвечает — новое окно", async () => {
     expect(await click([])).toHaveBeenCalledWith(target);
-    expect(await click([appWindow("https://app.example/dashboard", vi.fn().mockRejectedValue(new TypeError()))])).toHaveBeenCalledWith(target);
+    expect(await click([appWindow("https://app.example/dashboard", false)])).toHaveBeenCalledWith(target);
   });
 });
