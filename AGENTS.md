@@ -18,6 +18,7 @@ node scripts/db-query.mjs "select ..." # read-only запрос к базе dock
 node scripts/server.mjs inspect   # read-only снимок сервера backend по SSH (Debian 13; хост — псевдоним home-server-root из ~/.ssh/config)
 node scripts/server.mjs ps "..."  # pwsh на сервере по SSH (UTF-8); --windows — Windows PowerShell; изменения на сервере — только по решению владельца
 node scripts/gh-task.mjs status 86 "In Progress"  # статус в Project #5, done N --comment, board, ci --wait (справка — без аргументов)
+node scripts/release-check.mjs [--release|--final]  # версии перед релизом: согласованность файлов, занятые теги, изменения без новой версии (без параметров идёт в npm test)
 node scripts/real-check.mjs --env server/.env --query "..." --ids 1,2 --report <файл>  # живой прогон на настоящих hh.ru и LLM: одноразовая Postgres, API на :8093, отчёт; тратит запросы, откликов не отправляет
 cd server; dotnet test            # xunit (нужен запущенный Docker — Postgres для тестов API в Testcontainers); веб — после npm run build:web
 cd server; docker compose up -d --build   # postgres:17 + api на 127.0.0.1:8080; контекст образа — корень репозитория, веб собирается в образе
