@@ -142,7 +142,7 @@ export function headline({ state, blocker, checks }) {
 
 export function report(result, seen, { at, version, snapshots = [] }) {
   const { title, text } = headline(result);
-  const others = seen.blocked.filter((r) => !isSending(r));
+  const others = [...new Set(seen.blocked.filter((r) => !isSending(r)).map((r) => `${r.method} ${r.url}`))];
   return [
     `# ${title}`,
     "",
@@ -150,7 +150,7 @@ export function report(result, seen, { at, version, snapshots = [] }) {
     "",
     ...result.checks.map((c) => `- ${ICONS[c.state]} **${c.name}** — ${c.detail}`),
     ...(snapshots.length ? ["", "Снимки страниц со сбоем:", ...snapshots.map((f) => `- ${f}`)] : []),
-    ...(others.length ? ["", "Другие остановленные запросы к hh.ru:", ...others.map((r) => `- ${r.method} ${r.url}`)] : []),
+    ...(others.length ? ["", "Другие остановленные запросы к hh.ru:", ...others.map((r) => `- ${r}`)] : []),
     "",
     "## Журнал расширения",
     "",

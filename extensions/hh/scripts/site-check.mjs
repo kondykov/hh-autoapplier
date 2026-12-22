@@ -49,7 +49,7 @@ async function waitFor(check, timeoutMs, stepMs = 1000) {
 
 // К hh.ru уходит только чтение; из остального — статистика и проверка браузера самого hh.ru.
 // Так отклик не уйдёт, даже если hh.ru попробует отправить его сам при открытии страницы (#201)
-const HARMLESS = /^https:\/\/(sentry\.hh\.ru\/|hh\.ru\/(anatskytics|api\/fl)\b)/;
+const HARMLESS = /^https:\/\/(sentry\.hh\.ru\/|([\w-]+\.)?hh\.ru\/(anatskytics|api\/fl)(\?|$))/;
 export const isAllowed = (method, url) => {
   const { hostname } = new URL(url);
   const hh = hostname === "hh.ru" || hostname.endsWith(".hh.ru");

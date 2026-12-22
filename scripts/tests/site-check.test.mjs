@@ -54,6 +54,8 @@ test("попытка отправки и статус отклика — все�
 test("к hh.ru уходит только чтение", () => {
   assert.equal(isAllowed("GET", "https://hh.ru/search/vacancy"), true);
   assert.equal(isAllowed("POST", "https://hh.ru/anatskytics?a=1"), true);
+  // hh.ru переводит на поддомен региона
+  assert.equal(isAllowed("POST", "https://tver.hh.ru/anatskytics?a=1"), true);
   for (const url of ["https://hh.ru/applicant/vacancy_response/popup", "https://spb.hh.ru/applicant/vacancy_response/popup", "https://chatik.hh.ru/chatik/api/send", "https://hh.ru/api/flow", "https://hh.ru/x?u=https://sentry.hh.ru/"])
     assert.equal(isAllowed("POST", url), false, url);
 });
