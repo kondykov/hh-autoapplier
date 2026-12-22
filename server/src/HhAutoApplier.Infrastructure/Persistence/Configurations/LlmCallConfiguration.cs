@@ -13,6 +13,7 @@ public class LlmCallConfiguration : IEntityTypeConfiguration<LlmCall>
         builder.Property(x => x.Purpose).HasMaxLength(32);
         builder.Property(x => x.Model).HasMaxLength(128);
         builder.Property(x => x.Connection).HasMaxLength(64);
+        builder.Property(x => x.Error).HasConversion(HiddenCredentialsConverter.Instance);
         // Дневной лимит считается по времени запросов
         builder.HasIndex(x => x.CreatedAt);
         builder.HasIndex(x => x.VacancyId);

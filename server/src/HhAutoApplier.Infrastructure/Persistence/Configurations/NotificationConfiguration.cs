@@ -12,9 +12,9 @@ public class NotificationConfiguration : IEntityTypeConfiguration<Notification>
         builder.HasKey(x => x.Id);
         builder.Property(x => x.Kind).HasConversion<string>().HasMaxLength(32);
         builder.Property(x => x.Key).HasMaxLength(200);
-        builder.Property(x => x.Text).HasMaxLength(Notification.MaxTextLength);
+        builder.Property(x => x.Text).HasConversion(HiddenCredentialsConverter.Instance).HasMaxLength(Notification.MaxTextLength);
         builder.Property(x => x.VacancyId).HasMaxLength(64);
-        builder.Property(x => x.Error).HasMaxLength(500);
+        builder.Property(x => x.Error).HasConversion(HiddenCredentialsConverter.Instance).HasMaxLength(500);
         // Одно событие — одно сообщение
         builder.HasIndex(x => new { x.UserId, x.Key }).IsUnique();
         // Отправка выбирает неотправленные
