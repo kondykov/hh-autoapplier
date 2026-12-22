@@ -18,7 +18,7 @@ namespace HhAutoApplier.Infrastructure.Persistence.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.13")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -736,6 +736,9 @@ namespace HhAutoApplier.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<string>("DescriptionHash")
+                        .HasColumnType("text");
+
                     b.Property<bool>("HasTest")
                         .HasColumnType("boolean");
 
@@ -787,6 +790,8 @@ namespace HhAutoApplier.Infrastructure.Persistence.Migrations
                         .HasColumnType("text");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("DescriptionHash");
 
                     b.HasIndex("SearchName");
 

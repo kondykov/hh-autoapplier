@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using HhAutoApplier.Application.Commands.Vacancies;
 using HhAutoApplier.Application.Llm;
 using HhAutoApplier.Domain.Vacancies;
 using Microsoft.EntityFrameworkCore;
@@ -105,8 +106,8 @@ public class ApiTests(ApiFactory factory) : IAsyncLifetime
         Assert.Equal("Skipped", twin.GetProperty("status").GetString());
         Assert.Contains("701", twin.GetProperty("statusReason").GetString());
 
-        // Новая публикация того же текста — сразу пропуск, без оценки
-        factory.Source.Add("703", "Backend C# разработчик", "Разработка на .NET и PostgreSQL в команде платежей");
+        // Новая публикация того же текста — сразу пропуск, без оценки; пробелы и регистр описания не важны (#177)
+        factory.Source.Add("703", "Backend C# разработчик", " разработка на .NET  и\nPostgreSQL в команде Платежей ");
         factory.Source.RegionalCards["703"] = ("Тверь", "Гибрид");
         (await api.PostAsync("/api/collect", null)).EnsureSuccessStatusCode();
         var repost = await Get("703");
@@ -115,6 +116,29 @@ public class ApiTests(ApiFactory factory) : IAsyncLifetime
 
         // Вручную можно вернуть
         (await api.PostAsJsonAsync("/api/vacancies/703/status", new { status = "Queued" })).EnsureSuccessStatusCode();
+    }
+
+    // #177: ждущий отклик на вакансию, собранную до появления хэша, тоже находит отправленного двойника — после дозаполнения при старте
+    [Fact]
+    public async Task Collect_Repost_OldRowsWithoutHash_AreFilledAndSwept()
+    {
+        var api = factory.CreateApiClient();
+        (await api.PutAsJsonAsync("/api/searches", new { name = "reposts", query = "dotnet" })).EnsureSuccessStatusCode();
+        factory.Source.Add("711", "Backend C# разработчик", "Описание вакансии одно и то же");
+        factory.Source.Add("712", "Backend C# разработчик", "Описание  вакансии одно и ТО ЖЕ");
+        foreach (var id in new[] { "711", "712" })
+            factory.Source.RegionalCards[id] = ("Москва", "Гибрид");
+        (await api.PostAsync("/api/collect", null)).EnsureSuccessStatusCode();
+        await factory.WithDbAsync(db => db.Database.ExecuteSqlRawAsync("""
+            UPDATE "Vacancies" SET "DescriptionHash" = NULL;
+            UPDATE "JobApplications" SET "Status" = 'Applied', "AppliedAt" = now() WHERE "VacancyId" = '711'
+            """));
+
+        Assert.Equal(2, await factory.WithDbAsync(db => new FillDescriptionHashesCommandHandler(db).Handle(new FillDescriptionHashesCommand())));
+        Assert.Equal(0, await factory.WithDbAsync(db => new FillDescriptionHashesCommandHandler(db).Handle(new FillDescriptionHashesCommand())));
+
+        (await api.PostAsync("/api/collect", null)).EnsureSuccessStatusCode();
+        Assert.Equal(VacancyStatus.Skipped, await factory.WithDbAsync(db => db.JobApplications.Where(a => a.VacancyId == "712").Select(a => a.Status).SingleAsync()));
     }
 
     private readonly HttpClient _api = factory.CreateApiClient();

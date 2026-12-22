@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using HhAutoApplier.Domain.Services;
 
 namespace HhAutoApplier.Domain.Vacancies;
@@ -21,6 +23,10 @@ public class Vacancy
     public string Area { get; private set; } = "";
 
     public string Description { get; private set; } = "";
+
+    // SHA-256 описания без учёта регистра и пробелов (#177): по нему ищутся повторные публикации (RepostedVacancies).
+    // null — описания нет или строка старше #177 и ещё не дозаполнена при старте (DatabaseInitializer)
+    public string? DescriptionHash { get; private set; }
 
     public int? SalaryFrom { get; private set; }
 
@@ -112,6 +118,7 @@ public class Vacancy
             (card.Title, card.Url, card.Company, card.Area, card.WorkFormat, card.HasTest, card.PublishedAt);
         (SalaryFrom, SalaryTo, SalaryCurrency) = (card.SalaryFrom, card.SalaryTo, card.SalaryCurrency);
         (Description, Stack, WorkExperience) = (card.Description, card.Stack, card.WorkExperience);
+        RefreshDescriptionHash();
         Imported = false;
         // Число при сборе — первое известное: у импортной его не было, у собранной оно уже есть и не переписывается
         if (ResponsesAtCollect is null && card.ResponsesAtCollect is not null)
@@ -176,7 +183,14 @@ public class Vacancy
 
         WorkExperience = string.IsNullOrWhiteSpace(workExperience) ? null : workExperience.Trim();
         Description = description.Length > MaxDescriptionLength ? description[..MaxDescriptionLength] : description;
+        RefreshDescriptionHash();
         Stack = StackExtractor.Extract($"{Title} {Description}", skills);
+    }
+
+    public void RefreshDescriptionHash()
+    {
+        var text = TextNormalizer.Normalize(Description);
+        DescriptionHash = text.Length == 0 ? null : Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
     }
 
     // Просьба работодателя часто в самом конце описания (#72); промпты всё равно берут только начало

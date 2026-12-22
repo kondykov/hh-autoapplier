@@ -1,4 +1,5 @@
 using HhAutoApplier.Application.Commands.Dialogs;
+using HhAutoApplier.Application.Commands.Vacancies;
 using HhAutoApplier.Infrastructure.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -17,5 +18,7 @@ public static class DatabaseInitializer
         await IdentitySeeder.SeedAsync(scope.ServiceProvider, ct);
         // Собеседования, пришедшие до статуса Interview (#122): идемпотентно, повторный запуск ничего не меняет
         await scope.ServiceProvider.GetRequiredService<RecountInterviewsCommandHandler>().Handle(new RecountInterviewsCommand(), ct);
+        // Хэш описания вакансиям, собранным до #177
+        await scope.ServiceProvider.GetRequiredService<FillDescriptionHashesCommandHandler>().Handle(new FillDescriptionHashesCommand(), ct);
     }
 }
