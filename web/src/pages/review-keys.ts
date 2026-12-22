@@ -19,31 +19,28 @@ export function reviewKey(e: Pick<KeyboardEvent, "code" | "ctrlKey" | "metaKey" 
   return CODES[e.code] ?? null;
 }
 
-// Карточки списка: data-key="approve" | "decline" — кнопки, "letter" — поле письма
-export function bindReviewKeys(list: HTMLElement): void {
-  const cards = () => [...list.querySelectorAll<HTMLElement>("article.card")];
-  const current = () => list.querySelector<HTMLElement>("article.card.current");
-  const select = (card: HTMLElement | undefined) => {
-    if (!card) return;
-    current()?.classList.remove("current");
-    card.classList.add("current");
-    card.focus({ preventScroll: true });
-    card.scrollIntoView?.({ block: "start", behavior: "smooth" });
-  };
+export interface ReviewCards {
+  // Узел раздела: снят со страницы — клавиши больше не нужны
+  root: HTMLElement;
+  cards: () => HTMLElement[];
+  // Выбранная карточка; null — ещё не выбирали: A и R тогда не решают, а только выбирают первую
+  current: () => HTMLElement | null;
+  select: (card: HTMLElement) => void;
+  // После решения — к следующей нерешённой
+  next: (card: HTMLElement) => void;
+}
+
+// Кнопки и поле карточки — по data-key: "approve", "decline", "letter"
+export function bindReviewKeys({ root, cards, current, select, next }: ReviewCards): void {
   const move = (step: number) => {
     const all = cards();
-    const at = all.indexOf(current() as HTMLElement);
-    select(all[at < 0 ? (step > 0 ? 0 : all.length - 1) : Math.min(all.length - 1, Math.max(0, at + step))]);
+    const now = current();
+    const card = now ? all[all.indexOf(now) + step] : all[0];
+    if (card) select(card);
   };
-  // Клик по карточке (или фокус в её поле) делает её текущей
-  list.addEventListener("focusin", (e) => {
-    const card = (e.target as Element).closest?.<HTMLElement>("article.card");
-    if (card && !card.classList.contains("current")) { current()?.classList.remove("current"); card.classList.add("current"); }
-  });
 
   const onKey = (e: KeyboardEvent) => {
-    // Раздел закрыт — слушатель больше не нужен
-    if (!list.isConnected) { document.removeEventListener("keydown", onKey); return; }
+    if (!root.isConnected) { document.removeEventListener("keydown", onKey); return; }
     const key = reviewKey(e);
     if (!key) return;
     e.preventDefault();
@@ -55,9 +52,7 @@ export function bindReviewKeys(list: HTMLElement): void {
     const button = card.querySelector<HTMLButtonElement>(`[data-key=${key}]`);
     if (!button || button.disabled) return;
     button.click();
-    // Решили — к следующей нерешённой карточке
-    const next = cards().slice(cards().indexOf(card) + 1).find((c) => !c.classList.contains("decided"));
-    if (next) select(next);
+    next(card);
   };
   document.addEventListener("keydown", onKey);
 }

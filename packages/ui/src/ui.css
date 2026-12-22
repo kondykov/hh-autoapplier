@@ -124,6 +124,11 @@ button.with-icon, a.button.with-icon { display: inline-flex; align-items: center
 .card > :last-child, .card > div:last-child > p:last-child { margin-bottom: 0; }
 .card > label.field:first-child, .card > .field-title:first-child { margin-top: 0; }
 .decided { opacity: .55; }
+/* Строка итога под решённой карточкой не гаснет: в ней кнопка к следующей */
+.card.decided:has(> .outcome) { opacity: 1; }
+.card.decided:has(> .outcome) > :not(.outcome) { opacity: .55; }
+.outcome { scroll-margin-bottom: 88px; justify-content: space-between; margin-top: var(--sp-3); padding-top: var(--sp-3); border-top: 1px solid var(--border); }
+.outcome > .result { color: var(--text); }
 .card-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); margin-bottom: var(--sp-1); }
 .card-head > * { min-width: 0; margin: 0; }
 .card-head .pills { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1); }
@@ -389,7 +394,6 @@ tr:has(select, button, a.button) > td { vertical-align: middle; }
 .keys { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); font-size: var(--fs-xs); color: var(--muted); }
 .keys kbd { display: inline-block; min-width: 20px; padding: 0 5px; margin-right: 2px; border: 1px solid var(--border); border-bottom-width: 2px; border-radius: var(--r-xs); background: var(--card2); color: var(--text); font: 600 var(--fs-2xs) var(--mono); text-align: center; line-height: 18px; }
 .keys:has(+ .cols) { margin-bottom: var(--sp-3); }
-.card.current { border-color: var(--accent); }
 .card:focus { outline: none; }
 .card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (max-width: 720px) {
