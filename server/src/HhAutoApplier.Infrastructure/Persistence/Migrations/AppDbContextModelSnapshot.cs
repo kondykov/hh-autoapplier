@@ -167,6 +167,42 @@ namespace HhAutoApplier.Infrastructure.Persistence.Migrations
                     b.ToTable("CandidateProfiles", (string)null);
                 });
 
+            modelBuilder.Entity("HhAutoApplier.Domain.Dialogs.ChatMessage", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTimeOffset>("At")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("ChatId")
+                        .HasColumnType("bigint");
+
+                    b.Property<bool>("FromEmployer")
+                        .HasColumnType("boolean");
+
+                    b.Property<long>("MessageId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "ChatId", "MessageId")
+                        .IsUnique();
+
+                    b.ToTable("ChatMessages");
+                });
+
             modelBuilder.Entity("HhAutoApplier.Domain.Dialogs.EmployerMessage", b =>
                 {
                     b.Property<long>("Id")
@@ -1148,6 +1184,15 @@ namespace HhAutoApplier.Infrastructure.Persistence.Migrations
                         });
 
                     b.Navigation("Skills");
+                });
+
+            modelBuilder.Entity("HhAutoApplier.Domain.Dialogs.ChatMessage", b =>
+                {
+                    b.HasOne("HhAutoApplier.Infrastructure.Identity.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("HhAutoApplier.Domain.Dialogs.EmployerMessage", b =>

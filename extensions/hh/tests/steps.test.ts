@@ -6,7 +6,7 @@ import type { ApplyResult } from "../src/apply/pipeline";
 import { DEFAULT_CONFIG, type AppConfig } from "../src/core/config";
 import { DailyLimit } from "../src/core/daily-limit";
 import { AppState, StateRepository, type Vacancy } from "../src/core/state";
-import type { DialogChat } from "../src/dialogs/chats";
+import type { ChatHistoryMessage, DialogChat } from "../src/dialogs/chats";
 import { Logger } from "../src/infra/logger";
 import { MemoryStorage } from "../src/infra/storage";
 import { DialogStep } from "../src/pages/dialog-step";
@@ -760,7 +760,29 @@ describe("DialogStep", () => {
   });
   const reader = (writable: number[]) => ({
     recent: vi.fn(async () => [chat(1), chat(2)]),
+    history: vi.fn(async (_id: number): Promise<ChatHistoryMessage[]> => []),
     writePossibility: vi.fn(async (id: number) => (writable.includes(id) ? { canWrite: true, reason: null } : { canWrite: false, reason: "WITHOUT_INVITATION" })),
+  });
+
+  it("переписка (#187): только где последним написал работодатель и не отказ; сбой не мешает синхронизации", async () => {
+    const { ctx, messages } = context({ url: CHATS });
+    const past = [{ messageId: 1, text: "Готов выйти через две недели", at: "2026-10-25T10:00:00+03:00", fromEmployer: false }];
+    const question = (id: number): DialogChat => ({ ...chat(id), state: "RESPONSE" });
+    const chats = {
+      ...reader([]),
+      recent: vi.fn(async () => [chat(1), { ...question(2), fromEmployer: false }, question(3), question(4), question(5)]),
+      history: vi.fn(async (id: number) => {
+        if (id === 4) throw new Error("hh.ru ответил 500");
+        return past;
+      }),
+    };
+
+    await run(new DialogStep(ctx, chats, vi.fn()).run());
+
+    expect(chats.history.mock.calls.map(([id]) => id)).toEqual([3, 4]);
+    const sent = ctx.backend.importDialogs.mock.calls[0][0];
+    expect(sent.map((c) => c.history)).toEqual([undefined, undefined, past, undefined, undefined]);
+    expect(messages.some((m) => m.includes("Переписка") && m.includes("500"))).toBe(true);
   });
 
   it("чаты — на сервер; закрытая переписка — автоответ невозможен; пробный режим ничего не отправляет", async () => {
@@ -881,7 +903,7 @@ describe("DialogStep: ошибки", () => {
   it("сервер не принял чаты — в панели ошибка, а не «Собираю чаты…»", async () => {
     const { ctx } = context({ url: "https://tver.hh.ru/chat" });
     ctx.backend.importDialogs.mockResolvedValue({ ok: false, error: "сервер ответил 500" } as never);
-    const chats = { recent: vi.fn(async () => []), writePossibility: vi.fn() };
+    const chats = { recent: vi.fn(async () => []), writePossibility: vi.fn(), history: vi.fn() };
 
     await run(new DialogStep(ctx, chats, vi.fn()).run());
 
