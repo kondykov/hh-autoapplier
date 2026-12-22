@@ -206,7 +206,8 @@ ASP.NET Core Identity (таблицы `AspNet*` в той же БД, мигра�
 |---|---|---|
 | GET | `/health` | проверка (без входа) |
 | GET | `/api/version` | `{version, commit, apiVersion}`: версия backend, коммит сборки, номер контракта API (#77); без входа (#116) |
-| GET | `/`, `/dashboard`, `/review`, `/dialogs`, `/vacancies?status=…`, `/overview`, `/searches`, `/resumes`, `/account`, `/admin`, `/kit` | веб-интерфейс (#46, сборка `web/` — #130; без входа, вход на самой странице): разделы на путях, `index.html` отдаётся на любой путь без расширения, кроме `/api`, `/health`, `/openapi`, `/scalar` (неизвестный `/api/...` — 404 или 401, не страница); старые якоря `/#review`, `/#vacancies/Queued` страница переводит на пути; администратор смотрит чужие данные через `?userId=` (только чтение) |
+| GET | `/api/health/links` | связь с Telegram, провайдерами LLM и прокси: состояние, журнал сбоев, сколько уведомлений ждёт (#132; только `Admin`) |
+| GET | `/`, `/dashboard`, `/review`, `/dialogs`, `/vacancies?status=…`, `/overview`, `/searches`, `/candidate`, `/llm`, `/account`, `/system`, `/kit` | веб-интерфейс (#46, сборка `web/` — #130; без входа, вход на самой странице): разделы на путях, `index.html` отдаётся на любой путь без расширения, кроме `/api`, `/health`, `/openapi`, `/scalar` (неизвестный `/api/...` — 404 или 401, не страница); старые якоря `/#review`, `/#vacancies/Queued` страница переводит на пути; администратор смотрит чужие данные через `?userId=` (только чтение) |
 | GET | `/review.html`, `/dialogs.html` | прежние адреса страниц — перенаправляют в разделы веб-интерфейса `/review`, `/dialogs` |
 | POST | `/api/auth/login` | `{email, password}` → cookie `hh_auth` (без входа; 401 — неверно, заблокирован или вход закрыт) |
 | POST | `/api/auth/logout` | выйти |
@@ -222,7 +223,9 @@ ASP.NET Core Identity (таблицы `AspNet*` в той же БД, мигра�
 | POST | `/api/vacancies/{id}/reevaluate` | оценить заново свой отсеянный отклик `Skipped` (#71): письмо LLM и анкета сбрасываются (404 — не найден или чужой; 409 — не отсеян; 503 — LLM не настроена, статус не меняется) |
 | POST | `/api/vacancies/{id}/hide` | скрыть свой отсеянный отклик из списка (#71; 404, 409 — не отсеян) |
 | POST | `/api/vacancies/{id}/unhide` | вернуть скрытый отклик в список (#71; 404) |
-| GET/PUT/DELETE | `/api/searches` | свои поиски с правилами (`FilterRules`); GET — `?userId=` |
+| POST | `/api/vacancies/bulk` | массовое действие над своими откликами (#127): `Requeue`, `Skip`, `Reevaluate`, `Hide`, `Unhide`; до 500 id, что не вышло — в `failed` с причиной |
+| GET/PUT | `/api/searches` | свои поиски с правилами (`FilterRules`); GET — `?userId=` |
+| DELETE | `/api/searches/{id}` | удалить свой поиск |
 | GET/PUT | `/api/profile` | свой профиль кандидата для LLM `{general, skills: [{skill, facts}], desiredSalaryRub?, readyForTestTask?}` (#35; два последних поля в LLM не идут, #72); PUT — целиком, пустые строки навыков пропускаются; GET — `?userId=` |
 | GET/PUT | `/api/resumes` | свои профили резюме (`match`, `keywords`; для LLM — `summary` и шаблон письма `letterTemplate`); GET — `?userId=` |
 | POST | `/api/import` | `{search, vacancies[]}` — в свой поиск; не больше 100 карточек (одна страница выдачи, #56), иначе 400 |
@@ -237,11 +240,19 @@ ASP.NET Core Identity (таблицы `AspNet*` в той же БД, мигра�
 | POST | `/api/llm/answers` | `{limit}`: ответить LLM на анкеты `Questionnaire` (только `Admin`; 503 — LLM не настроена) |
 | POST | `/api/llm/letters` | `{limit}`: написать LLM письма для очереди без письма (только `Admin`; 503 — LLM не настроена) |
 | POST | `/api/llm/letters/reset` | `{vacancyIds?, includeManual?}`, `?userId=`: сбросить письма очереди (свои или пользователя; без поправленных человеком), чтобы написать заново (только `Admin`; без LLM) |
+| POST | `/api/llm/letters/{vacancyId}/rewrite` | написать заново своё письмо, отклонённое проверкой; отклик остаётся на проверке (404, 409 — письмо поправлено вручную, 503) |
+| GET | `/api/llm/overview?userId=` | вкладка «LLM → Обзор» (#127): запросы и лимит, ошибки за 24 ч, отсев, маршруты; без `userId` администратор видит весь сервер |
+| GET | `/api/llm/rejects?period=&group=&border=&userId=` | отсеянные LLM: группы по причине и страница списка |
+| GET | `/api/llm/calls?purpose=&model=&errors=&skip=&take=&userId=` | журнал вызовов, новые сверху; повторы одной ошибки подряд свёрнуты в строку с `count`, сворачивает и листает база (#178) |
+| GET | `/api/llm/calls/{id}` | вызов целиком: промпт и ответ (404 — чужой) |
+| GET | `/api/llm/connections` | подключения LLM сервера без ключей (только `Admin`) |
 | GET/DELETE | `/api/telegram` | свой чат Telegram: настроен ли бот, привязан ли чат; отвязать |
 | POST | `/api/telegram/link` | код привязки чата на 15 минут и ссылка на бота (409 — вход по токену или бот не настроен) |
 | GET | `/api/dialogs?kind=&handled=&take=&userId=` | сообщения работодателей с разбором, новые сверху |
 | POST | `/api/dialogs` | `{chats[]}` от расширения: статусы откликов, сообщения работодателей; в ответе — `autoReplies` (409 — без пользователя) |
 | POST | `/api/dialogs/{chatId}/handled` | сообщение обработано |
+| GET | `/api/dialogs/external-links` | анкеты и тесты вне hh.ru из сообщений работодателей (#126) |
+| POST | `/api/dialogs/{chatId}/external-links/{key}` | решение по такой ссылке |
 | POST | `/api/dialogs/{chatId}/auto-reply` | `{sent, error?}`: итог автоответа на отказ (409 — автоответ не ждёт) |
 | POST | `/api/dialogs/{chatId}/reply` | `{messageId, text}`: подтвердить ответ (409 — новое сообщение, `[заглушка]`, уже отправлен) |
 | POST | `/api/dialogs/{chatId}/reply/cancel` | отменить, пока расширение не забрало |
@@ -250,6 +261,10 @@ ASP.NET Core Identity (таблицы `AspNet*` в той же БД, мигра�
 | POST | `/api/dialogs/{chatId}/reply/report` | `{messageId, sent, error?}`: итог отправки |
 | POST | `/api/events` | `{kind: Captcha\|DailyLimit, message?}`: событие расширения → Telegram владельцу (`notified`) |
 | GET | `/api/stats?userId=` | счётчики по статусам |
+| GET | `/api/dashboard?period=&source=&userId=` | метрики профиля за 7, 30 или 90 дней (#121) |
+| GET | `/api/dashboard/system?period=` | состояние системы и пользователи (только `Admin`) |
+| GET | `/api/web-push` | настройки push-уведомлений браузера (#151) |
+| PUT, DELETE | `/api/web-push/devices`, `/api/web-push/devices/{id}` | подписать это устройство; отключить |
 | GET | `/api/report?format=csv&userId=` | отчёт по откликам |
 
 Пример поиска: `PUT /api/searches` с `{"name":"dotnet","query":"C# .NET","area":"113","extraParams":"work_format=REMOTE","rules":{"excludeKeywords":["1С"],"levelKeywords":["junior"],"minSalaryRub":200000}}`.
