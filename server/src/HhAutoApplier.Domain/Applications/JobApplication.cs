@@ -1,4 +1,3 @@
-using HhAutoApplier.Domain.Candidates;
 using HhAutoApplier.Domain.Resumes;
 using HhAutoApplier.Domain.Searches;
 using HhAutoApplier.Domain.Services;
@@ -8,7 +7,7 @@ namespace HhAutoApplier.Domain.Applications;
 
 // Агрегат: отклик пользователя на вакансию — оценка, резюме, письмо, анкета и путь по статусам до отклика с историей.
 // Вакансия общая (карточка с агрегатора), отклик — у каждого пользователя свой
-public class JobApplication
+public partial class JobApplication
 {
     // Для EF
     private JobApplication()
@@ -233,104 +232,6 @@ public class JobApplication
         MoveTo((doubtful && reviewDoubtful) || requests is not null ? VacancyStatus.Review : VacancyStatus.Queued, why == "" ? null : why, at);
     }
 
-    // Итог извлечения — до вердикта и смены статуса, иначе расширение заберёт отклик раньше
-    public void RecordLetterRequests(IReadOnlyCollection<LetterRequest> requests, CandidateProfile? profile)
-    {
-        if (Status != VacancyStatus.Pending)
-            throw new DomainException($"Просьбы к письму извлекаются только при оценке, сейчас {Status}");
-
-        LetterRequests = requests.Select(r => r.WithProfile(profile)).ToList();
-        LetterRequestsState = LetterRequests.Count == 0 ? LetterRequestsState.None : LetterRequestsState.Found;
-    }
-
-    // Ответ модели не разобран: просьбы неизвестны, отклик пойдёт на проверку
-    public void MarkLetterRequestsFailed()
-    {
-        if (Status != VacancyStatus.Pending)
-            throw new DomainException($"Просьбы к письму извлекаются только при оценке, сейчас {Status}");
-
-        (LetterRequests, LetterRequestsState) = ([], LetterRequestsState.Failed);
-    }
-
-    // После проверок письма (#82): сервер дописывает проверенные значения. Незакрытая просьба ведёт на проверку
-    public void CloseLetterRequests(CandidateProfile? profile, string? template, DateTimeOffset at)
-    {
-        if (LetterRequestsState == LetterRequestsState.Failed && Status == VacancyStatus.Queued)
-            MoveTo(VacancyStatus.Review, LetterRequestsFailed, at);
-
-        if (LetterRequestsState == LetterRequestsState.Found)
-            AnswerLetterRequests(LetterRequests.Select(r => r.WithProfile(profile)).ToList(), template, at);
-    }
-
-    // Человек на проверке: подтвердил кодовые слова и/или заполнил профиль. Статус не меняется — решение остаётся за «Одобрить»
-    public void ResolveLetterRequests(IReadOnlyCollection<int> confirmCodeWords, CandidateProfile? profile, string? template, DateTimeOffset at)
-    {
-        if (Status != VacancyStatus.Review)
-            throw new DomainException($"Просьбы к письму решаются только на проверке, сейчас {Status}");
-
-        if (LetterRequestsState != LetterRequestsState.Found)
-            throw new DomainException("Незакрытых просьб к письму нет");
-
-        if (confirmCodeWords.Any(i => i < 0 || i >= LetterRequests.Count))
-            throw new DomainException("Такой просьбы к письму нет");
-
-        var requests = LetterRequests.Select((r, i) => (confirmCodeWords.Contains(i) ? r.ConfirmCodeWord() : r).WithProfile(profile)).ToList();
-        AnswerLetterRequests(requests, template, at);
-    }
-
-    // Новые значения заменяют прежний блок в письме. Закрыта только просьба, значение которой действительно попало в письмо
-    private void AnswerLetterRequests(List<LetterRequest> requests, string? template, DateTimeOffset at)
-    {
-        var previous = LetterAnswers.Block(LetterRequests.Where(r => r.Closed));
-        if (CoverLetter is null)
-        {
-            LetterRequests = requests;
-            return;
-        }
-
-        var letter = LetterAnswers.Compose(LetterAnswers.Strip(CoverLetter, previous), LetterAnswers.Block(requests), template);
-        if (letter.Length > MaxCoverLetterLength)
-        {
-            LetterRequests = requests.Select(r => r.WithClosed(false)).ToList();
-            ReviewLetterRequests($"{LetterRequestsPrefix}: письмо с ответами длиннее {MaxCoverLetterLength} знаков", at);
-            return;
-        }
-
-        CoverLetter = letter;
-        LetterRequests = requests.Select(r => r.WithClosed(r.CanClose)).ToList();
-        if (LetterRequests.All(r => r.Closed))
-            LetterRequestsState = LetterRequestsState.Closed;
-        else
-            ReviewLetterRequests(LetterRequestsReviewReason(true), at);
-    }
-
-    // Отклик уже на проверке остаётся со своей причиной: сомнение LLM видно человеку и после письма
-    private void ReviewLetterRequests(string? reason, DateTimeOffset at)
-    {
-        if (Status == VacancyStatus.Queued)
-            MoveTo(VacancyStatus.Review, reason, at);
-    }
-
-    // Почему отклик с просьбами идёт на проверку; null — может идти в очередь. Незакрываемые и сбой — всегда, как ошибки анкеты;
-    // закрываемые сервером — как текстовые ответы анкет (#58): кроме поиска «без проверки» (reviewClosable = false)
-    private string? LetterRequestsReviewReason(bool reviewClosable)
-    {
-        if (LetterRequestsState == LetterRequestsState.Failed)
-            return LetterRequestsFailed;
-
-        if (LetterRequestsState != LetterRequestsState.Found)
-            return null;
-
-        var problems = LetterRequests.Select(r => r.Problem).OfType<string>().Distinct().ToList();
-        if (problems.Count > 0)
-            return $"{LetterRequestsPrefix}: {string.Join("; ", problems)}";
-
-        // Письмо человека после «Оценить заново»: сервер его не пишет, значит, и блок сам не появится
-        if (reviewClosable || CoverLetter is not null)
-            return $"{LetterRequestsPrefix}: проверить ответы";
-        return null;
-    }
-
     // Ручная проверка: одобрить — в очередь; coverLetter — письмо, поправленное человеком (null — оставить письмо LLM);
     // answers — ответы анкеты, поправленные человеком, все по порядку вопросов (null — оставить ответы LLM)
     public void Approve(string? coverLetter, DateTimeOffset at, IReadOnlyList<IReadOnlyCollection<string>>? answers = null)
@@ -360,106 +261,6 @@ public class JobApplication
             throw new DomainException($"Отклонить можно только отклик на проверке, сейчас {Status}");
 
         MoveTo(VacancyStatus.Skipped, string.IsNullOrWhiteSpace(reason) ? "отклонено вручную" : $"отклонено вручную: {reason.Trim()}", at);
-    }
-
-    // Письмо готовится до отклика: для отклика в очереди или на проверке
-    public void SetCoverLetter(string text, string model, DateTimeOffset at)
-    {
-        if (Status is not (VacancyStatus.Queued or VacancyStatus.Review))
-            throw new DomainException($"Письмо готовится только для отклика в очереди или на проверке, сейчас {Status}");
-
-        if (string.IsNullOrWhiteSpace(text))
-            throw new DomainException("Пустое сопроводительное письмо");
-
-        text = text.Trim();
-        CoverLetter = text.Length > MaxCoverLetterLength ? text[..MaxCoverLetterLength] : text;
-        (CoverLetterModel, CoverLetterAt) = (model, at);
-    }
-
-    // Сбросить письмо, чтобы LLM написала его заново (поменялись резюме, шаблон или промпт)
-    public void ResetCoverLetter()
-    {
-        if (Sent)
-            throw new DomainException("Отклик уже отправлен — письмо не переписать");
-
-        (CoverLetter, CoverLetterModel, CoverLetterAt) = (null, null, null);
-        // Блок ушёл вместе с письмом: просьбы снова ждут закрытия. Закрытый без просьб — это одобренный человеком сбой извлечения
-        if (LetterRequestsState is LetterRequestsState.Found or LetterRequestsState.Closed)
-            (LetterRequests, LetterRequestsState) = (LetterRequests.Select(r => r.WithClosed(false)).ToList(),
-                LetterRequests.Count == 0 ? LetterRequestsState.Failed : LetterRequestsState.Found);
-    }
-
-    // Расширение встретило анкету: вопросы ждут ответов LLM, отклик уходит из очереди.
-    // Анкета могла поменяться — прежние ответы сбрасываются.
-    // Только из очереди (или повторно из анкеты): ответы LLM могут вести сразу в очередь, и анкета не должна вернуть туда
-    // отклонённое вручную, ждущее проверки или ещё не оценённое
-    public void RequireAnswers(IReadOnlyCollection<VacancyQuestion> questions, DateTimeOffset at)
-    {
-        if (Status is not (VacancyStatus.Queued or VacancyStatus.Questionnaire))
-            throw new DomainException($"Анкета принимается только для отклика в очереди, сейчас {Status}");
-
-        if (questions.Count == 0)
-            throw new DomainException("В анкете нет вопросов");
-
-        Questions = questions.ToList();
-        MoveTo(VacancyStatus.Questionnaire, "анкета: ждёт ответов LLM", at);
-    }
-
-    // Ответы LLM в порядке вопросов. Неполные или с несуществующим вариантом — DomainException, отклик остаётся ждать.
-    // Решение владельца (#58, пересмотр решения 2026-10-25): текстовые ответы LLM пишет сама и они уходят работодателю
-    // от имени кандидата (в том числе свой текст к варианту, #202) — на ручную проверку (Review), кроме поиска «без проверки» (reviewText = false); ответы только
-    // вариантами — сразу в очередь. problems — цифры не из фактов после повторной попытки: на проверку всегда.
-    // remembered — номера вопросов (с 0) с ответами из сохранённых (#205); порядок проверки тот же: одобренный текст
-    // видит человек, прежде чем он уйдёт другому работодателю
-    public void AnswerQuestions(IReadOnlyList<IReadOnlyCollection<string>> answers, DateTimeOffset at, bool reviewText,
-        IReadOnlyCollection<string>? problems = null, IReadOnlyCollection<int>? remembered = null)
-    {
-        if (Status != VacancyStatus.Questionnaire)
-            throw new DomainException($"Ответы на анкету возможны только в статусе Questionnaire, сейчас {Status}");
-
-        Questions = Answered(answers);
-        foreach (var i in remembered ?? [])
-            Questions[i].MarkRemembered();
-        var source = Questions.All(q => q.Remembered == true) ? "сохранённые ответы" : "ответы LLM";
-        if (problems is { Count: > 0 })
-            MoveTo(VacancyStatus.Review, $"анкета: проверить — {string.Join("; ", problems)}", at);
-        else if (reviewText && Questions.Any(q => q.Type == QuestionType.Text || q.HasOwnText))
-            MoveTo(VacancyStatus.Review, $"анкета: проверить {source}", at);
-        else
-            MoveTo(VacancyStatus.Queued, $"анкета: {source}", at);
-    }
-
-    // LLM не ответила на все вопросы: решает человек. Одобрить — в очередь, расширение пришлёт анкету заново
-    public void RequireQuestionnaireReview(string reason, DateTimeOffset at)
-    {
-        if (Status != VacancyStatus.Questionnaire)
-            throw new DomainException($"Анкета уходит на проверку только из статуса Questionnaire, сейчас {Status}");
-
-        MoveTo(VacancyStatus.Review, $"анкета: проверить — {reason}", at);
-    }
-
-    // Письмо LLM не прошло проверку: без письма отклик не уходит сам, решает человек
-    public void RequireLetterReview(string reason, DateTimeOffset at)
-    {
-        if (Status is not (VacancyStatus.Queued or VacancyStatus.Review))
-            throw new DomainException($"Письмо проверяется только для отклика в очереди или на проверке, сейчас {Status}");
-
-        MoveTo(VacancyStatus.Review, $"{LetterReviewPrefix} — {reason}", at);
-    }
-
-    // На проверке из-за письма LLM, а не сомнительной оценки
-    public bool LetterRejected => StatusReason?.StartsWith(LetterReviewPrefix, StringComparison.Ordinal) == true;
-
-    // Новый список вопросов с ответами; сначала проверяются все, чтобы при ошибке не остались ответы наполовину
-    private List<VacancyQuestion> Answered(IReadOnlyList<IReadOnlyCollection<string>> answers)
-    {
-        if (answers.Count != Questions.Count)
-            throw new DomainException($"Ответов {answers.Count}, а вопросов {Questions.Count}");
-
-        var answered = Questions.Select(q => VacancyQuestion.Create(q.Text, q.Type, q.Options)).ToList();
-        for (var i = 0; i < answered.Count; i++)
-            answered[i].SetAnswer(answers[i]);
-        return answered;
     }
 
     // Отклик отправлен из очереди. Только из Queued и Questionnaire: не прошедший оценку или проверку отметить отправленным нельзя (#60)
@@ -604,9 +405,6 @@ public class JobApplication
     // Правила поиска для оценки и анкеты; поиск удалён или не загружен — правила по умолчанию
     public FilterRules Rules => Search?.Rules ?? new FilterRules();
 
-    // Модель письма, поправленного человеком на ручной проверке
-    public const string ManualLetter = "manual";
-
     // Причина пропуска, когда страница вакансии не открылась при подтверждении импортной карточки
     public const string VacancyUnavailable = "вакансия недоступна";
 
@@ -618,13 +416,4 @@ public class JobApplication
 
     // Причина в истории, когда человек вернул отклик на оценку
     public const string Reevaluation = "повторная оценка";
-
-    public const string LetterReviewPrefix = "письмо: проверить";
-
-    private const string LetterRequestsPrefix = "просьбы к письму";
-
-    private const string LetterRequestsFailed = $"{LetterRequestsPrefix}: не удалось разобрать, проверить вручную";
-
-    // С запасом под лимит поля письма на hh.ru
-    private const int MaxCoverLetterLength = 4000;
 }
