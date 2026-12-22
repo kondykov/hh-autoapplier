@@ -37,6 +37,8 @@ services:
       Admin__Email: ${ADMIN_EMAIL:-}
       Admin__Password: ${ADMIN_PASSWORD:-}
       Cors__Origins: ${CORS_ORIGINS:-}
+      # Кому верить в X-Forwarded-Proto/For (#172): прокси на хосте контейнер видит с адреса шлюза сети Docker
+      Proxy__TrustedNetworks: ${TRUSTED_PROXIES:-172.16.0.0/12}
       Telegram__BotToken: ${TELEGRAM_BOT_TOKEN:-}
       WebPush__PublicKey: ${WEB_PUSH_PUBLIC_KEY:-}
       WebPush__PrivateKey: ${WEB_PUSH_PRIVATE_KEY:-}

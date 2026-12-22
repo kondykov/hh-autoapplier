@@ -13,6 +13,9 @@ export interface QueueItem {
   letter?: string;
   // Ответы LLM на анкету работодателя; есть — конвейер заполнит анкету вместо пропуска
   answers?: QuestionAnswer[];
+  // Откликов на вакансию перед своим (#148): прочитано до «Отправить» и хранится с вакансией — hh.ru после отправки
+  // загружает новую страницу, и исход сообщает уже она (#169)
+  responses?: number;
 }
 
 export type VacancyStatus = "Applied" | "Skipped" | "Failed";

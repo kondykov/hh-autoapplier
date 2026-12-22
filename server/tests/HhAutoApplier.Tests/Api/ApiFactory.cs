@@ -51,6 +51,8 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting("Admin:Email", AdminEmail);
         builder.UseSetting("Admin:Password", AdminPassword);
         builder.UseSetting("Hh:Enabled", "false");
+        // Тесты входят десятками в минуту с одного адреса; само ограничение проверяет LoginProtectionTests
+        builder.UseSetting("Auth:LoginRequestsPerMinute", "100000");
         builder.UseSetting("Collector:CollectOnStartup", "false");
         builder.UseSetting("Collector:IntervalMinutes", "10080");
         builder.UseSetting("Collector:DelayMinMs", "0");
@@ -102,6 +104,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         Telegram.Configured = false;
         // Ограничение ответов незнакомцам (#118) живёт в памяти: тесты переиспользуют одни и те же чаты
         Services.GetRequiredService<BotStrangerThrottle>().Clear();
+        Services.GetRequiredService<LoginThrottle>().Clear();
     }
 
     // Импорт ждёт подтверждения карточки (#55). Для тестов оценки, писем и очереди источник подтверждает ждущие карточки

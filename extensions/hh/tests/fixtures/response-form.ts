@@ -105,7 +105,7 @@ function wire(o: FormOptions, close: () => void): void {
     submits++;
     if (o.afterSubmit === "nothing") return;
     if (o.afterSubmit === "limit") {
-      submit.insertAdjacentHTML("beforebegin", HH_LIMIT_ERROR);
+      submit.insertAdjacentHTML("beforebegin", HH_LIMIT_BLOCK);
       return;
     }
     if (o.afterSubmit === "captcha" || o.afterSubmit === "navigate-captcha") {
@@ -123,8 +123,11 @@ function wire(o: FormOptions, close: () => void): void {
   };
 }
 
-// Отказ hh.ru по дневному лимиту (#96) — вживую не снимался, формулировка по ошибке negotiations-limit-exceeded
-export const HH_LIMIT_ERROR = `<div role="alert">В течение 24 часов можно совершить не более 200 откликов. Вы исчерпали лимит откликов, попробуйте отправить отклик позднее</div>`;
+// Отказ hh.ru по дневному лимиту (#96, #181): текст — из данных страницы отклика, разметка — из её скрипта (2026-12-22); сам отказ вживую не встречался
+const HH_LIMIT_TEXT = "В течение 24 часов можно совершить не более 200 откликов. Вы исчерпали лимит откликов, попробуйте отправить отклик позднее.";
+export const HH_LIMIT_BLOCK = `<div data-qa="negotiations-limit-exceeded"><div class="vacancy-response-error" data-qa-popup-error-code="negotiations-limit-exceeded">${HH_LIMIT_TEXT}</div></div>`;
+// Тот же текст без кода ошибки — например, в уведомлении
+export const HH_LIMIT_ERROR = `<div role="alert">${HH_LIMIT_TEXT}</div>`;
 
 // Капча hh.ru (/account/captcha, проверено 2026-10-24)
 const CAPTCHA = `<img data-qa="account-captcha-picture" /><input data-qa="account-captcha-input" />`;

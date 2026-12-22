@@ -58,6 +58,16 @@ describe("openNextRejection", () => {
     expect(redrawn).toEqual([]);
   });
 
+  it("фильтр «непрочитанные» включается один раз, повторный проход его не выключает (#181)", async () => {
+    renderList([]);
+    document.body.insertAdjacentHTML("afterbegin", `<input type="checkbox" data-qa="chatik-checkbox-only-unread">`);
+    const filter = document.querySelector<HTMLInputElement>("input")!;
+    await next();
+    expect(filter.checked).toBe(true);
+    await next();
+    expect(filter.checked).toBe(true);
+  });
+
   it("не отказ — не открывается", async () => {
     const opened = renderList([{ link: "/chat/3001", text: "Приглашаем на интервью" }]);
     expect(await next()).toBe(false);

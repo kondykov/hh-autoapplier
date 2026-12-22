@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { detectApplyOutcome, hhLimitSignal, isAlreadyRespondedOnPage, isChatAfterSubmit, isHhLimitReached, isOutlineDetected } from "../src/apply/outcome-detector";
-import { renderResponsePage } from "./fixtures/response-form";
+import { HH_LIMIT_BLOCK, HH_LIMIT_ERROR, renderResponsePage } from "./fixtures/response-form";
 
 const setUrl = (url: string) => (window as unknown as { happyDOM: { setURL(url: string): void } }).happyDOM.setURL(url);
 
@@ -106,6 +106,13 @@ describe("outcome detector", () => {
       document.body.insertAdjacentHTML("beforeend", `<div data-qa="negotiations-limit-exceeded">Ошибка</div>`);
       expect(hhLimitSignal()).toBe("code");
     });
+  });
+
+  it("настоящие текст и разметка лимита hh.ru (#181)", () => {
+    document.body.innerHTML = `<main>${HH_LIMIT_BLOCK}</main>`;
+    expect(hhLimitSignal()).toBe("code");
+    document.body.innerHTML = `<main>${HH_LIMIT_ERROR}</main>`;
+    expect(hhLimitSignal()).toBe("text");
   });
 
   it("returns null on empty page", () => {

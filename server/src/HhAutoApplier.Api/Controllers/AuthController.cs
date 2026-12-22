@@ -1,9 +1,11 @@
+using HhAutoApplier.Api.Auth;
 using HhAutoApplier.Application.Commands.Auth;
 using HhAutoApplier.Application.Dtos;
 using HhAutoApplier.Application.Errors;
 using HhAutoApplier.Application.Queries.Auth;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace HhAutoApplier.Api.Controllers;
 
@@ -14,13 +16,16 @@ public class AuthController : ApiController
 {
     /// <summary>
     /// Вход по email и паролю: в ответе — cookie сессии на 14 дней (продлевается при работе).
-    /// После 5 неудачных попыток вход закрыт на 15 минут.
+    /// После 5 неудачных попыток вход в эту учётную запись с того же адреса закрыт на 15 минут.
     /// </summary>
     /// <response code="401">Неверный email или пароль, пользователь заблокирован или вход временно закрыт.</response>
+    /// <response code="429">Слишком много запросов на вход с одного адреса; через сколько секунд повторить — в Retry-After.</response>
     [HttpPost("login")]
     [AllowAnonymous]
+    [EnableRateLimiting(LoginRateLimit.Policy)]
     [ProducesResponseType(typeof(UserDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(UnauthorizedError), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(UnauthorizedError), StatusCodes.Status429TooManyRequests)]
     public async Task<IActionResult> Login(
         [FromBody] LoginCommand command,
         [FromServices] LoginCommandHandler handler,
