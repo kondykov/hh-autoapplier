@@ -1,6 +1,6 @@
 // Тема: системная → тёмная → светлая; выбор — в localStorage (может быть недоступен — тогда только на эту вкладку).
 // До отрисовки тему ставит встроенный скрипт index.html, чтобы страница не мигала
-import { Icon, type IconName } from "@hh-autoapplier/ui";
+import { type Accent, DEFAULT_ACCENT, Icon, type IconName, isAccent, setAccent } from "@hh-autoapplier/ui";
 
 export type Theme = "system" | "dark" | "light";
 const THEMES: [Theme, IconName, string][] = [["system", "theme", "Тема: как в системе"], ["dark", "moon", "Тема: тёмная"], ["light", "sun", "Тема: светлая"]];
@@ -47,4 +47,18 @@ export function initThemeButton(node: HTMLButtonElement): void {
   button = node;
   node.onclick = cycleTheme;
   applyTheme(currentTheme());
+}
+
+// Главный цвет (#222): в этом браузере, как и тема; до отрисовки его ставит static/theme.js
+export function currentAccent(): Accent {
+  const value = document.documentElement.dataset.accent;
+  return isAccent(value) ? value : DEFAULT_ACCENT;
+}
+
+export function chooseAccent(value: Accent): void {
+  try {
+    if (value === DEFAULT_ACCENT) localStorage.removeItem("accent");
+    else localStorage.setItem("accent", value);
+  } catch { /* хранилище недоступно: цвет только на эту вкладку */ }
+  setAccent(document.documentElement, value);
 }

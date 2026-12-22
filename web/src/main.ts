@@ -21,6 +21,7 @@ import { system } from "./pages/system";
 import { vacancies } from "./pages/vacancies";
 import { isAppLink, legacyHashPath, parseRoute, path, renamedPath, type Route, type RouteName } from "./router";
 import { act, app, page, scoped, session, setStatus } from "./state";
+import { watchNav } from "./fit-nav";
 import { cycleTheme, initThemeButton, themeLabel } from "./theme";
 import { Alert, Button, Callout, Caption, Card, CommandPalette, Count, el, Icon, Menu, MenuItems, nodes, SearchButton, setIconSprite, Sheet, SheetLinks, TabBar, Tabs, type Child,
   type MenuElement, type MenuEntry, type NavAlert, type NavItem, type PaletteElement, Skeleton } from "@hh-autoapplier/ui";
@@ -75,6 +76,7 @@ function accountItems(route?: RouteName): MenuEntry[] {
   const theme = themeLabel();
   return [
     { label: "Аккаунт", icon: "user", href: account(), active: route === "account" },
+    { label: "Оформление", icon: "sun", href: account("appearance") },
     { label: "Пароль", icon: "lock", href: account("password") },
     { label: "Токены расширения", icon: "key", href: account("tokens") },
     { label: "Telegram", icon: "send", href: account("telegram") },
@@ -298,6 +300,7 @@ async function showSession(user: Me) {
 const push = openFromPush(view, navigate, () => session.me !== null);
 Object.assign(app, { render, showLogin, navigate, loadUsers });
 initThemeButton(byId<HTMLButtonElement>("theme"));
+watchNav(nav.closest<HTMLElement>(".top")!, nav);
 
 loginForm.onsubmit = async (e) => {
   e.preventDefault();

@@ -341,8 +341,8 @@ describe("Вакансии не с hh.ru: отклик делает челове
     await open("?view=manual", { ...habr, coverLetter: null });
     expect(button("Скопировать письмо")!.disabled).toBe(true);
     expect(card().textContent).toContain("письма пока нет");
-    expect([...card().querySelectorAll(".action-groups > .actions")].map((group) => [...group.querySelectorAll("a, button")].map((b) => b.textContent)))
-      .toEqual([["Открыть вакансию", "Скопировать письмо", "Я откликнулся"], ["Пропустить"]]);
+    expect([...card().querySelectorAll(".action-groups > .actions")].map((group) => [...group.querySelectorAll("a, button:not([hidden])")].map((b) => b.textContent)))
+      .toEqual([["Открыть вакансию", "Скопировать письмо", "Я откликнулся"], ["Пропустить…"]]);
   });
 
   it("фильтр по сайту — только когда есть выбор, скрытые — одним переключателем", async () => {
@@ -366,6 +366,71 @@ describe("Вакансии не с hh.ru: отклик делает челове
     await vi.waitFor(() => expect(card().classList.contains("decided")).toBe(true));
     expect(button("Пропустить")).toBeUndefined();
     expect(card().querySelector(".action-groups")!.textContent).toBe("отклик отмечен");
+  });
+});
+
+describe("Вакансии: список и подробности (#222)", () => {
+  const a: Vacancy = { ...vacancy, id: "1", title: "Первая", status: "Queued", salaryFrom: 200000, salaryCurrency: "RUR" };
+  const b: Vacancy = { ...vacancy, id: "2", title: "Вторая", status: "Queued", workFormat: "Удалённо", coverLetter: "Здравствуйте!" };
+  let refresh!: (signal: AbortSignal) => Promise<boolean>;
+  const open = async (query = "", ...items: Vacancy[]) => {
+    routes["GET /api/searches"] = [];
+    routes["GET /api/llm/providers"] = { providers: [] };
+    routes["GET /api/vacancies"] = items.length ? items : [a, b];
+    mount(await vacancies(parseRoute("/vacancies", query), (update) => { refresh = update; }));
+  };
+  const rows = () => [...document.querySelectorAll<HTMLAnchorElement>(".split-row")];
+  const shown = () => [...document.querySelectorAll<HTMLElement>("article.card:not([hidden]) h2")].map((h) => h.textContent);
+  const opened = () => document.querySelector(".split")!.classList.contains("open");
+
+  it("без выбора открыта первая, на телефоне — список; строка открывает свою и пишет её в адрес", async () => {
+    const navigate = vi.spyOn(app, "navigate");
+    await open();
+    expect(rows().map((r) => r.querySelector("b")!.textContent)).toEqual(["Первая", "Вторая"]);
+    expect([shown(), opened()]).toEqual([["Первая"], false]);
+
+    rows()[1].click();
+    expect([shown(), opened()]).toEqual([["Вторая"], true]);
+    expect(rows()[1].getAttribute("aria-current")).toBe("true");
+    expect(navigate).toHaveBeenLastCalledWith("/vacancies?view=queued&id=2", { replace: false, render: false });
+    expect(document.querySelector("article:not([hidden]) .facts")!.textContent).toContain("ФорматУдалённо");
+
+    press("← К списку");
+    expect(opened()).toBe(false);
+    navigate.mockRestore();
+  });
+
+  it("адрес открывает нужную; ушедшая из списка сменяется следующей на её месте", async () => {
+    await open("?id=1", a, b, { ...a, id: "3", title: "Третья" });
+    expect(shown()).toEqual(["Первая"]);
+    routes["GET /api/vacancies"] = [b, { ...a, id: "3", title: "Третья" }];
+    await refresh(new AbortController().signal);
+    expect(shown()).toEqual(["Вторая"]);
+    expect(rows()).toHaveLength(2);
+  });
+
+  it("причина спрашивается после «Пропустить…», черновик переживает переход к другой и обновление", async () => {
+    await open("?id=1");
+    const reason = () => document.querySelector<HTMLInputElement>('article:not([hidden]) [aria-label="Причина пропуска"]')!;
+    expect(reason().hidden).toBe(true);
+    press("Пропустить…", document.querySelector("article:not([hidden])")!);
+    expect(reason().hidden).toBe(false);
+    reason().value = "далеко";
+    rows()[1].click();
+    routes["GET /api/vacancies"] = [{ ...a, score: 77 }, b];
+    await refresh(new AbortController().signal);
+    rows()[0].click();
+    expect([reason().value, reason().hidden]).toEqual(["далеко", false]);
+  });
+
+  it("решённая гаснет в списке, отмена возвращает", async () => {
+    await open("?id=1");
+    routes["POST /api/vacancies/1/status"] = {};
+    press("Пропустить", document.querySelector("article:not([hidden])")!);
+    await vi.waitFor(() => expect(rows()[0].classList.contains("decided")).toBe(true));
+    press("Отменить");
+    await vi.waitFor(() => expect(rows()[0].classList.contains("decided")).toBe(false));
+    expect(shown()).toEqual(["Первая"]);
   });
 });
 

@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { Button, Card, Bars, Checks, el, Funnel, Meta, safeUrl, StackTable, Strong, Toast } from "../src/ui";
+import { ACCENTS, Button, Card, Bars, Checks, el, Facts, Funnel, Meta, safeUrl, SplitRow, SplitView, StackTable, Strong, Toast } from "../src/ui";
 import TOKENS from "../src/tokens.css?raw";
 import KIT from "../src/ui.ts?raw";
 
@@ -104,7 +104,14 @@ describe("Checks", () => {
 });
 
 describe("Палитра", () => {
-  const themes = [...TOKENS.matchAll(/\{([^{}]*--bg:[^{}]*)\}/g)].map((m) => Object.fromEntries([...m[1].matchAll(/--([\w-]+): (#[0-9a-f]{6})/g)].map((c) => [c[1], c[2]])));
+  const pairs = (css: string) => Object.fromEntries([...css.matchAll(/--([\w-]+): (#[0-9a-f]{6})/g)].map((c) => [c[1], c[2]]));
+  // Главные цвета (#222): блоки с --l-accent; чего в блоке нет — из бордового
+  const accents = [...TOKENS.matchAll(/\{([^{}]*--l-accent:[^{}]*)\}/g)].map((m) => pairs(m[1]));
+  const bases = [...TOKENS.matchAll(/\{([^{}]*--bg:[^{}]*)\}/g)].map((m) => ({ side: m[1].includes("var(--l-accent)") ? "l" : "d", ...pairs(m[1]) }) as Record<string, string>);
+  const themes = bases.flatMap((base) => accents.map((own) => {
+    const all: Record<string, string> = { ...accents[0], ...own };
+    return { ...base, ...Object.fromEntries(["accent", "on-accent", "accent-soft", "src-habr"].map((k) => [k, all[`${base.side}-${k}`]])) } as Record<string, string>;
+  }));
   const luminance = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
     .map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
   const contrast = (a: string, b: string) => {
@@ -113,18 +120,53 @@ describe("Палитра", () => {
   };
 
   it("текст — от 4,5:1, рамка поля, полоса и точки источников — от 3:1, в обеих темах", () => {
-    expect(themes).toHaveLength(3);
+    expect(accents).toHaveLength(ACCENTS.length);
+    expect(themes).toHaveLength(3 * ACCENTS.length);
     for (const t of themes) {
       for (const text of ["text", "muted", "accent", "ok", "bad", "warn"]) expect(contrast(t[text], t.card2), text).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(t["on-accent"], t.accent)).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(t.accent, t["accent-soft"])).toBeGreaterThanOrEqual(4);
       expect(contrast(t.warn, t["warn-bg"])).toBeGreaterThanOrEqual(4.5);
       for (const mark of ["field", "step", "src-hh", "src-habr", "src-getmatch", "src-other"]) expect(contrast(t[mark], t.card), mark).toBeGreaterThanOrEqual(3);
     }
+  });
+
+  it("ошибка отличается от любого главного цвета: расстояние в Oklab от 0,12", () => {
+    const lab = (hex: string) => {
+      const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+      const [l, m, s] = [0.41222 * r + 0.53633 * g + 0.05145 * b, 0.2119 * r + 0.6807 * g + 0.1074 * b, 0.0883 * r + 0.28172 * g + 0.62998 * b].map(Math.cbrt);
+      return [0.21045 * l + 0.79362 * m - 0.00407 * s, 1.978 * l - 2.42859 * m + 0.45059 * s, 0.0259 * l + 0.78277 * m - 0.80868 * s];
+    };
+    for (const t of themes) expect(Math.hypot(...lab(t.accent).map((v, i) => v - lab(t.bad)[i])), `${t.side} ${t.accent}`).toBeGreaterThanOrEqual(0.12);
   });
 
   it("обычный шаг воронки — без своего цвета, отказ в столбцах — bad", () => {
     const funnel = Funnel([{ label: "Собрано", value: 10, base: null }, { label: "Отказ", value: 2, base: 10, color: "var(--bad)" }]);
     expect([...funnel.querySelectorAll("s")].map((s) => s.getAttribute("style")?.includes("--bad"))).toEqual([false, true]);
     expect(Bars([{ total: 2, parts: [{ value: 1, tone: "ok" }, { value: 1, tone: "bad" }] }]).querySelector("u.bad")).not.toBeNull();
+  });
+
+  it("Facts: пустые значения и пустой список пропускаются", () => {
+    const facts = Facts([["Формат", "Удалённо"], ["Опыт", null], null, ["Откликов", "5 → 7", "было и стало"]])!;
+    expect([...facts.querySelectorAll("dt")].map((dt) => dt.textContent)).toEqual(["Формат", "Откликов"]);
+    expect(Facts([["Опыт", null]])).toBeNull();
+  });
+
+  it("SplitView: ↓ открывает соседнюю строку, Ctrl+клик остаётся ссылкой", () => {
+    const picked: string[] = [];
+    const rows = el("div", {}, ...["a", "b"].map((id) => SplitRow({ href: `#${id}`, title: id, onSelect: () => picked.push(id) })));
+    const onBack = vi.fn();
+    document.body.append(SplitView(rows, el("div"), { label: "Список", back: "Назад", onBack }));
+    const [a, b] = rows.querySelectorAll("a");
+    a.focus();
+    a.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }));
+    expect(picked).toEqual(["b"]);
+    expect(document.activeElement).toBe(b);
+    const click = new MouseEvent("click", { ctrlKey: true, bubbles: true, cancelable: true });
+    a.dispatchEvent(click);
+    expect([click.defaultPrevented, picked.length]).toEqual([false, 1]);
+    document.querySelector<HTMLButtonElement>(".split-back")!.click();
+    expect(onBack).toHaveBeenCalledOnce();
   });
 
   it("Meta: Strong внутри строки, пустые части пропускаются", () => {

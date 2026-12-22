@@ -4,7 +4,7 @@ import { fetchLink } from "../api/server-link";
 import { serverOriginPattern } from "../api/transport";
 import { API_VERSION } from "../api/version";
 import { loadConfig, saveConfig, type AppConfig, type ServerSettings } from "../core/config";
-import { Button, el } from "@hh-autoapplier/ui";
+import { ACCENTS, Button, el, isAccent, setAccent } from "@hh-autoapplier/ui";
 import { FAILURES_KEY, failureFile, failureFileName, FailureStore, type FailureSnapshot } from "../failures/store";
 import { ChromeStorage } from "../infra/storage";
 import { VERSION } from "../shared/build-info";
@@ -30,8 +30,9 @@ function show(id: string, text: string, kind: "ok" | "warn" | "err" | "" = "") {
 
 function fill(config: AppConfig) {
   const form = toForm(config);
-  for (const key of ["url", "importSearch", "dailyLimit", "queueRunLimit", "rejectionReply", "letter", "panelMode"] as const)
+  for (const key of ["url", "importSearch", "dailyLimit", "queueRunLimit", "rejectionReply", "letter", "panelMode", "accent"] as const)
     input(key).value = form[key];
+  setAccent(document.documentElement, config.accent);
   input("thanksOnReject").checked = form.thanksOnReject;
   input("sendApprovedReplies").checked = form.sendApprovedReplies;
   input("autoChatSync").checked = form.autoChatSync;
@@ -52,6 +53,7 @@ function read(): SettingsForm {
     autoChatSync: input("autoChatSync").checked,
     letter: input("letter").value,
     panelMode: input("panelMode").value,
+    accent: input("accent").value,
   };
 }
 
@@ -130,6 +132,9 @@ function download(s: FailureSnapshot) {
 
 async function init() {
   $("meta").textContent = `расширение ${VERSION} · контракт API ${API_VERSION}`;
+  $("accent").append(...ACCENTS.map((a) => el("option", { value: a.value, textContent: a.label })));
+  // Цвет виден сразу, запоминается по «Сохранить»
+  $("accent").onchange = () => { const { value } = input("accent"); if (isAccent(value)) setAccent(document.documentElement, value); };
   const config = await loadConfig(storage);
   fill(config);
   await renderAccess(config.server.url);
