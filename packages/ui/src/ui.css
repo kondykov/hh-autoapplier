@@ -126,7 +126,9 @@ button.with-icon { display: inline-flex; align-items: center; gap: 6px; }
 /* Тексты: Callout, Quote, Pre, Secret, Note */
 .callout { background: var(--warn-bg); color: var(--warn); border-radius: var(--r); padding: var(--sp-2) 10px; margin: var(--sp-2) 0; font-size: var(--fs); }
 .quote { white-space: pre-wrap; font-size: var(--fs); border-left: 3px solid var(--border); padding: var(--sp-1) 0 var(--sp-1) 10px; margin: var(--sp-2) 0; }
+.sandbox-frame { display: block; width: 100%; height: 64px; border: 0; margin: var(--sp-2) 0; color-scheme: light; }
 .pre { white-space: pre-wrap; font-size: var(--fs); }
+.pre + h3 { margin-top: var(--sp-4); }
 .pre.scroll { max-height: 320px; overflow: auto; padding: var(--sp-2) 0; }
 .secret { font-family: var(--mono); background: var(--warn-bg); color: var(--warn); padding: var(--sp-2) 10px; border-radius: var(--r); word-break: break-all; }
 .note { font: var(--fs-xs) var(--mono); color: var(--muted); border: 1px dashed var(--border); border-radius: var(--r); padding: 6px 10px; margin-bottom: 14px; }

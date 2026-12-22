@@ -4,6 +4,7 @@ using HhAutoApplier.Domain.Dialogs;
 using HhAutoApplier.Domain.Links;
 using HhAutoApplier.Domain.Llm;
 using HhAutoApplier.Domain.Notifications;
+using HhAutoApplier.Domain.Organizations;
 using HhAutoApplier.Domain.Resumes;
 using HhAutoApplier.Domain.Searches;
 using HhAutoApplier.Domain.Telegram;
@@ -40,6 +41,8 @@ public interface IAppDbContext
     DbSet<EmployerMessage> EmployerMessages { get; }
 
     DbSet<LinkOutage> LinkOutages { get; }
+
+    DbSet<OrganizationProfile> OrganizationProfiles { get; }
 
     // Сброс отслеживания после неудачного сохранения (сбор продолжает со следующего поиска)
     ChangeTracker ChangeTracker { get; }

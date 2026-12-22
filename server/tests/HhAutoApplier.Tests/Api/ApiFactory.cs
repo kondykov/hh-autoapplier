@@ -37,6 +37,8 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 
     public FakeTelegramBot Telegram { get; } = new();
 
+    public FakeOrganizationSearch Organizations { get; } = new();
+
     public async Task InitializeAsync() => await _db.StartAsync();
 
     public new async Task DisposeAsync()
@@ -66,6 +68,8 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
             services.AddSingleton<ILlmConnections>(new FakeLlmConnections());
             services.RemoveAll<ILlmClient>();
             services.AddSingleton<ILlmClient>(Llm);
+            services.RemoveAll<IOrganizationSearch>();
+            services.AddSingleton<IOrganizationSearch>(Organizations);
             services.RemoveAll<ITelegramBot>();
             services.AddSingleton<ITelegramBot>(Telegram);
             // LLM-проходы тесты вызывают явно: фоновый проход раз в минуту забирал бы ответы FakeLlm
@@ -99,6 +103,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         await IdentitySeeder.SeedAsync(scope.ServiceProvider);
         Source.Reset();
         Llm.Reset();
+        Organizations.Reset();
         Telegram.Configured = false;
         // Ограничение ответов незнакомцам (#118) живёт в памяти: тесты переиспользуют одни и те же чаты
         Services.GetRequiredService<BotStrangerThrottle>().Clear();
@@ -353,6 +358,40 @@ public sealed class FakeLlmClient : ILlmClient
         if (WhileThinking is { } action)
             await action();
         return new LlmResult(answer, "fake-model", 100, 20);
+    }
+}
+
+// Поиск о компаниях для тестов (#189): по умолчанию не настроен; ответы — по очереди, кончились — сбой провайдера
+public sealed class FakeOrganizationSearch : IOrganizationSearch
+{
+    public Queue<OrganizationSearchAnswer> Answers { get; } = new();
+
+    public List<string> Questions { get; } = [];
+
+    public Func<Task>? WhileSearching { get; set; }
+
+    public bool IsConfigured { get; set; }
+
+    public string Model => "gemini-test";
+
+    public int UsedToday => Questions.Count;
+
+    public int DailyLimit => 20;
+
+    public void Reset()
+    {
+        Answers.Clear();
+        Questions.Clear();
+        WhileSearching = null;
+        IsConfigured = false;
+    }
+
+    public async Task<OrganizationSearchAnswer> SearchAsync(string instruction, string question, CancellationToken ct)
+    {
+        Questions.Add(question);
+        if (WhileSearching is { } action)
+            await action();
+        return Answers.TryDequeue(out var answer) ? answer : throw new LlmUnavailableException("Gemini ответил 429");
     }
 }
 

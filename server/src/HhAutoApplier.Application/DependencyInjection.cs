@@ -36,6 +36,7 @@ public static class DependencyInjection
         services.AddScoped<LlmUserQuota>();
         services.AddScoped<LlmQualityMonitor>();
         services.AddSingleton<LlmPipelineGate>();
+        services.AddSingleton<OrganizationResearchGate>();
         services.AddSingleton<LlmOutage>();
         services.AddSingleton<LinkStatus>();
         services.AddSingleton<BotStrangerThrottle>();

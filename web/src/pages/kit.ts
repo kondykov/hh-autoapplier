@@ -6,7 +6,7 @@ import { me } from "../state";
 import { currentTheme, setTheme, type Theme } from "../theme";
 import {
   Actions, Badge, Bars, Button, Callout, Caption, Card, Chips, Confirm, Count, Disclosure, el, EmptyState, Field, Form, FormGrid, Funnel, Icon, ICONS, KeyHints, Meta, Meter,
-  Menu, Note, PageHead, Pill, Pre, Quote, RankList, Result, Secret, Segmented, Sheet, SheetLinks, Skeleton, StackTable, Stat, Stats, Tabs, Toast,
+  Menu, Note, PageHead, Pill, Pre, Quote, RankList, Result, SandboxFrame, Secret, Segmented, Sheet, SheetLinks, Skeleton, StackTable, Stat, Stats, Tabs, Toast,
   FilterList, PickRow, SelectionBar, type PickElement, Alert, CommandPalette, SearchButton,
   type Child, type MenuElement, type PaletteElement, type SelectionBarElement, type SheetElement,
 } from "@hh-autoapplier/ui";
@@ -131,7 +131,8 @@ function kitGallery(): HTMLElement {
     sec("Тексты",
       Callout("Callout — вывод LLM или итог разбора."), Quote("Quote — сообщение работодателя как есть."), Note("Note — служебная пометка (демо, задел)."),
       el("p", {}, "Secret: ", Secret("hh_pat_xxxxxxxx")),
-      Disclosure("Disclosure — раскрывающийся блок", Pre("Pre — длинный текст\nс переносами строк.")), Meta(["Meta", "части через точку", "пустые пропускаются", null])),
+      Disclosure("Disclosure — раскрывающийся блок", Pre("Pre — длинный текст\nс переносами строк.")), Meta(["Meta", "части через точку", "пустые пропускаются", null]),
+      SandboxFrame("<p>SandboxFrame — чужая разметка в изолированном фрейме</p>", { label: "Пример SandboxFrame" })),
     sec("Toast, Confirm, Sheet, Menu",
       row("Toast", Button("Итог", { onClick: () => { Toast("«C# разработчик»: в очереди", { tone: "ok" }); } }),
         Button("С «Отменить»", { onClick: () => { Toast("Вакансия скрыта", { undo: () => Toast("Возвращена") }); } }),

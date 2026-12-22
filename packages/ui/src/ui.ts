@@ -66,7 +66,7 @@ export function injectStyles(root: Document | ShadowRoot, cssTexts: string | str
 // setIconSprite(chrome.runtime.getURL(...))). В shadow root на чужом сайте внешний спрайт другого источника не грузится —
 // тогда injectIcons(root, svgText) встраивает спрайт в root, и Icon ссылается на #имя внутри него
 export const ICONS = ["dashboard", "review", "dialogs", "vacancies", "overview", "llm", "search", "resume", "user", "admin", "link", "external",
-  "clock", "check", "x", "undo", "more", "plus", "copy", "alert", "hash", "theme", "moon", "sun", "logout", "kit", "chevron", "download", "lock", "key", "send"] as const;
+  "clock", "check", "x", "undo", "more", "plus", "copy", "alert", "hash", "theme", "moon", "sun", "logout", "kit", "chevron", "download", "lock", "key", "send", "organization"] as const;
 export type IconName = (typeof ICONS)[number];
 let sprite = "/ui/icons.svg";
 export function setIconSprite(url: string): void { sprite = url; }
@@ -214,6 +214,11 @@ export const Disclosure = (summary: string, children: Child, { open }: { open?: 
   el("details", { open: !!open }, el("summary", { textContent: summary }), children);
 
 // ── EmptyState, Skeleton ──────────────────────────────────────────────
+// Чужая разметка в изолированном фрейме: без скриптов и доступа к странице, ссылки — в новой вкладке.
+// Фон светлый в обеих темах: разметка рассчитана на свой фон
+export const SandboxFrame = (html: string, { label }: { label: string }) =>
+  el("iframe", { className: "sandbox-frame", title: label, sandbox: "allow-popups allow-popups-to-escape-sandbox", loading: "lazy",
+    referrerPolicy: "no-referrer", srcdoc: `<!doctype html><base target="_blank">${html}` });
 export const EmptyState = (text: string, { icon }: { icon?: IconName } = {}) => el("p", { className: "empty" }, icon ? Icon(icon) : null, text);
 // lines — строки текста, block — плашка (карточка или график); label — подпись для чтения с экрана
 export const Skeleton = ({ lines = 3, block = false, label = "Загрузка" }: { lines?: number; block?: boolean; label?: string } = {}) =>

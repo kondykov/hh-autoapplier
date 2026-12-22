@@ -4,6 +4,7 @@ import { api, post, Unauthorized } from "../api/http";
 import type { Question, Vacancy } from "../api/types";
 import { options, responsesPill, salary, vacancyRegions } from "../format";
 import type { WatchView } from "../live-refresh";
+import { companyLink } from "./organizations";
 import type { Route } from "../router";
 import { act, app, readOnly, scoped, setStatus } from "../state";
 import { Actions, Button, Callout, Card, Disclosure, el, Field, KeyHints, Meta, nodes, PageHead, Pre, Result, safeUrl, type Child } from "@hh-autoapplier/ui";
@@ -152,6 +153,7 @@ function reviewCard(v: Vacancy): HTMLElement {
     actions: readOnly() ? null : [approve, reason, decline, result] },
   Callout(v.statusReason ?? v.llmReason ?? "LLM сомневается"),
   v.stack?.length ? Meta(`Стек: ${v.stack.join(", ")}`) : null,
+  companyLink(v.company),
   Disclosure("Описание вакансии", Pre(v.description || "описания нет", { scroll: true })),
   questions.length ? Disclosure(`Анкета (${questions.length})`,
     questions.map((q, i) => {

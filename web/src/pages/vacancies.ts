@@ -5,6 +5,7 @@ import type { LetterRequest, LlmConnection, LlmProviders, Search, Vacancy } from
 import { connectionState } from "./llm";
 import { date, responsesPill, salary, sourcePill, STATUSES, vacancyRegions } from "../format";
 import type { WatchView } from "../live-refresh";
+import { companyLink } from "./organizations";
 import { path, type Route } from "../router";
 import { act, app, readOnly, scoped } from "../state";
 import { Actions, Button, Card, Chips, Disclosure, el, Menu, Meta, PageHead, Pill, Pre, Result, safeUrl, StackTable, Tabs, Toast, Toolbar, type Child } from "@hh-autoapplier/ui";
@@ -220,6 +221,7 @@ function vacancyCard(v: Vacancy): HTMLElement {
     meta: [v.company, vacancyRegions(v), salary(v), v.workFormat, v.workExperience && `опыт: ${v.workExperience}`, `балл ${v.llmScore ?? v.score}`, v.resumeProfile && `резюме ${v.resumeProfile}`, v.searchName && `поиск ${v.searchName}`, v.appliedAt && `отклик ${date(v.appliedAt)}`] },
   // Вакансия общая: даты — когда её нашли впервые и когда она встретилась в сборе или импорте последний раз (#70)
   Meta([v.collectedAt && `найдена ${date(v.collectedAt)}`, v.lastSeenAt && `встречалась ${date(v.lastSeenAt)}`]),
+  companyLink(v.company),
   v.statusReason || v.llmReason ? el("div", { className: "reason", textContent: v.statusReason ?? v.llmReason }) : null,
   letterRequestsBlock(v),
   v.coverLetter ? Disclosure("Письмо", Pre(v.coverLetter)) : null,

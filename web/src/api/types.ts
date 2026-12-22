@@ -418,3 +418,37 @@ export interface SystemDashboard {
   users: SystemUser[];
   notifications: { unsent: number; failed: number; oldestUnsentAt: string | null };
 }
+
+// Организации (#189)
+export interface OrganizationItem {
+  name: string;
+  vacancies: number;
+  applied: number;
+  lastSeenAt: string | null;
+  researchedAt: string | null;
+}
+
+export interface Organizations {
+  configured: boolean;
+  model: string;
+  usedToday: number;
+  dailyLimit: number;
+  total: number;
+  items: OrganizationItem[];
+}
+
+export interface OrganizationProfile {
+  text: string;
+  sources: { title: string; url: string }[];
+  // Разметка Google: только через SandboxFrame
+  suggestionsHtml: string;
+  model: string;
+  researchedAt: string;
+}
+
+export interface Organization {
+  name: string;
+  configured: boolean;
+  profile: OrganizationProfile | null;
+  vacancies: { id: string; title: string; url: string; area: string; status: string }[];
+}

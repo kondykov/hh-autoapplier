@@ -74,6 +74,11 @@ services:
       Llm__Routes__Dialogs__BaseUrl: ${LLM_DIALOGS_BASE_URL:-}
       Llm__Routes__Dialogs__ApiKey: ${LLM_DIALOGS_API_KEY:-}
       Llm__Routes__Dialogs__Model: ${LLM_DIALOGS_MODEL:-}
+      # Досье о компаниях (#189): пустой ключ — от подключения Gemini из llm-providers.env, если оно есть
+      OrganizationSearch__Enabled: ${ORGANIZATION_SEARCH_ENABLED:-true}
+      OrganizationSearch__ApiKey: ${ORGANIZATION_SEARCH_API_KEY:-}
+      OrganizationSearch__Model: ${ORGANIZATION_SEARCH_MODEL:-}
+      OrganizationSearch__DailyRequestLimit: ${ORGANIZATION_SEARCH_DAILY_LIMIT:-20}
       # Исходящий прокси машины (#5, #84): с российского IP Groq и Telegram напрямую недоступны. Пусто — без прокси.
       # hh.ru в исключениях по умолчанию: сбор не зависит от VPN
       HTTPS_PROXY: ${HTTPS_PROXY:-}
