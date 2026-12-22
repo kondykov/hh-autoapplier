@@ -129,7 +129,8 @@ describe("Действия по странице (#123)", () => {
 
 describe("Пробный режим в панели", () => {
   it("выключается только после подтверждения в панели, без confirm()", async () => {
-    const confirmSpy = vi.spyOn(window, "confirm");
+    const confirmSpy = vi.fn();
+    vi.stubGlobal("confirm", confirmSpy);
     const { view, sent } = mount();
     const box = view.$<HTMLInputElement>("dryrun");
     expect(box.checked).toBe(true);

@@ -1,0 +1,33 @@
+# Обновления зависимостей (#175). GitHub читает этот файл только из ветки по умолчанию (master), а запросы открывает в develop.
+# Минорные и патчи — одним запросом на экосистему в неделю, мажорные — отдельными. Сливает владелец (AGENTS.md, Git Workflow)
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    target-branch: develop
+    schedule: { interval: weekly, day: monday }
+    open-pull-requests-limit: 5
+    labels: [chore]
+    groups:
+      npm:
+        update-types: [minor, patch]
+
+  - package-ecosystem: nuget
+    directory: /server
+    target-branch: develop
+    schedule: { interval: weekly, day: monday }
+    open-pull-requests-limit: 5
+    labels: [chore]
+    groups:
+      nuget:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: develop
+    schedule: { interval: weekly, day: monday }
+    open-pull-requests-limit: 5
+    labels: [chore, infra]
+    groups:
+      actions:
+        update-types: [minor, patch]
