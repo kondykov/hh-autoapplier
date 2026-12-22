@@ -75,16 +75,11 @@ export const SELECTORS = {
   responseMainTitle: 'h1[data-qa="title"]',
   responseCompanyAvatar: '[aria-label][class*="magritte-avatar"]',
   taskTextarea: "textarea",
-  // Чекбокс «только непрочитанные» (снято вживую 2026-12-22); прежнее имя — запасное
-  chatUnreadFilter: '[data-qa="chatik-checkbox-only-unread"], [data-qa="chatik-filter-unread"]',
 
   vacancyApplyTop: '[data-qa="vacancy-response-link-top"]',
   vacancyApplyBottom: '[data-qa="vacancy-response-link-bottom"]',
   anyResponseButton: 'button[data-qa*="response"]',
 
-  chatUnreadBadge: '[data-qa="chatik-info-badges"]',
-  // Ссылка на чат в списке: a[data-qa="chatik-open-chat-N"] вокруг значка (снято вживую 2026-12-22); нет её — чат определяется по тексту значка
-  chatLink: 'a[href*="/chat/"]',
   // Открытый чат: поле сообщения и предупреждение «переписка недоступна» (проверено вживую 2026-10-26)
   chatInput: '[data-qa="chatik-message-input"] textarea[data-qa="text-input"]',
   // Кнопка появляется только с текстом в поле: data-qa — из скрипта hh.ru (2026-12-22), на экране не снималась; без неё сообщение

@@ -41,7 +41,7 @@ function context(opts: { url?: string; queue?: QueueItem[]; result?: ApplyResult
       setStep: vi.fn(),
       setQueueActive: vi.fn(),
       setQueueWaiting: vi.fn(),
-      setRejectActive: vi.fn(),
+      setMarkingRead: vi.fn(),
     },
     backend: {
       getServerVersion: vi.fn(async (): Promise<ServerVersionResult> => ({ state: "compatible", server: { version: "0.1.0", commit: "abc1234", apiVersion: API_VERSION } })),
