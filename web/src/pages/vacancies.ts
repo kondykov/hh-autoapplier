@@ -3,7 +3,7 @@
 import { api, post } from "../api/http";
 import type { LetterRequest, LlmConnection, LlmProviders, Search, Vacancy } from "../api/types";
 import { connectionState } from "./llm";
-import { date, responsesPill, salary, sourcePill, STATUSES, vacancyRegions } from "../format";
+import { date, plural, responsesPill, salary, sourcePill, STATUSES, vacancyRegions } from "../format";
 import type { WatchView } from "../live-refresh";
 import { path, type Route } from "../router";
 import { act, app, readOnly, scoped } from "../state";
@@ -212,15 +212,34 @@ export function letterRequestsBlock(v: Vacancy): HTMLElement | null {
   return v.letterRequests?.length ? Disclosure(`Просьбы к письму (${v.letterRequests.length})`, v.letterRequests.map(letterRequestLine), { open: v.letterRequestsState === "Found" }) : null;
 }
 
+// Прежние отказы работодателя по другим вакансиям (#91): метка в шапке и список под ней. Только справка, на отбор не влияет
+export function rejectionsPill(v: Vacancy): HTMLElement | null {
+  const r = v.employerRejections;
+  return r ? Pill(`отказывал ${plural(r.count, "раз", "раза", "раз")}`,
+    { tone: "bad", title: `Отказы этого работодателя по другим вакансиям, последний — ${date(r.lastAt)}. Работодатель определяется по названию` }) : null;
+}
+
+export function rejectionsBlock(v: Vacancy): HTMLElement | null {
+  const r = v.employerRejections;
+  if (!r) return null;
+  return Disclosure(`Отказы этого работодателя (${r.count})`, [
+    StackTable([{ title: "Когда" }, { title: "Вакансия" }, { title: "Резюме" }, { title: "Вид" }], r.items.map((i) => [
+      date(i.at),
+      i.url ? el("a", { href: safeUrl(i.url), target: "_blank", rel: "noopener", textContent: i.title || "вакансия" }) : i.title,
+      i.resume ?? "", i.kind === "Chat" ? "текстом в чате" : "отказ на hh.ru"])),
+    r.count > r.items.length ? Meta(`Показаны последние ${r.items.length}`) : null]);
+}
+
 function vacancyCard(v: Vacancy): HTMLElement {
   const pill = Pill(STATUSES[v.status] ?? v.status);
   return Card({ as: "article", "data-live-vacancy": v.id, tabIndex: -1,
     head: el("div", {}, el("a", { href: safeUrl(v.url), target: "_blank", rel: "noopener", textContent: v.title, title: "Открыть вакансию" }), " ", pill, " ", sourcePill(v),
-      responsesPill(v) ? [" ", responsesPill(v)] : null, v.hiddenAt ? [" ", Pill("скрыта")] : null, v.vacancyArchived ? [" ", Pill("в архиве")] : null),
+      responsesPill(v) ? [" ", responsesPill(v)] : null, v.employerRejections ? [" ", rejectionsPill(v)] : null, v.hiddenAt ? [" ", Pill("скрыта")] : null, v.vacancyArchived ? [" ", Pill("в архиве")] : null),
     meta: [v.company, vacancyRegions(v), salary(v), v.workFormat, v.workExperience && `опыт: ${v.workExperience}`, `балл ${v.llmScore ?? v.score}`, v.resumeProfile && `резюме ${v.resumeProfile}`, v.searchName && `поиск ${v.searchName}`, v.appliedAt && `отклик ${date(v.appliedAt)}`] },
   // Вакансия общая: даты — когда её нашли впервые и когда она встретилась в сборе или импорте последний раз (#70)
   Meta([v.collectedAt && `найдена ${date(v.collectedAt)}`, v.lastSeenAt && `встречалась ${date(v.lastSeenAt)}`]),
   v.statusReason || v.llmReason ? el("div", { className: "reason", textContent: v.statusReason ?? v.llmReason }) : null,
+  rejectionsBlock(v),
   letterRequestsBlock(v),
   v.coverLetter ? Disclosure("Письмо", Pre(v.coverLetter)) : null,
   v.history?.length ? Disclosure(`История (${v.history.length})`,

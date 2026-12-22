@@ -19,6 +19,6 @@ public class GetVacancyQueryHandler(
         if (application is null)
             return new NotFoundError($"Вакансия {query.VacancyId} не найдена");
         var cards = await RegionalVacancyVariants.EnrichAsync(db, current.Id, [extractor.Extract(application)], ct);
-        return cards[0];
+        return (await EmployerRejections.EnrichAsync(db, current.Id, cards, ct))[0];
     }
 }

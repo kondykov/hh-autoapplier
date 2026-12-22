@@ -10,6 +10,12 @@ export const STATUSES: Record<string, string> = {
 export const date = (value: string | number | null | undefined): string =>
   (value ? new Date(value).toLocaleString("ru-RU", { dateStyle: "short", timeStyle: "short" }) : "");
 
+// «1 вакансия», «2 вакансии», «5 вакансий»
+export const plural = (n: number, one: string, few: string, many: string) => {
+  const d = n % 10, h = n % 100;
+  return `${n} ${d === 1 && h !== 11 ? one : d >= 2 && d <= 4 && (h < 12 || h > 14) ? few : many}`;
+};
+
 export function vacancyRegions(vacancy: Pick<Vacancy, "area" | "otherRegions">): string {
   const regions = [vacancy.area, ...(vacancy.otherRegions ?? []).map(variant => variant.region)].filter(Boolean);
   return [...new Set(regions)].join(", ");

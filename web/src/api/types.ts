@@ -38,6 +38,13 @@ export interface SavedAnswer extends Question {
   stale: boolean;
 }
 
+// Прежние отказы работодателя по другим вакансиям (#91); items — последние, их может быть меньше count
+export interface EmployerRejections {
+  count: number;
+  lastAt: string;
+  items: { vacancyId?: string | null; title: string; url?: string | null; resume?: string | null; kind: "Discard" | "Chat"; at: string }[];
+}
+
 export interface Vacancy {
   duplicateOfVacancyId?: string;
   otherRegions?: { id: string; region: string; url: string }[];
@@ -74,6 +81,7 @@ export interface Vacancy {
   coverLetter?: string | null;
   coverLetterModel?: string | null;
   history?: StatusChange[];
+  employerRejections?: EmployerRejections | null;
   letterRequests?: LetterRequest[];
   letterRequestsState?: string | null;
   questions?: Question[];
