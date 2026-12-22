@@ -12,6 +12,7 @@ export interface SettingsForm {
   queueRunLimit: string;
   rejectionReply: string;
   thanksOnReject: boolean;
+  sendApprovedReplies: boolean;
   letter: string;
   panelMode: string;
 }
@@ -28,6 +29,7 @@ export const toForm = (c: AppConfig): SettingsForm => ({
   queueRunLimit: String(c.queueRunLimit),
   rejectionReply: c.rejectionReply,
   thanksOnReject: c.thanksOnReject,
+  sendApprovedReplies: c.sendApprovedReplies,
   letter: c.coverLetterTemplate,
   panelMode: c.panelMode,
 });
@@ -61,6 +63,7 @@ export function applyForm(config: AppConfig, form: SettingsForm): FormResult {
       queueRunLimit,
       rejectionReply,
       thanksOnReject: form.thanksOnReject,
+      sendApprovedReplies: form.sendApprovedReplies,
       coverLetterTemplate: letter,
       panelMode: isPanelMode(form.panelMode) ? form.panelMode : config.panelMode,
     },

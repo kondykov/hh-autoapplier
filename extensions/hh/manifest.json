@@ -5,6 +5,7 @@
   "description": "Полуавтоматические отклики на hh.ru",
   "permissions": [
     "storage",
+    "alarms",
     "sidePanel"
   ],
   "host_permissions": [

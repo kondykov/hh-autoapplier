@@ -31,6 +31,7 @@ function fill(config: AppConfig) {
   for (const key of ["url", "importSearch", "dailyLimit", "queueRunLimit", "rejectionReply", "letter", "panelMode"] as const)
     input(key).value = form[key];
   input("thanksOnReject").checked = form.thanksOnReject;
+  input("sendApprovedReplies").checked = form.sendApprovedReplies;
   input("apiKey").value = "";
   input("apiKey").placeholder = config.server.apiKey ? `сохранён: ${maskToken(config.server.apiKey)} — введите новый, чтобы заменить` : "не задан";
 }
@@ -44,6 +45,7 @@ function read(): SettingsForm {
     queueRunLimit: input("queueRunLimit").value,
     rejectionReply: input("rejectionReply").value,
     thanksOnReject: input("thanksOnReject").checked,
+    sendApprovedReplies: input("sendApprovedReplies").checked,
     letter: input("letter").value,
     panelMode: input("panelMode").value,
   };

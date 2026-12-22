@@ -3,6 +3,8 @@ import { loadConfig } from "../core/config";
 import { Controller } from "../core/controller";
 import { DailyLimit } from "../core/daily-limit";
 import { StateRepository } from "../core/state";
+import { runDelivery } from "../dialogs/delivery";
+import { detectPageType } from "../dom/page-type";
 import { ConsoleSink, Logger } from "../infra/logger";
 import { ChromeStorage } from "../infra/storage";
 import { chromeTab } from "../infra/tab";
@@ -18,6 +20,9 @@ import { HH_VIEW } from "../pages/hh-view";
 // Composition root: единственное место, где собираются зависимости
 async function bootstrap() {
   if (document.getElementById("ap-panel-host")) return;
+
+  // Вкладку открыл фон, чтобы отправить подтверждённый ответ (#48): больше в ней ничего не запускается
+  if (detectPageType(location.href) === "chat" && (await runDelivery())) return;
 
   const storage = new ChromeStorage();
   const config = await loadConfig(storage);

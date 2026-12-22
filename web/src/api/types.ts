@@ -101,6 +101,11 @@ export interface Dialog {
   hhState?: string | null;
   autoReply?: "Pending" | "Sent" | "Unavailable" | null;
   autoReplyError?: string | null;
+  // Сообщение, на которое отвечают, и подтверждённый ответ (#48)
+  messageId: number;
+  reply?: string | null;
+  replyState?: "None" | "Approved" | "Sending" | "Sent" | "Failed";
+  replyError?: string | null;
   handledAt?: string | null;
 }
 

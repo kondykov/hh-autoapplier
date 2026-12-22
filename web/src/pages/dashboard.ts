@@ -4,6 +4,7 @@ import type { CollectState, Dashboard, Dialog, Search, Stats as StatusStats, Sys
 import { ago, date } from "../format";
 import { page, readOnly, scoped, session } from "../state";
 import { AttentionCard, attentionItems } from "./attention";
+import { awaitsReply } from "./dialogs";
 import { Bars, Caption, Card, Chips, el, EmptyState, Funnel, Meter, Meta, nodes, Note, PageHead, pct, Pill, RankList, Segmented, Skeleton, StackTable, Stat, Stats,
   type ChoiceOption } from "@hh-autoapplier/ui";
 import { COMPETITION_SLICES, competitionRows, delta, funnelRows, PERIODS, seriesBars, type CompetitionSlice } from "./dashboard-data";
@@ -33,7 +34,7 @@ export async function dashboard(): Promise<HTMLElement> {
   ]);
   const root = el("div");
   // «Требует внимания» (#128) — от периода и агрегатора не зависит: что ждёт решения сейчас
-  const openDialogs = chats.filter((m) => !m.handledAt && m.kind !== "Rejection").length;
+  const openDialogs = chats.filter((m) => !m.handledAt && awaitsReply(m)).length;
   const lastCollect = collect?.current ? "идёт сбор" : collect?.last?.finishedAt ? `сбор ${date(collect.last.finishedAt)}` : null;
   const renders = page.renders;
   let sys = system;
