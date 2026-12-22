@@ -71,6 +71,17 @@ describe("pageArchiveChecker", () => {
     expect(await checker.check("1")).toEqual({ state: "unknown", error });
   });
 
+  // #94: страница вакансии уводит на страницу работодателя (Магнит, 2026-12-22); вход — не она
+  it.each<[string, string]>([
+    ["https://hh.ru/vrsurvey/courier_magnit?utm_source=hh_lead_gen", "external"],
+    ["https://hh.ru/article/34507", "external"],
+    ["https://hh.ru/account/login", "unknown"],
+  ])("переход на %s — %s", async (url, state) => {
+    const moved = Object.defineProperties(response("<html></html>"), { redirected: { value: true }, url: { value: url } });
+
+    expect((await pageArchiveChecker(() => "https://hh.ru/", vi.fn(async () => moved)).check("1")).state).toBe(state);
+  });
+
   // Закрытая вакансия отдаёт 403 всем; отказ всем запросам — тоже 403 (#99)
   it("403 на вакансии, главная открылась — unavailable", async () => {
     const fetchFn = vi.fn(async (url: string | URL | Request) => (String(url).endsWith("/vacancy/1") ? response("", 403) : response("<html></html>")));

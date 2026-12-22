@@ -40,6 +40,8 @@ public class VacancyExtractor : IExtractor<JobApplication, VacancyDto>
             ResponsesAtCollect = vacancy.ResponsesAtCollect,
             ResponsesAtCollectAt = vacancy.ResponsesAtCollectAt,
             ResponsesAtApply = source.ResponsesAtApply,
+            ResponsesNow = vacancy.ResponsesNow,
+            ResponsesNowAt = vacancy.ResponsesNowAt,
             LlmVerdict = source.LlmVerdict,
             LlmScore = source.LlmScore,
             LlmReason = source.LlmReason,

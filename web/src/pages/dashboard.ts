@@ -4,9 +4,10 @@ import type { CollectState, Dashboard, Dialog, Search, Stats as StatusStats, Sys
 import { ago, date } from "../format";
 import { page, readOnly, scoped, session } from "../state";
 import { AttentionCard, attentionItems } from "./attention";
+import { awaitsReply } from "./dialogs";
 import { Bars, Caption, Card, Chips, el, EmptyState, Funnel, Meter, Meta, nodes, Note, PageHead, pct, Pill, RankList, Segmented, Skeleton, StackTable, Stat, Stats,
   type ChoiceOption } from "@hh-autoapplier/ui";
-import { COMPETITION_SLICES, competitionRows, delta, funnelRows, PERIODS, seriesBars, type CompetitionSlice } from "./dashboard-data";
+import { COMPETITION_SLICES, competitionRows, delta, funnelRows, PERIODS, savedPeriod, savePeriod, seriesBars, type CompetitionSlice } from "./dashboard-data";
 
 export const AGGREGATORS: ChoiceOption<string>[] = [
   { value: "all", label: "Все" },
@@ -14,7 +15,7 @@ export const AGGREGATORS: ChoiceOption<string>[] = [
   { value: "hirify", label: "hirify", color: "var(--src-hirify)", disabled: true, title: "После подключения (#32)" },
   { value: "getmatch", label: "getmatch", color: "var(--src-getmatch)", disabled: true, title: "После подключения (#32)" },
 ];
-const state: { period: number; source: string; competition: CompetitionSlice } = { period: 30, source: "hh", competition: "atApply" };
+const state: { period: number; source: string; competition: CompetitionSlice } = { period: savedPeriod(), source: "hh", competition: "atApply" };
 
 const load = (period: number, source: string) => api<Dashboard>(scoped(`/api/dashboard?period=${period}&source=${source}`));
 
@@ -33,7 +34,7 @@ export async function dashboard(): Promise<HTMLElement> {
   ]);
   const root = el("div");
   // «Требует внимания» (#128) — от периода и агрегатора не зависит: что ждёт решения сейчас
-  const openDialogs = chats.filter((m) => !m.handledAt && m.kind !== "Rejection").length;
+  const openDialogs = chats.filter((m) => !m.handledAt && awaitsReply(m)).length;
   const lastCollect = collect?.current ? "идёт сбор" : collect?.last?.finishedAt ? `сбор ${date(collect.last.finishedAt)}` : null;
   const renders = page.renders;
   let sys = system;
@@ -64,7 +65,7 @@ export async function dashboard(): Promise<HTMLElement> {
 
     root.replaceChildren(...nodes(
       PageHead("Дашборд", [synced, lastCollect, d.llm.limit ? `LLM сегодня ${d.llm.requests} из ${d.llm.limit}` : null].filter(Boolean).join(" · "),
-        Segmented(PERIODS.map((p) => ({ value: p as number, label: `${p} дн` })), state.period, (p) => { state.period = p; void reload(); }, { label: "Период" })),
+        Segmented(PERIODS.map((p) => ({ value: p as number, label: `${p} дн` })), state.period, (p) => { state.period = p; savePeriod(p); void reload(); }, { label: "Период" })),
       Chips(AGGREGATORS, state.source, (s) => { state.source = s; void reload(); }, { label: "Агрегатор" }),
       AttentionCard(attentionItems(stats, telegram, readOnly(), openDialogs, d.chats.externalLinksPending)),
       el("div", { className: "dash-body" },

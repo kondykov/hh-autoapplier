@@ -3,6 +3,10 @@ import { loadConfig } from "../core/config";
 import { Controller } from "../core/controller";
 import { DailyLimit } from "../core/daily-limit";
 import { StateRepository } from "../core/state";
+import { isChatFetchRequest } from "../background/chat-collector";
+import { pageFetch } from "../dialogs/chats";
+import { runDelivery } from "../dialogs/delivery";
+import { detectPageType } from "../dom/page-type";
 import { ConsoleSink, Logger } from "../infra/logger";
 import { ChromeStorage } from "../infra/storage";
 import { chromeTab } from "../infra/tab";
@@ -18,6 +22,9 @@ import { HH_VIEW } from "../pages/hh-view";
 // Composition root: единственное место, где собираются зависимости
 async function bootstrap() {
   if (document.getElementById("ap-panel-host")) return;
+
+  // Вкладку открыл фон, чтобы отправить подтверждённый ответ (#48): больше в ней ничего не запускается
+  if (detectPageType(location.href) === "chat" && (await runDelivery())) return;
 
   const storage = new ChromeStorage();
   const config = await loadConfig(storage);
@@ -58,7 +65,13 @@ async function bootstrap() {
 
   // Команды боковой панели: только от своего расширения. Ответ — состояние сразу, не дожидаясь долгих действий (очередь)
   chrome.runtime.onMessage.addListener((message: unknown, sender, sendResponse) => {
-    if (sender.id !== chrome.runtime.id || !isPanelRequest(message)) return false;
+    if (sender.id !== chrome.runtime.id) return false;
+    // Автосбор чатов: hh.ru не принял запрос из фона — делаем его отсюда
+    if (isChatFetchRequest(message)) {
+      void pageFetch(message.url).then((json) => sendResponse({ json }), () => sendResponse({}));
+      return true;
+    }
+    if (!isPanelRequest(message)) return false;
     if (message.command) void controller.dispatch(message.command);
     sendResponse(panel.snapshot);
     return false;

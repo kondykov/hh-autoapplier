@@ -35,7 +35,7 @@ public class ConfirmWaitingStep(
     {
         // Страницу надо открыть, а нечем: лимит исчерпан или источников нет (Hh:Enabled = false) — это не недоступность вакансии
         var canLoad = pass.Confirmations > 0 && pass.Sources.Count > 0;
-        if (waiting.Imported && !canLoad && !pass.Archived.Contains(waiting.Id) && !pass.Unavailable.Contains(waiting.Id))
+        if (waiting.Imported && !canLoad && !pass.Archived.Contains(waiting.Id) && !pass.External.Contains(waiting.Id) && !pass.Unavailable.Contains(waiting.Id))
             return true;
 
         var applications = await db.ActiveApplications(pass.Blocked)
@@ -45,6 +45,7 @@ public class ConfirmWaitingStep(
 
         var vacancy = applications[0].Vacancy;
         var state = pass.Archived.Contains(vacancy.Id) ? VacancyPageState.Archived
+            : pass.External.Contains(vacancy.Id) ? VacancyPageState.External
             : vacancy.Imported && pass.Unavailable.Contains(vacancy.Id) ? VacancyPageState.Unavailable
             : VacancyPageState.Available;
         if (vacancy.Imported && state == VacancyPageState.Available)
@@ -71,6 +72,8 @@ public class ConfirmWaitingStep(
         {
             if (state == VacancyPageState.Archived)
                 application.CloseVacancyArchived(now);
+            else if (state == VacancyPageState.External)
+                application.CloseExternalResponse(now);
             else if (state == VacancyPageState.Unavailable)
                 application.MarkVacancyUnavailable(now);
             else if (!await RepostedVacancies.SkipAsync(db, application, now, ct)

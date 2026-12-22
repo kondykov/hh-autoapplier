@@ -60,6 +60,8 @@ public class CheckArchiveStep(
         {
             if (state == VacancyPageState.Archived)
                 application.CloseVacancyArchived(now);
+            else if (state == VacancyPageState.External)
+                application.CloseExternalResponse(now);
             else if (state == VacancyPageState.Unavailable)
                 application.CloseVacancyUnavailable(now);
         }

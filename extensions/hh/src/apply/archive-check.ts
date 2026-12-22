@@ -1,11 +1,13 @@
 import { SELECTORS } from "../core/selectors";
+import { isEmployerPage } from "../queue/queue-mode";
 
 // Признак архива со страницы вакансии (#70). Форма отклика архивной вакансии открывается как обычно — с резюме,
 // письмом и кнопкой отправки, признака там нет (проверено 2026-11-10). Страница /vacancy/{id} отдаётся с кодом 200
 // и со входом, и без; признак — status.archived в JSON HH-Lux-InitialState, closedForApplicants у архивных false
 // unavailable — вакансию закрыл hh.ru: страница отдаёт 403, а главная открывается (#99)
+// external — отклик ведёт на сайт работодателя (#94): формы hh.ru нет
 // responses — число откликов на вакансию с той же страницы (#148); нет в данных — поля нет
-export type ArchiveCheck = { state: "archived" } | { state: "open"; responses?: number } | { state: "unavailable" } | { state: "unknown"; error: string };
+export type ArchiveCheck = { state: "archived" } | { state: "open"; responses?: number } | { state: "unavailable" } | { state: "external" } | { state: "unknown"; error: string };
 
 type PageState = { vacancyView?: { vacancyFull?: { vacancy?: unknown; extraVacancyFields?: Record<string, unknown> } } };
 
@@ -59,6 +61,7 @@ export function pageArchiveChecker(origin: () => string, fetchFn: typeof fetch =
       const timer = setTimeout(() => abort.abort(), timeoutMs);
       try {
         const res = await fetchFn(new URL(`/vacancy/${encodeURIComponent(id)}`, origin()).toString(), { credentials: "omit", signal: abort.signal });
+        if (res.redirected && isEmployerPage(res.url)) return { state: "external" };
         // Закрытая вакансия (скрыта, снята модерацией) отдаёт 403 всем, со входом и без (139119374, 2026-11-13).
         // Отказ всем запросам — тоже 403: главная открылась — закрыта именно эта вакансия, «Отправить» дала бы ошибку
         if (res.status === 403) {

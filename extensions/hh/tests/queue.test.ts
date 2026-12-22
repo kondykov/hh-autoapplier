@@ -4,7 +4,7 @@ import { attachLetterAndSubmit } from "../src/apply/submit";
 import type { Vacancy } from "../src/core/state";
 import { Logger } from "../src/infra/logger";
 import { PreparedLetterProvider, StaticTemplateProvider } from "../src/letters/letter-provider";
-import { isDryRun, isPageOf, isQueueOn, pickNext, responseUrl, toStatusReport, type QueueItem } from "../src/queue/queue-mode";
+import { isDryRun, isEmployerPage, isPageOf, isQueueOn, pickNext, responseUrl, toStatusReport, type QueueItem } from "../src/queue/queue-mode";
 
 const item = (id: string): QueueItem => ({ id, title: `Вакансия ${id}`, company: "Acme", resume: ".NET" });
 
@@ -15,6 +15,19 @@ describe("queue-mode", () => {
     expect(isPageOf("https://hh.ru/vacancy/137435290", "137435290")).toBe(true);
     expect(isPageOf("https://hh.ru/applicant/vacancy_response?vacancyId=1", "137435290")).toBe(false);
     expect(isPageOf("https://hh.ru/", "137435290")).toBe(false);
+  });
+
+  // #94: адреса — с живой выдачи 2026-12-22, кроме чужого сайта
+  it.each<[string, boolean]>([
+    ["https://hh.ru/article/34507?utm_source=hh_lead_gen", true],
+    ["https://hh.ru/vrsurvey/courier_magnit?utm_source=hh_lead_gen", true],
+    ["https://rabota.example.ru/apply", true],
+    ["https://hh.ru/vacancy/1", false],
+    ["https://tver.hh.ru/applicant/vacancy_response?vacancyId=1", false],
+    ["https://hh.ru/account/login?backurl=%2Farticle%2F1", false],
+    ["https://hh.ru/account/captcha", false],
+  ])("страница работодателя: %s — %s", (url, expected) => {
+    expect(isEmployerPage(url)).toBe(expected);
   });
 
   it("берёт первую ещё не опробованную вакансию", () => {
@@ -30,6 +43,7 @@ describe("queue-mode", () => {
     for (const r of ["skipped", "failed", "unclear"] as const) expect(toStatusReport(r)?.status).toBe("Failed");
     // Пробный прогон и неактивная кнопка — серверу не сообщаем
     expect(toStatusReport("archived")).toEqual({ status: "Skipped", reason: "вакансия в архиве" });
+    expect(toStatusReport("external")).toEqual({ status: "Skipped", reason: "отклик только на сайте работодателя" });
     expect(toStatusReport("unavailable")).toEqual({ status: "Skipped", reason: "вакансия недоступна" });
     expect(toStatusReport("dry_run")).toBeNull();
     expect(toStatusReport("disabled")).toBeNull();

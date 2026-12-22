@@ -22,7 +22,7 @@ public static class BotTexts
     public const string Help = """
         Бот — одно сообщение-экран: кнопки перерисовывают его на месте, новых сообщений нет. Открыть экран заново внизу чата — /menu.
 
-        Разделы: 📊 Обзор (счётчики, что дальше, отчёт CSV), 📝 Проверка (одобрить, отклонить, поправить письмо и ответы анкеты), 💬 Ответы работодателей (черновик копируется нажатием), 📋 Вакансии (в очередь, пропустить, оценить заново), 🔎 Поиски (включить и выключить), 🛠 Сбор (администратор).
+        Разделы: 📊 Обзор (счётчики, что дальше, отчёт CSV), 📝 Проверка (одобрить, отклонить, поправить письмо и ответы анкеты), 💬 Ответы работодателей (отправить черновик в чат или скопировать), 📋 Вакансии (в очередь, пропустить, оценить заново), 🔎 Поиски (включить и выключить), 🛠 Сбор (администратор).
 
         Текст — письмо, ответ анкеты, причину — пишите обычным сообщением, когда экран его ждёт: бот заберёт его и уберёт из чата.
 
@@ -123,7 +123,7 @@ public static class BotTexts
     public static string MissedDigest(IEnumerable<(DateTimeOffset At, string Text)> missed) =>
         "📭 Пока не было связи с Telegram:\n" + string.Join("\n", missed.Select(m => $"• {MoscowTime.Format(m.At)} — {Short(m.Text.Split('\n', 2)[0], 200)}"));
 
-    // Ответ работодателя с разбором LLM и черновиком; отвечает человек — в чате hh.ru. Коротко: полностью — «Подробнее»
+    // Ответ работодателя с разбором LLM и черновиком; отправляется только после подтверждения человеком. Коротко: полностью — «Подробнее»
     public static string EmployerReply(EmployerMessage message)
     {
         var kind = message.Kind switch
@@ -138,7 +138,7 @@ public static class BotTexts
             .AppendLine($"https://hh.ru/chat/{message.ChatId}");
         text.AppendLine(string.IsNullOrWhiteSpace(message.Summary) ? Short(message.Text, 300) : $"Суть: {message.Summary}");
         if (!string.IsNullOrWhiteSpace(message.SuggestedReply))
-            text.AppendLine().AppendLine("Черновик ответа (отправьте сами в чате, поправив [заглушки]):").AppendLine(Short(message.SuggestedReply, 1500));
+            text.AppendLine().AppendLine("Черновик ответа (отправить — «Подробнее», поправить [заглушки] — в веб-интерфейсе):").AppendLine(Short(message.SuggestedReply, 1500));
 
         return text.ToString().TrimEnd();
     }

@@ -30,6 +30,7 @@ public static class VacancyAssessment
         Если роль и основной стек совпадают, это не повод для reject, а повод для doubtful: не хватает одной технологии или фреймворка; требуемый опыт больше, чем у кандидата, примерно до 2 лет; требование к английскому выше уровня кандидата. Назови недостающее в reason и снизь балл.
         Интересы и предпочтения кандидата (например, «интересно: backend на .NET») влияют на балл, но не дают reject вакансии на стеке, который есть в его резюме или профиле.
         Сравни требуемый опыт и требования с названием: если название обещает низкий уровень, а опыт и требования выше, это повод для doubtful, а не для reject; назови расхождение в reason, например: «в названии Junior, но опыт 1–3 года и требования выше».
+        Число откликов на вакансию, если дано, — сигнал конкуренции: сотни откликов при частичном совпадении немного снижают балл; само по себе число откликов — не повод для reject или doubtful.
         resume — какое резюме из списка лучше отправить; null, если не подходит ни одно.
         Профиль кандидата, если дан, — факты о нём наравне с резюме: учитывай факты по навыкам, прежде чем решить, что опыта нет.
         {{EmployerData.Instruction}}
@@ -71,6 +72,7 @@ public static class VacancyAssessment
             .AppendLine($"Формат: {(vacancy.WorkFormat == "" ? "не указан" : EmployerData.Escape(vacancy.WorkFormat))}")
             .AppendLine($"Требуемый опыт: {(vacancy.WorkExperienceText is { } experience ? EmployerData.Escape(experience) : "не указан")}")
             .AppendLine($"Стек: {(vacancy.Stack.Length == 0 ? "не выделен" : EmployerData.Escape(string.Join(", ", vacancy.Stack)))}")
+            .AppendLine($"Откликов на вакансию: {vacancy.Responses?.ToString() ?? "неизвестно"}")
             .AppendLine($"Тестовое задание: {(vacancy.HasTest ? "есть" : "нет")}")
             .AppendLine("Описание:")
             .AppendLine(EmployerData.Escape(description))

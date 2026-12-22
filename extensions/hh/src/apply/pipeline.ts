@@ -14,8 +14,9 @@ import { humanClick } from "../dom/input";
 // captcha — посреди отклика появилась капча: дальше без человека не идём. «Отправить» не нажата, либо капча появилась сразу после нажатия и отклик мог уйти.
 // archived — вакансия в архиве (#70): определяет очередь до конвейера, «Отправить» не нажимается
 // unavailable — вакансию закрыл hh.ru (#99), тоже до конвейера
+// external — отклик только на сайте работодателя (#94), тоже до конвейера
 // limit — дневной лимит откликов hh.ru (#96): отклик не ушёл, очередь останавливается
-export type ApplyResult = "limit" | "success" | "outline" | "skipped" | "disabled" | "unclear" | "failed" | "dry_run" | "stopped" | "captcha" | "archived" | "unavailable";
+export type ApplyResult = "limit" | "success" | "outline" | "skipped" | "disabled" | "unclear" | "failed" | "dry_run" | "stopped" | "captcha" | "archived" | "unavailable" | "external";
 
 type Halt = "stopped" | "captcha";
 

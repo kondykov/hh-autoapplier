@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 namespace HhAutoApplier.Domain.Dialogs;
 
 // Что написал работодатель: отказ — по состоянию отклика hh.ru, без LLM; остальное разбирает LLM
@@ -21,10 +23,23 @@ public enum AutoReplyState
     Unavailable = 3,
 }
 
+// Ответ, который подтвердил пользователь (#48, решение владельца 2026-12-22): вводит и отправляет в чат расширение
+public enum ReplyState
+{
+    None = 0,
+    // Подтверждён, ждёт расширения; ещё можно отменить
+    Approved = 1,
+    // Расширение забрало текст и отправляет; итог ещё не известен
+    Sending = 2,
+    Sent = 3,
+    // Не отправлен или итог неизвестен — причина в ReplyError; нужно решение пользователя
+    Failed = 4,
+}
+
 // Агрегат: последнее сообщение работодателя в чате отклика hh.ru (#26) с разбором и черновиком ответа.
 // Одна запись на чат пользователя; новое сообщение работодателя заменяет прежнее и сбрасывает разбор.
-// Отвечает работодателю человек; исключение — автоответ на отказ
-public class EmployerMessage
+// Отвечает работодателю человек: текст уходит в чат только после его подтверждения; исключение — автоответ на отказ
+public partial class EmployerMessage
 {
     // Для EF
     private EmployerMessage()
@@ -77,6 +92,16 @@ public class EmployerMessage
 
     public string? AutoReplyError { get; private set; }
 
+    // Текст подтверждённого ответа — ровно он уходит работодателю
+    public string? Reply { get; private set; }
+
+    public ReplyState ReplyState { get; private set; }
+
+    // Когда состояние ответа менялось последний раз
+    public DateTimeOffset? ReplyAt { get; private set; }
+
+    public string? ReplyError { get; private set; }
+
     public List<EmployerLink> ExternalLinks { get; private set; } = [];
 
     public bool AwaitsAnalysis => Kind is null;
@@ -115,6 +140,11 @@ public class EmployerMessage
         (MessageId, Text, At, ReceivedAt) = (messageId, Cut(text.Trim(), MaxText), at.ToUniversalTime(), receivedAt);
         (Summary, SuggestedReply, LlmModel, AnalyzedAt, HandledAt) = (null, null, null, null, null);
         (AutoReply, AutoReplyAt, AutoReplyError) = (AutoReplyState.None, null, null);
+        // Подтверждали ответ на прежнее сообщение: на новое он может не подходить — текст остаётся, решает пользователь
+        if (ReplyState == ReplyState.Approved && !IsRejection)
+            SetReply(ReplyState.Failed, receivedAt, "работодатель написал ещё до отправки — проверьте ответ и подтвердите снова");
+        else
+            (Reply, ReplyState, ReplyAt, ReplyError) = (null, ReplyState.None, null, null);
 
         if (IsRejection)
         {
@@ -142,15 +172,90 @@ public class EmployerMessage
         (LlmModel, AnalyzedAt) = (model, at);
     }
 
-    // Последнее сообщение в чате — от пользователя: он ответил сам, автоответ больше не нужен
-    public void UserReplied(DateTimeOffset at)
+    // Последнее сообщение в чате — от пользователя: он ответил сам, автоответ больше не нужен.
+    // Совпало с подтверждённым ответом — он дошёл, даже если итог от расширения потерялся
+    public void UserReplied(string text, DateTimeOffset at)
     {
         HandledAt ??= at;
         if (AutoReply == AutoReplyState.Pending)
             AutoReply = AutoReplyState.None;
+
+        if (ReplyState is ReplyState.None or ReplyState.Sent)
+            return;
+        if (Words(text) == Words(Cut(Reply ?? "", MaxText)))
+            SetReply(ReplyState.Sent, at);
+        else if (ReplyState != ReplyState.Sending)
+            (Reply, ReplyState, ReplyAt, ReplyError) = (null, ReplyState.None, at, null);
     }
 
-    public void MarkHandled(DateTimeOffset at) => HandledAt ??= at;
+    // «Обработано»: решил не отвечать — неотправленное подтверждение снимается
+    public void MarkHandled(DateTimeOffset at)
+    {
+        HandledAt ??= at;
+        if (ReplyState == ReplyState.Approved)
+            SetReply(ReplyState.None, at);
+    }
+
+    // Пользователь подтвердил текст ответа. Зависшую отправку можно подтвердить снова не сразу: расширение могло ещё не закончить
+    public void ApproveReply(string text, DateTimeOffset at)
+    {
+        text = text.Trim().Replace("\r\n", "\n");
+        if (text.Length == 0)
+            throw new DomainException("Ответ пустой");
+        if (text.Length > MaxText)
+            throw new DomainException($"Ответ длиннее {MaxText} символов");
+        if (Placeholder().Match(text) is { Success: true } stub)
+            throw new DomainException($"В ответе осталась заглушка {stub.Value} — замените её");
+        if (ReplyState == ReplyState.Sent)
+            throw new DomainException("Ответ на это сообщение уже отправлен");
+        if (ReplyState == ReplyState.Sending && at - ReplyAt < SendingTimeout)
+            throw new DomainException("Ответ как раз отправляется");
+
+        Reply = text;
+        HandledAt = null;
+        SetReply(ReplyState.Approved, at);
+    }
+
+    // Передумал до отправки; текст остаётся в карточке
+    public void CancelReply(DateTimeOffset at)
+    {
+        if (ReplyState != ReplyState.Approved)
+            throw new DomainException(ReplyState is ReplyState.Sending or ReplyState.Sent ? "Поздно: ответ уже отправляется или отправлен" : "Ответ не ждёт отправки");
+        SetReply(ReplyState.None, at);
+    }
+
+    // Расширение забирает текст перед самым вводом в чат. Забрать можно один раз: второй браузер того же ответа не отправит
+    public string ClaimReply(DateTimeOffset at)
+    {
+        if (ReplyState != ReplyState.Approved || Reply is null)
+            throw new DomainException($"Ответ не ждёт отправки, сейчас {ReplyState}");
+        SetReply(ReplyState.Sending, at);
+        return Reply;
+    }
+
+    // Итог от расширения. Отчёт мог прийти повторно или после того, как ответ уже нашёлся в чате, — тогда Sent остаётся
+    public void ReportReply(bool sent, string? error, DateTimeOffset at)
+    {
+        if (ReplyState == ReplyState.Sent)
+            return;
+        if (ReplyState != ReplyState.Sending && (sent || ReplyState != ReplyState.Approved))
+            throw new DomainException($"Ответ не отправляется, сейчас {ReplyState}");
+
+        SetReply(sent ? ReplyState.Sent : ReplyState.Failed, at,
+            sent ? null : string.IsNullOrWhiteSpace(error) ? "не отправлен" : Cut(error.Trim(), 500));
+        if (sent)
+            HandledAt ??= at;
+    }
+
+    private void SetReply(ReplyState state, DateTimeOffset at, string? error = null) => (ReplyState, ReplyAt, ReplyError) = (state, at, error);
+
+    // LLM оставляет [удобное время] там, где нужен ответ человека: работодателю такое не уходит
+    [GeneratedRegex(@"\[[^\[\]\n]+\]")]
+    private static partial Regex Placeholder();
+
+    public static bool HasPlaceholder(string text) => Placeholder().IsMatch(text);
+
+    private static string Words(string text) => string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 
     public int RecordExternalLinks(DateTimeOffset now)
     {
@@ -178,6 +283,8 @@ public class EmployerMessage
     private static string Cut(string text, int max) => text.Length > max ? text[..max] : text;
 
     public const int MaxText = 4000;
+
+    public static readonly TimeSpan SendingTimeout = TimeSpan.FromMinutes(10);
 
     public const int MaxTitle = 300;
 
