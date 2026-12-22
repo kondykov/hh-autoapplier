@@ -2,8 +2,8 @@
 use_default_settings:
   engines:
     keep_only:
+      # Bing проверен с сервера 22.12.2026: по небольшим компаниям отдаёт постороннее
       - yandex
-      - bing
 
 search:
   default_lang: ru
@@ -29,5 +29,3 @@ engines:
   - name: yandex
     disabled: false
     base_url: https://yandex.ru
-  - name: bing
-    disabled: false

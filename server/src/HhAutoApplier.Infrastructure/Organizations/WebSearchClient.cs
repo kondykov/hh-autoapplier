@@ -6,11 +6,11 @@ using Microsoft.Extensions.Logging;
 
 namespace HhAutoApplier.Infrastructure.Organizations;
 
-// Отзывы и новости о компании через свой SearXNG (#189). Берутся только заголовки и отрывки выдачи: сами страницы не открываются.
+// Отзывы, новости и реквизиты компании через свой SearXNG (#189). Берутся только заголовки и отрывки выдачи: сами страницы не открываются.
 // Поиск не настроен или не ответил — не сбой: досье собирается без него
 public sealed partial class WebSearchClient(HttpClient http, OrganizationSearchOptions options, ILogger<WebSearchClient> logger)
 {
-    private const int MaxPerQuery = 5;
+    private const int MaxPerQuery = 4;
 
     private const int MaxText = 400;
 
@@ -22,16 +22,19 @@ public sealed partial class WebSearchClient(HttpClient http, OrganizationSearchO
             return [];
 
         var name = company.Replace("\"", " ").Trim();
-        string[] queries = [$"\"{name}\" отзывы сотрудников о работодателе", $"\"{name}\" компания новости {city}".Trim()];
+        string[] queries = [$"\"{name}\" отзывы сотрудников о работодателе", $"\"{name}\" компания новости {city}".Trim(), $"\"{name}\" {city} ИНН ОГРН реквизиты"];
         var found = new List<OrganizationPage>();
-        foreach (var query in queries)
+        for (var i = 0; i < queries.Length; i++)
         {
-            if (found.Count > 0)
+            if (i > 0)
                 await pause(ct);
-            found.AddRange((await QueryAsync(query, ct)).Where(p => Mentions(name, $"{p.Title} {p.Text}")).Take(MaxPerQuery));
+            // Один сайт — один отрывок на запрос; hh.ru уже прочитан карточкой
+            found.AddRange((await QueryAsync(queries[i], ct))
+                .Where(p => Mentions(name, $"{p.Title} {p.Text}") && !IsHh(p.Url) && found.All(f => f.Url != p.Url))
+                .DistinctBy(p => new Uri(p.Url).Host).Take(MaxPerQuery).ToList());
         }
 
-        return found.DistinctBy(p => p.Url).ToList();
+        return found;
     }
 
     private async Task<IReadOnlyList<OrganizationPage>> QueryAsync(string query, CancellationToken ct)
@@ -63,6 +66,8 @@ public sealed partial class WebSearchClient(HttpClient http, OrganizationSearchO
             .Select(r => new OrganizationPage($"{OrganizationDossier.SearchMark}: {r.Title}", r.Url,
                 $"{(r.Date.Length >= 10 ? $"{r.Date[..10]}. " : "")}{(r.Text.Length > MaxText ? r.Text[..MaxText] : r.Text)}")).ToList();
     }
+
+    private static bool IsHh(string url) => $".{new Uri(url).Host}".EndsWith(".hh.ru", StringComparison.Ordinal);
 
     // Отсев посторонней выдачи: в тексте есть хотя бы одно слово названия, кроме формы собственности
     public static bool Mentions(string company, string text)

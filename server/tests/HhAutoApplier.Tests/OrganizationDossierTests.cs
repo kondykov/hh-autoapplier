@@ -106,16 +106,20 @@ public class OrganizationDossierTests
         string Url(string query) => new Uri($"http://searxng:8080/search?format=json&language=ru&q={Uri.EscapeDataString(query)}").ToString();
         pages[Url("\"Acme\" отзывы сотрудников о работодателе")] = Json("""
             {"results":[{"title":"Acme: отзывы","url":"https://reviews.example/acme","content":"Платят вовремя"},
-              {"title":"Другое","url":"https://x.example/","content":"про погоду"},{"title":"Acme","url":"javascript:alert(1)","content":"x"}]}
+              {"title":"Acme: отзывы, стр. 2","url":"https://reviews.example/acme?page=2","content":"Acme"},{"title":"Работа в Acme","url":"https://hh.ru/employer/5","content":"20 отзывов"},
+              {"title":"GENANSWER Acme","url":"http://yandex.ru/genanswer_fake_BSA","content":""},{"title":"Другое","url":"https://x.example/","content":"про погоду"},{"title":"Acme","url":"javascript:alert(1)","content":"x"}]}
             """);
         pages[Url("\"Acme\" компания новости Москва")] = Json("""
             {"results":[{"title":"Acme купили","url":"https://news.example/1","content":"Сделка закрыта","publishedDate":"2026-10-01T00:00:00"}],"unresponsive_engines":[["bing","timeout"]]}
+            """);
+        pages[Url("\"Acme\" Москва ИНН ОГРН реквизиты")] = Json("""
+            {"results":[{"title":"ООО Acme","url":"https://registry.example/1","content":"ИНН 7701234567"},{"title":"Acme купили","url":"https://news.example/1","content":"Сделка"}]}
             """);
         var (search, _, llm) = Create(pages, web: "http://searxng:8080/");
 
         var answer = await search.SearchAsync(new OrganizationQuestion("Acme", [Card]), default);
 
-        Assert.Equal(["https://hh.ru/employer/5", "https://reviews.example/acme", "https://news.example/1"], answer.Sources.Take(3).Select(s => s.Url));
+        Assert.Equal(["https://hh.ru/employer/5", "https://reviews.example/acme", "https://news.example/1", "https://registry.example/1", "https://hh.ru/vacancy/77"], answer.Sources.Take(5).Select(s => s.Url));
         Assert.DoesNotContain(answer.Sources, s => s.Url.Contains("x.example"));
         Assert.Contains("[3] Поиск: Acme купили — https://news.example/1\n2026-10-01. Сделка закрыта", llm.Request!.Messages[^1].Content.ReplaceLineEndings("\n"));
     }
