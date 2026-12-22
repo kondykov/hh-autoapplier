@@ -121,7 +121,7 @@ services:
       # Исходящий прокси машины (#5, #84): с российского IP Groq и Telegram напрямую недоступны. Пусто — без прокси.
       # hh.ru в исключениях по умолчанию: сбор не зависит от VPN
       HTTPS_PROXY: ${HTTPS_PROXY:-}
-      NO_PROXY: ${NO_PROXY:-hh.ru,.hh.ru,db,localhost,127.0.0.1}
+      NO_PROXY: ${NO_PROXY:-hh.ru,.hh.ru,career.habr.com,api.giga.chat,db,localhost,127.0.0.1}
     extra_hosts:
       # Прокси на самом сервере: host.docker.internal — адрес хоста на docker0
       - "host.docker.internal:host-gateway"
