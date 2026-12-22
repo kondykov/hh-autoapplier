@@ -214,7 +214,7 @@ export function letterRequestsBlock(v: Vacancy): HTMLElement | null {
 
 function vacancyCard(v: Vacancy): HTMLElement {
   const pill = Pill(STATUSES[v.status] ?? v.status);
-  return Card({ as: "article", "data-live-vacancy": v.id,
+  return Card({ as: "article", "data-live-vacancy": v.id, tabIndex: -1,
     head: el("div", {}, el("a", { href: safeUrl(v.url), target: "_blank", rel: "noopener", textContent: v.title, title: "Открыть вакансию" }), " ", pill, " ", sourcePill(v),
       responsesPill(v) ? [" ", responsesPill(v)] : null, v.hiddenAt ? [" ", Pill("скрыта")] : null, v.vacancyArchived ? [" ", Pill("в архиве")] : null),
     meta: [v.company, vacancyRegions(v), salary(v), v.workFormat, v.workExperience && `опыт: ${v.workExperience}`, `балл ${v.llmScore ?? v.score}`, v.resumeProfile && `резюме ${v.resumeProfile}`, v.searchName && `поиск ${v.searchName}`, v.appliedAt && `отклик ${date(v.appliedAt)}`] },

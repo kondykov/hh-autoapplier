@@ -164,6 +164,9 @@ export class QueueStep implements PageStep {
       return;
     }
 
+    // В состояние уходит вместе с отметкой «Отправить» (onSubmit): страница может перезагрузиться раньше исхода (#169)
+    if (state.queueCurrent?.id === current.id) state.queueCurrent.responses = responses;
+
     let result: ApplyResult;
     try {
       result = await pipeline.applyOnPage(vacancy);
@@ -237,7 +240,7 @@ export class QueueStep implements PageStep {
       return;
     }
     this.ctx.logger.log(`После «Отправить» загрузилась новая страница: "${current.title}" — ${result === "success" ? "отклик подтверждён" : "не подтверждён, проверить вручную"}`, "warn");
-    await this.finish(current, result);
+    await this.finish(current, result, undefined, current.responses);
   }
 
   // Дневной лимит откликов hh.ru (#96): отклик не ушёл, статус не меняется — вакансия остаётся в очереди на завтра.

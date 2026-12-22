@@ -13,6 +13,17 @@ self.addEventListener("push", event => {
   }));
 });
 
+// Просьба окну перейти в раздел; ответ — true, если перешло
+function openInApp(client, path) {
+  return new Promise(resolve => {
+    const { port1, port2 } = new MessageChannel();
+    const done = value => { clearTimeout(timer); port1.close(); resolve(value); };
+    const timer = setTimeout(() => done(false), 1000);
+    port1.onmessage = event => done(event.data === true);
+    client.postMessage({ type: "open", path }, [port2]);
+  });
+}
+
 self.addEventListener("notificationclick", event => {
   event.notification.close();
   const path = event.notification.data?.path;
@@ -20,11 +31,18 @@ self.addEventListener("notificationclick", event => {
     return;
   const target = new URL(path, self.location.origin).href;
   event.waitUntil((async () => {
-    for (const client of await self.clients.matchAll({ type: "window", includeUncontrolled: true })) {
-      if (client.url === target) {
-        await client.focus();
-        return;
-      }
+    const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    const exact = windows.find(client => client.url === target);
+    if (exact) {
+      await exact.focus();
+      return;
+    }
+    // Раздел не открыт — переход внутри уже открытого приложения, без перезагрузки. Окно с несохранённым вводом
+    // отказывается (или не отвечает вовсе) — тогда новое окно, чтобы черновик не пропал
+    for (const client of windows) {
+      if (!await openInApp(client, path)) continue;
+      await client.focus();
+      return;
     }
     await self.clients.openWindow(target);
   })());

@@ -6,24 +6,13 @@ export interface KeyValueStorage {
   watch(key: string, onChange: (value: unknown) => void): void;
 }
 
-// Свои последние записи по ключу: событие с таким же значением — эхо своей записи, а не чужая правка
-class OwnWrites {
-  private recent = new Map<string, string[]>();
-
-  remember(key: string, value: unknown): void {
-    const list = this.recent.get(key) ?? [];
-    list.push(JSON.stringify(value));
-    if (list.length > 50) list.shift();
-    this.recent.set(key, list);
-  }
-
-  isOwn(key: string, value: unknown): boolean {
-    return this.recent.get(key)?.includes(JSON.stringify(value)) ?? false;
-  }
-}
+// Метка записи (#167): рядом с ключом пишется «кто и какой по счёту записал», одним вызовом set — в одном событии onChanged.
+// Своё эхо узнаётся по метке, а не по значению: чужая запись того же значения, что писали мы раньше, больше не отбрасывается
+export const writerKey = (key: string): string => `${key}__writer`;
 
 export class ChromeStorage implements KeyValueStorage {
-  private own = new OwnWrites();
+  private readonly id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+  private seq = 0;
 
   async get<T>(key: string, fallback: T): Promise<T> {
     const res = await chrome.storage.local.get(key);
@@ -31,25 +20,26 @@ export class ChromeStorage implements KeyValueStorage {
   }
 
   async set<T>(key: string, value: T): Promise<void> {
-    this.own.remember(key, value);
-    await chrome.storage.local.set({ [key]: value });
+    await chrome.storage.local.set({ [key]: value, [writerKey(key)]: `${this.id}:${++this.seq}` });
   }
 
   watch(key: string, onChange: (value: unknown) => void): void {
     chrome.storage.onChanged.addListener((changes, area) => {
       if (area !== "local" || !(key in changes)) return;
-      const value = changes[key].newValue;
-      if (!this.own.isOwn(key, value)) onChange(value);
+      if (isOwnWrite(this.id, changes[writerKey(key)]?.newValue)) return;
+      onChange(changes[key].newValue);
     });
   }
+}
+
+export function isOwnWrite(id: string, writer: unknown): boolean {
+  return typeof writer === "string" && writer.startsWith(`${id}:`);
 }
 
 type Listener = { key: string; source: MemoryStorage; onChange: (value: unknown) => void };
 
 // В тестах: fork() — вторая вкладка над теми же данными, со своими записями и подписками
 export class MemoryStorage implements KeyValueStorage {
-  private own = new OwnWrites();
-
   constructor(
     private data = new Map<string, unknown>(),
     private listeners: Listener[] = [],
@@ -65,10 +55,9 @@ export class MemoryStorage implements KeyValueStorage {
 
   async set<T>(key: string, value: T): Promise<void> {
     const copy = structuredClone(value);
-    this.own.remember(key, copy);
     this.data.set(key, copy);
-    for (const l of this.listeners)
-      if (l.key === key && !l.source.own.isOwn(key, copy)) l.onChange(structuredClone(copy));
+    // Как у метки записи в ChromeStorage: своя запись не приходит, чужая приходит всегда, даже с прежним значением
+    for (const l of this.listeners) if (l.key === key && l.source !== this) l.onChange(structuredClone(copy));
   }
 
   watch(key: string, onChange: (value: unknown) => void): void {
