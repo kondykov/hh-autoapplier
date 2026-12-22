@@ -44,7 +44,7 @@ export interface ReplyTabs {
 const key = (r: { chatId: number; messageId: number }) => `${r.chatId}:${r.messageId}`;
 
 // Включено настройкой; пробный режим, как и везде, не отправляет работодателю ничего
-export const repliesEnabled = (c: AppConfig) => c.sendApprovedReplies && !c.queueDryRun && c.server.apiKey !== "";
+export const repliesEnabled = (c: AppConfig) => c.sendApprovedReplies && c.submitMode !== "dry" && c.server.apiKey !== "";
 
 // Почтальон подтверждённых ответов (#48): раз в минуту спрашивает сервер и открывает чат в фоновой вкладке, по одному.
 // Service worker может заснуть в любой момент — состояние в storage, все шаги строго по очереди

@@ -18,7 +18,7 @@ interface AutoReplyAttempt {
 // «Синхронизировать чаты с сервером» (бывший «Автоответ», #26, #123): чаты откликов → на сервер (статусы, разбор LLM, Telegram);
 // на новые отказы — короткое «спасибо», где hh.ru разрешает писать (решение владельца 2026-10-26).
 // Обычно после отказа переписка закрыта до приглашения — тогда сервер узнаёт, что автоответ невозможен.
-// Пробный режим (галочка очереди) не отправляет ничего работодателю
+// Пробный режим очереди не отправляет ничего работодателю
 export class DialogStep implements PageStep {
   readonly name = "синхронизация чатов";
 
@@ -94,7 +94,7 @@ export class DialogStep implements PageStep {
           await this.deliverReply(reply, async () => ({ ok: false, error: reason }));
           continue;
         }
-        if (config.queueDryRun) {
+        if (config.submitMode === "dry") {
           logger.log(`Пробный режим: «${label}» — ответ на отказ не отправлен`, "warn");
           continue;
         }
@@ -137,7 +137,7 @@ export class DialogStep implements PageStep {
     const current = state.autoReplies[0];
     if (!current) return;
     // Пробный режим включили, пока шли переходы, — не отправлять
-    if (config.queueDryRun) {
+    if (config.submitMode === "dry") {
       state.autoReplies = [];
       await this.ctx.persist();
       logger.log("Пробный режим: автоответы остановлены", "warn");

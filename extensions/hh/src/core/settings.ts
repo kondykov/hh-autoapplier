@@ -2,11 +2,11 @@ import type { BackendClient } from "../api/client";
 import { fetchLink } from "../api/server-link";
 import type { Logger } from "../infra/logger";
 import type { KeyValueStorage } from "../infra/storage";
-import type { PanelMode } from "../shared/panel/model";
+import type { PanelMode, SubmitMode } from "../shared/panel/model";
 import type { PanelStore } from "../shared/panel/store";
 import { saveConfig, type AppConfig } from "./config";
 
-// Настройки, которые меняются из панели: пробный режим очереди и вид панели. Остальное (сервер, лимиты, тексты) —
+// Настройки, которые меняются из панели: кто нажимает «Отправить» в очереди и вид панели. Остальное (сервер, лимиты, тексты) —
 // на странице настроек расширения (#123); их изменения приходят через watchConfig
 export class Settings {
   constructor(
@@ -31,11 +31,11 @@ export class Settings {
     return this.refreshServer(false);
   }
 
-  async setQueueDryRun(enabled: boolean) {
-    this.config.queueDryRun = enabled;
+  async setSubmitMode(mode: SubmitMode) {
+    this.config.submitMode = mode;
     await this.save();
     this.panel.setSettings(panelSettings(this.config));
-    this.logger.log(enabled ? "Пробный режим очереди включён" : "Пробный режим очереди выключен: отклики будут отправляться", enabled ? "info" : "warn");
+    this.logger.log(SUBMIT_MODE_LOG[mode], mode === "auto" ? "warn" : "info");
   }
 
   async setPanelMode(mode: PanelMode) {
@@ -46,8 +46,14 @@ export class Settings {
   }
 }
 
+export const SUBMIT_MODE_LOG: Record<SubmitMode, string> = {
+  dry: "Пробный режим включён: отклики не отправляются",
+  manual: "Режим «нажимаю сам» включён: форма заполняется, «Отправить» нажимаете вы",
+  auto: "Режим «авто» включён: отклики отправляет расширение",
+};
+
 export const panelSettings = (c: AppConfig) => ({
-  dryRun: c.queueDryRun,
+  submitMode: c.submitMode,
   dailyLimit: c.dailyLimit,
   runLimit: c.queueRunLimit,
   importSearch: c.importSearch,

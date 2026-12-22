@@ -14,7 +14,9 @@ const flags = () =>
   sw.evaluate(async () => {
     const all = await chrome.storage.local.get(null);
     const key = Object.keys(all).find((k) => all[k] && typeof all[k] === "object" && "queueRunning" in all[k]);
-    return { queueRunning: all[key]?.queueRunning, dryRun: all.hh_autoapply_config?.queueDryRun };
+    // До #207 вместо submitMode хранилась галочка queueDryRun
+    const config = all.hh_autoapply_config;
+    return { queueRunning: all[key]?.queueRunning, dryRun: config?.submitMode ? config.submitMode === "dry" : config?.queueDryRun };
   });
 
 const start = await flags();

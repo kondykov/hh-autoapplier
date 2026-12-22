@@ -43,7 +43,19 @@ describe("config", () => {
     const cfg = await loadConfig(storage);
     expect(cfg.dailyLimit).toBe(10);
     expect(cfg.importSearch).toBe(DEFAULT_CONFIG.importSearch);
-    expect(cfg.queueDryRun).toBe(true);
+    expect(cfg.submitMode).toBe("dry");
+  });
+
+  it("галочка пробного режима прежних версий превращается в режим очереди (#207)", async () => {
+    const mode = async (saved: object) => {
+      const storage = new MemoryStorage();
+      await storage.set("hh_autoapply_config", saved);
+      return (await loadConfig(storage)).submitMode;
+    };
+    expect(await mode({ queueDryRun: false })).toBe("auto");
+    expect(await mode({ queueDryRun: true })).toBe("dry");
+    expect(await mode({ queueDryRun: false, submitMode: "manual" })).toBe("manual");
+    expect(await mode({ queueDryRun: false, submitMode: "мусор" })).toBe("dry");
   });
 
   // #27: настройки прежнего локального отбора не возвращаются в конфиг и не сохраняются снова
@@ -51,7 +63,7 @@ describe("config", () => {
     const storage = new MemoryStorage();
     await storage.set("hh_autoapply_config", { presets: [{ name: "x" }], rules: { stopWords: ["php"] }, resumes: [], searchRedirectUrl: "u", importSearch: "dotnet" });
     const cfg = await loadConfig(storage);
-    expect(Object.keys(cfg).sort()).toEqual(["autoChatSync", "coverLetterTemplate", "dailyLimit", "importSearch", "panelMode", "queueDryRun", "queueRunLimit", "rejectionReply", "sendApprovedReplies", "server", "thanksOnReject"]);
+    expect(Object.keys(cfg).sort()).toEqual(["autoChatSync", "coverLetterTemplate", "dailyLimit", "importSearch", "panelMode", "queueRunLimit", "rejectionReply", "sendApprovedReplies", "server", "submitMode", "thanksOnReject"]);
     expect(cfg.importSearch).toBe("dotnet");
     expect(cfg.rejectionReply).toBe(DEFAULT_CONFIG.rejectionReply);
   });
