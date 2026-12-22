@@ -45,8 +45,9 @@ providers = call("GET", "/api/llm/providers")
 names = [p["name"] for p in providers.get("providers", [])]
 print("подключения:", [(p["name"], p["model"], p["available"]) for p in providers.get("providers", [])],
       "| по умолчанию:", [(d["connection"] or {}).get("model") for d in providers.get("defaults", []) if d["task"] == "Organizations"])
-# Модель сервера по умолчанию, затем каждое подключение, которое можно выбрать
-for choice in [None, *names]:
+# Модель сервера по умолчанию, затем каждое подключение, которое можно выбрать; CHECK_MODELS — только названные через запятую
+only = [m.strip() for m in os.environ.get("CHECK_MODELS", "").split(",") if m.strip()]
+for choice in only or [None, *names]:
     saved = call("PUT", "/api/profile/llm", {"choices": {"Organizations": choice}})
     if saved and "error" in saved:
         print("выбор модели:", choice, saved["error"])
