@@ -7,7 +7,7 @@ import type { PageType } from "../dom/page-type";
 import { toServerQuestions } from "../questions/fill";
 import { isEmployerPage, isPageOf, isQueueFailure, isSignInPage, pickNext, QUEUE_FAIL_LIMIT, responseUrl, toStatusReport, type QueueItem } from "../queue/queue-mode";
 import { extractVacancyInfo } from "./vacancy-info";
-import { reportDailyLimit, stopQueue, type PageStep, type StepContext } from "./step-context";
+import { markSubmitted, reportDailyLimit, stopQueue, type PageStep, type StepContext } from "./step-context";
 
 // Режим «из очереди»: следующая одобренная вакансия с backend → страница отклика → исход на сервер → следующая
 export class QueueStep implements PageStep {
@@ -123,16 +123,11 @@ export class QueueStep implements PageStep {
     }
     if (!isPageOf(nav.url(), current.id) && !state.queueOpened) {
       // Страница загрузилась раньше перехода к текущей вакансии (её открыл hh.ru после прошлого отклика) — открыть форму
-      state.queueOpened = true;
-      await this.ctx.persist();
-      nav.go(responseUrl(current.id));
+      await this.openForm(current);
       return;
     }
     if (isSignInPage(nav.url())) {
-      // Слетел вход: hh.ru ведёт на регистрацию (#75). Причина — явно, в панели и в Telegram (#95); отклик остаётся в очереди
-      stopQueue(this.ctx, `Нет входа в hh.ru: вместо формы отклика "${current.title}" открылась страница входа — очередь остановлена, статус не менялся. Войдите в hh.ru и запустите очередь снова`);
-      void this.ctx.backend.reportEvent("SignedOut", `Остановлено на "${current.title}"`);
-      await this.ctx.persist();
+      await this.stopSignedOut(current);
       return;
     }
     if (!isPageOf(nav.url(), current.id) && isEmployerPage(nav.url())) {
@@ -149,17 +144,7 @@ export class QueueStep implements PageStep {
       return;
     }
 
-    const info = extractVacancyInfo();
-    const vacancy: Vacancy = {
-      ...info,
-      title: current.title || info.title,
-      company: current.company || info.company,
-      link: nav.url(),
-      resume: current.resume ?? undefined,
-      resumeMatch: current.resumeMatch,
-      letter: current.letter,
-      answers: current.answers,
-    };
+    const vacancy = this.vacancyOf(current);
     panel.setStep(`Очередь: отклик на "${vacancy.title}"`);
 
     const { closed, responses } = await this.checkOnHh(current);
@@ -213,6 +198,99 @@ export class QueueStep implements PageStep {
     await this.finish(current, result, vacancy.resume, responses);
   }
 
+  private vacancyOf(current: QueueItem): Vacancy {
+    const info = extractVacancyInfo();
+    return {
+      ...info,
+      title: current.title || info.title,
+      company: current.company || info.company,
+      link: this.ctx.nav.url(),
+      resume: current.resume ?? undefined,
+      resumeMatch: current.resumeMatch,
+      letter: current.letter,
+      answers: current.answers,
+    };
+  }
+
+  // Слетел вход: hh.ru ведёт на регистрацию (#75). Причина — явно, в панели и в Telegram (#95); отклик остаётся в очереди
+  private async stopSignedOut(current: QueueItem): Promise<void> {
+    stopQueue(this.ctx, `Нет входа в hh.ru: вместо формы отклика "${current.title}" открылась страница входа — очередь остановлена, статус не менялся. Войдите в hh.ru и запустите очередь снова`);
+    void this.ctx.backend.reportEvent("SignedOut", `Остановлено на "${current.title}"`);
+    await this.ctx.persist();
+  }
+
+  // Единственный переход к вакансии. Перед ним — проверка, не отправит ли hh.ru отклик сам при открытии страницы (#201):
+  // в пробном режиме такая страница не открывается никогда, а если проверить не вышло — тоже
+  private async openForm(item: QueueItem): Promise<void> {
+    const { state, config, logger, nav } = this.ctx;
+    const mine = () => state.queueRunning && state.queueCurrent?.id === item.id;
+    const probe = await this.ctx.probe.check(item.id);
+    // Пока шёл запрос, очередь могли остановить или перезапустить
+    if (!mine() || (await this.stoppedByCaptcha())) return;
+
+    if (probe.state === "signin") {
+      await this.stopSignedOut(item);
+      return;
+    }
+    if (config.queueDryRun && probe.state !== "form") {
+      if (probe.state === "captcha") {
+        stopQueue(this.ctx, `Пробный режим: hh.ru просит капчу — очередь остановлена, "${item.title}" не открыта. Решите капчу на hh.ru и запустите очередь снова`);
+        await this.ctx.persist();
+        return;
+      }
+      if (probe.state === "quick") {
+        logger.log(`Пробный режим: "${item.title}" не открываю — hh.ru отправил бы резюме сразу, без формы`, "warn");
+        await this.finish(item, "dry_run");
+        return;
+      }
+      logger.log(`Пробный режим: "${item.title}" не открываю — не удалось узнать, не отправит ли hh.ru отклик сам (${probe.error})`, "warn");
+      await this.finish(item, "skipped");
+      return;
+    }
+
+    if (probe.state === "quick") {
+      if (item.resumeChoice) {
+        logger.log(`"${item.title}": hh.ru отправил бы отклик без формы и сам выбрал резюме — не открываю, откликнитесь вручную`, "warn");
+        await this.finish(item, "quick");
+        return;
+      }
+      // Формы не будет: архив и число откликов проверяются до открытия
+      const { closed, responses } = await this.checkOnHh(item);
+      if (!mine()) return;
+      if (closed) {
+        await this.finish(item, closed);
+        return;
+      }
+      item.quick = true;
+      item.responses = responses;
+      // Пробный режим могли включить, пока шла проверка: страница отправила бы отклик
+      if (config.queueDryRun) {
+        await this.finish(item, "dry_run");
+        return;
+      }
+      logger.log(`"${item.title}": hh.ru отправляет резюме сразу, без формы — открываю, письмо приложу вдогонку`, "warn");
+      state.queueCurrent = item;
+      state.queueOpened = true;
+      await markSubmitted(this.ctx);
+      // Последняя проверка — вплотную к переходу
+      if (!mine()) return;
+      nav.go(responseUrl(item.id));
+      return;
+    }
+
+    if (probe.state === "unknown")
+      logger.log(`"${item.title}": не удалось узнать, есть ли форма отклика (${probe.error}) — открываю как обычно`, "warn");
+    state.queueOpened = true;
+    await this.ctx.persist();
+    // Пробный режим, включённый после проверки, открывать форму не мешает; неизвестную страницу — мешает
+    if (!mine()) return;
+    if (config.queueDryRun && probe.state !== "form") {
+      await this.finish(item, "skipped");
+      return;
+    }
+    nav.go(responseUrl(item.id));
+  }
+
   // Форма архивной вакансии открывается как обычно (проверено 2026-11-10): признак — только на странице вакансии.
   // Архив закрывает только явный признак; ошибка проверки — отклик идёт как обычно.
   // Закрытая hh.ru вакансия (403 при открытой главной, #99) — тоже без «Отправить»: hh.ru ответил бы ошибкой
@@ -235,7 +313,8 @@ export class QueueStep implements PageStep {
 
   // «Отправить» уже нажата, и hh.ru загрузил новую страницу раньше, чем пришёл исход (#52): отклик, скорее всего, ушёл
   private async resumeSubmitted(current: QueueItem): Promise<void> {
-    const result = await waitSubmitted(() => this.ctx.captcha.consumeHit());
+    // Без формы hh.ru отправляет отклик уже после загрузки страницы — ждём дольше
+    const result = await waitSubmitted(() => this.ctx.captcha.consumeHit(), current.quick ? QUICK_WAIT_MS : undefined);
     if (result === "limit") {
       await this.stopByHhLimit(current);
       return;
@@ -245,7 +324,9 @@ export class QueueStep implements PageStep {
       await this.ctx.persist();
       return;
     }
-    this.ctx.logger.log(`После «Отправить» загрузилась новая страница: "${current.title}" — ${result === "success" ? "отклик подтверждён" : "не подтверждён, проверить вручную"}`, "warn");
+    const what = current.quick ? "Отклик без формы" : "После «Отправить» загрузилась новая страница";
+    this.ctx.logger.log(`${what}: "${current.title}" — ${result === "success" ? "отклик подтверждён" : "не подтверждён, проверить вручную"}`, "warn");
+    if (current.quick && result === "success") await this.ctx.pipeline.addLateLetter(this.vacancyOf(current));
     await this.finish(current, result, undefined, current.responses);
   }
 
@@ -282,7 +363,7 @@ export class QueueStep implements PageStep {
   }
 
   private async openNext(): Promise<void> {
-    const { state, panel, logger, backend, limit, nav, config } = this.ctx;
+    const { state, panel, logger, backend, limit, config } = this.ctx;
     if (await this.stoppedByCaptcha()) return;
     if (config.queueRunLimit > 0 && state.queueRunApplied >= config.queueRunLimit) {
       stopQueue(this.ctx, `Лимит запуска: отправлено ${state.queueRunApplied} из ${config.queueRunLimit}`);
@@ -321,6 +402,7 @@ export class QueueStep implements PageStep {
       next.resumeMatch = resumes.resumes.find((r) => r.name === next.resume)?.match;
       if (!next.resumeMatch)
         logger.log(`Резюме «${next.resume}» нет на сервере — оставлю выбранное hh.ru`, "warn");
+      next.resumeChoice = resumes.resumes.length > 1;
     }
 
     state.queueCurrent = next;
@@ -332,9 +414,7 @@ export class QueueStep implements PageStep {
     await pauseBetween(RANGES.nextVacancy);
     // Пока ждали, режим могли остановить кнопкой или могла появиться капча
     if (!state.queueRunning || (await this.stoppedByCaptcha())) return;
-    state.queueOpened = true;
-    await this.ctx.persist();
-    nav.go(responseUrl(next.id));
+    await this.openForm(next);
   }
 
   // Переход увёл бы со страницы капчи, а решить её должен человек (#78): следующая вакансия не открывается, статусы не меняются
@@ -381,6 +461,8 @@ export class QueueStep implements PageStep {
       await this.openNext();
   }
 }
+
+const QUICK_WAIT_MS = 15000;
 
 const captchaAfterSubmit = (item: QueueItem) =>
   `Капча после нажатия «Отправить»: отклик на "${item.title}" мог уйти, статус не менялся — решите капчу, проверьте отклик на hh.ru и запустите очередь снова`;

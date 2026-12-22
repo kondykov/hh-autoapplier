@@ -63,6 +63,19 @@ it("сохраняет черновик, ответ, раскрытие и фо�
   expect(current.value).toBe("Новое письмо");
 });
 
+// #202: и вариант, и свой текст к нему переживают обновление, поле текста остаётся видимым
+it("сохраняет выбранный «Свой вариант» и его текст", async () => {
+  const questions = [{ type: "Radio", question: "Откуда?", options: ["Друзья", "Свой вариант"], answer: ["Друзья"], ownOption: "Свой вариант" }];
+  const refresh = await mountReview(vi.fn().mockResolvedValueOnce(json([{ ...vacancy, questions }])).mockResolvedValueOnce(json([{ ...vacancy, questions, score: 70 }])));
+  document.querySelector<HTMLSelectElement>("#answer-42-0")!.value = "Свой вариант";
+  document.querySelector<HTMLTextAreaElement>("#answer-42-0-own")!.value = "с конференции";
+
+  await refresh(new AbortController().signal);
+  expect(document.querySelector<HTMLSelectElement>("#answer-42-0")!.value).toBe("Свой вариант");
+  const own = document.querySelector<HTMLTextAreaElement>("#answer-42-0-own")!;
+  expect([own.value, own.hidden]).toEqual(["с конференции", false]);
+});
+
 // #186: живое обновление по другому полю не предлагает «версию с сервера» с тем же старым письмом
 it("не предлагает письмо с сервера, если на сервере изменилось другое поле", async () => {
   const initial = { ...vacancy, coverLetter: "Письмо A" };

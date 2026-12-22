@@ -68,6 +68,13 @@ const questionnaireBlock = `
   <div data-qa="task-body"><div data-qa="task-question"><p>${QUESTIONS.salary}</p></div>
     <div data-qa="textarea-wrapper"><div data-qa="textarea-native-wrapper"><textarea name="task_3_text" type="textarea" rows="4"></textarea><pre></pre></div></div></div>`;
 
+// Пункт «Свой вариант» — по скриптам hh.ru 2026-12-22, вживую не снимался: поле есть в разметке и до выбора пункта
+export const OWN_QUESTION = "Откуда вы о нас узнали?";
+export const ownQuestionBlock = (type: "radio" | "checkbox", label = "Свой вариант") => `
+  <div data-qa="task-body"><div data-qa="task-question">${OWN_QUESTION}</div><div>
+    ${option("task_4", type, "41", "От друзей")}${option("task_4", type, "42", "Из рекламы")}${option("task_4", type, "open", label)}
+    <div class="task-option-text task-option-text_hidden"><textarea name="task_4_text"></textarea></div></div></div>`;
+
 // Страница /applicant/vacancy_response
 export function renderResponsePage(o: FormOptions = {}): void {
   document.body.innerHTML = `<main id="form">${body(o)}</main>`;

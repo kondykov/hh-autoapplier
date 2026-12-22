@@ -1,4 +1,4 @@
-import { SELECTORS } from "../core/selectors";
+import { readInitialState } from "../dom/initial-state";
 import { isEmployerPage } from "../queue/queue-mode";
 
 // Признак архива со страницы вакансии (#70). Форма отклика архивной вакансии открывается как обычно — с резюме,
@@ -27,17 +27,12 @@ export interface ArchiveChecker {
 
 // Архив — только явное status.archived === true у той же вакансии; всё остальное — не архив или «не знаю»
 export function parseArchiveState(html: string, id: string): ArchiveCheck {
-  const doc = new DOMParser().parseFromString(html, "text/html");
-  const el = doc.querySelector<HTMLTemplateElement>(SELECTORS.pageInitialState);
-  // В браузере текст шаблона лежит в content, а не в самом элементе
-  const json = el?.content?.textContent || el?.textContent;
-  if (!json) return { state: "unknown", error: "на странице нет данных" };
-
   let vacancy: { vacancyId?: unknown; status?: { archived?: unknown } } | undefined;
-  let state: PageState | undefined;
+  let state: PageState | null;
   try {
-    state = JSON.parse(json) as PageState;
-    vacancy = state?.vacancyView?.vacancyFull?.vacancy as typeof vacancy;
+    state = readInitialState<PageState>(html);
+    if (!state) return { state: "unknown", error: "на странице нет данных" };
+    vacancy = state.vacancyView?.vacancyFull?.vacancy as typeof vacancy;
   } catch {
     return { state: "unknown", error: "данные страницы не разобраны" };
   }

@@ -3,6 +3,7 @@ import type { AutoReply, ReportResult } from "../src/api/client";
 import { API_VERSION, type ServerVersionResult } from "../src/api/version";
 import type { ArchiveCheck } from "../src/apply/archive-check";
 import type { ApplyResult } from "../src/apply/pipeline";
+import type { ResponseProbe } from "../src/apply/response-probe";
 import { DEFAULT_CONFIG, type AppConfig } from "../src/core/config";
 import { DailyLimit } from "../src/core/daily-limit";
 import { AppState, StateRepository, type Vacancy } from "../src/core/state";
@@ -15,6 +16,7 @@ import { SearchStep } from "../src/pages/search-step";
 import { pickStep, type StepContext } from "../src/pages/step-context";
 import { toStatusReport, type QueueItem } from "../src/queue/queue-mode";
 import type { ImportCard } from "../src/search/vacancy-collector";
+import { renderDelivered } from "./fixtures/delivered-page";
 import { renderResponsePage } from "./fixtures/response-form";
 
 const item = (id: string): QueueItem => ({ id, title: `Вакансия ${id}`, company: "Acme", resume: ".NET" });
@@ -55,9 +57,11 @@ function context(opts: { url?: string; queue?: QueueItem[]; result?: ApplyResult
     },
     pipeline: {
       applyOnPage: vi.fn(async (_v: Vacancy) => opts.result ?? "success"),
+      addLateLetter: vi.fn(async (_v: Vacancy) => {}),
     },
     captcha: { waitUntilClear: vi.fn(async () => false), consumeHit: vi.fn(() => false) },
     archive: { check: vi.fn(async (_id: string): Promise<ArchiveCheck> => ({ state: "open" })) },
+    probe: { check: vi.fn(async (_id: string): Promise<ResponseProbe> => ({ state: "form" })) },
     nav: {
       url: () => url,
       go: vi.fn((to: string) => {
@@ -594,6 +598,125 @@ describe("QueueStep", () => {
     expect(env.ctx.state.queueRunning).toBe(false);
     expect(env.ctx.backend.reportStatus).not.toHaveBeenCalled();
     expect(await env.ctx.limit.isReached()).toBe(false);
+  });
+
+  describe("отклик без формы: hh.ru отправляет резюме при открытии страницы (#201)", () => {
+    const quickRun = (config: Partial<AppConfig> = { queueDryRun: false }, queue = [item("1"), item("2")]) => {
+      const env = context({ queue, config });
+      env.ctx.probe.check.mockImplementation(async (id) => ({ state: id === "1" ? "quick" : "form" }));
+      return { ...env, step: new QueueStep(env.ctx) };
+    };
+
+    it("пробный режим: страница не открывается, статус и лимит не меняются, очередь идёт дальше", async () => {
+      const { ctx, step, visited, messages } = quickRun({ queueDryRun: true });
+
+      await run(step.toggle());
+
+      expect(visited).toEqual([RESPONSE("2")]);
+      expect(ctx.backend.reportStatus).not.toHaveBeenCalled();
+      expect(await ctx.limit.count()).toBe(0);
+      expect(messages.join("\n")).toContain("отправил бы резюме сразу");
+    });
+
+    it("пробный режим: узнать не удалось — ни одна страница не открывается, после трёх подряд очередь стоит", async () => {
+      const { ctx, step, visited } = quickRun({ queueDryRun: true }, ["1", "2", "3", "4"].map(item));
+      ctx.probe.check.mockResolvedValue({ state: "unknown", error: "ответ 503" });
+
+      await run(step.toggle());
+
+      expect(visited).toEqual([]);
+      expect(ctx.probe.check).toHaveBeenCalledTimes(3);
+      expect(ctx.state.queueRunning).toBe(false);
+    });
+
+    it("пробный режим: капча — страница не открывается, очередь стоит", async () => {
+      const { ctx, step, visited, messages } = quickRun({ queueDryRun: true });
+      ctx.probe.check.mockResolvedValue({ state: "captcha" });
+
+      await run(step.toggle());
+
+      expect(visited).toEqual([]);
+      expect(ctx.state.queueRunning).toBe(false);
+      expect(messages.at(-1)).toContain("капчу");
+    });
+
+    it("пробный режим включили во время проверки — страница не открывается", async () => {
+      const { ctx, step, visited } = quickRun();
+      ctx.archive.check.mockImplementationOnce(async () => {
+        ctx.config.queueDryRun = true;
+        return { state: "open" };
+      });
+
+      await run(step.toggle());
+
+      expect(visited).toEqual([RESPONSE("2")]);
+      expect(await ctx.limit.count()).toBe(0);
+    });
+
+    it("нет входа — очередь стоит, владельцу сообщается", async () => {
+      const { ctx, step, visited } = quickRun();
+      ctx.probe.check.mockResolvedValue({ state: "signin" });
+
+      await run(step.toggle());
+
+      expect(visited).toEqual([]);
+      expect(ctx.state.queueRunning).toBe(false);
+      expect(ctx.backend.reportEvent).toHaveBeenCalledWith("SignedOut", expect.any(String));
+    });
+
+    it("боевой режим: отклик учтён до открытия, затем Applied и письмо вдогонку", async () => {
+      const { ctx, step, visited } = quickRun();
+      ctx.archive.check.mockResolvedValue({ state: "open", responses: 12 });
+      ctx.nav.go.mockImplementationOnce((to) => {
+        expect(ctx.state.queueSubmitted).toBe("1");
+        visited.push(to);
+      });
+
+      await run(step.toggle());
+      expect(visited).toEqual([RESPONSE("1")]);
+      expect(await ctx.limit.count()).toBe(1);
+      expect(ctx.state.queueRunApplied).toBe(1);
+
+      renderDelivered();
+      await run(step.resume());
+
+      expect(ctx.pipeline.applyOnPage).not.toHaveBeenCalled();
+      expect(ctx.pipeline.addLateLetter).toHaveBeenCalledTimes(1);
+      expect(ctx.backend.reportStatus).toHaveBeenCalledWith("1", { status: "Applied", reason: null, responses: 12 }, ".NET");
+      expect(await ctx.limit.count()).toBe(1);
+      document.body.innerHTML = "";
+    });
+
+    it("боевой режим: вакансия в архиве — страница не открывается", async () => {
+      const { ctx, step, visited } = quickRun();
+      ctx.archive.check.mockResolvedValue({ state: "archived" });
+
+      await run(step.toggle());
+
+      expect(visited).toEqual([RESPONSE("2")]);
+      expect(ctx.backend.reportStatus).toHaveBeenCalledWith("1", { status: "Skipped", reason: "вакансия в архиве" }, ".NET");
+    });
+
+    it("на сервере несколько резюме: какое уйдёт, неизвестно — не открывается, Skipped с причиной", async () => {
+      const { ctx, step, visited } = quickRun();
+      ctx.backend.getResumes.mockResolvedValue({ ok: true, resumes: [{ name: ".NET", match: "C# .NET" }, { name: "Go", match: "Go" }] });
+
+      await run(step.toggle());
+
+      expect(visited).toEqual([RESPONSE("2")]);
+      expect(ctx.backend.reportStatus).toHaveBeenCalledWith("1", { status: "Skipped", reason: expect.stringContaining("вручную") }, ".NET");
+      expect(await ctx.limit.count()).toBe(0);
+    });
+
+    it("боевой режим: узнать не удалось — открывается как раньше", async () => {
+      const { ctx, step, visited } = quickRun();
+      ctx.probe.check.mockResolvedValue({ state: "unknown", error: "нет ответа" });
+
+      await run(step.toggle());
+
+      expect(visited).toEqual([RESPONSE("1")]);
+      expect(ctx.state.queueSubmitted).toBeNull();
+    });
   });
 
   describe("вакансия в архиве (#70)", () => {

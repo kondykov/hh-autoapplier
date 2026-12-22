@@ -34,6 +34,7 @@ public static class QuestionnaireAnswering
         Ты помогаешь соискателю ответить на анкету работодателя при отклике на hh.ru.
         Ответь только JSON-объектом без пояснений вокруг: {"answers": [<ответ на вопрос 1>, <ответ на вопрос 2>, …]} — ровно по одному ответу на каждый вопрос, в том же порядке.
         Ответ на вопрос с одним вариантом — строка с текстом варианта дословно; с несколькими вариантами — массив строк с текстами вариантов дословно; на текстовый вопрос — строка по-русски, 1–3 предложения.
+        Вариант с пометкой «свой текст» выбирай, только если готовые варианты не подходят: ответ — название варианта, двоеточие и сам текст, без текста нельзя.
         Вопросы на знания (тест) — выбери правильный вариант.
         Вопросы о кандидате — отвечай только по резюме, профилю кандидата и пожеланиям: не выдумывай опыт, проекты, ссылки и цифры.
         Годы, стаж, проценты и другие цифры — только дословно как в резюме и профиле, иначе без цифр.
@@ -91,22 +92,24 @@ public static class QuestionnaireAnswering
                 _ => "текст",
             };
             text.AppendLine($"{i + 1}. [{kind}] {EmployerData.Escape(q.Text)}");
-            foreach (var option in q.Options)
-                text.AppendLine($"   - {EmployerData.Escape(option)}");
+            foreach (var option in q.Choices)
+                text.AppendLine($"   - {EmployerData.Escape(option)}{(option == q.OwnOption ? " (свой текст)" : "")}");
         }
 
         return text.AppendLine(EmployerData.End).ToString();
     }
 
     // Текстовые ответы с цифрами не из фактов о кандидате: «ответ 3: 10 лет». Зарплата из пожеланий — факт только
-    // в ответе на вопрос о зарплате. Ответы на варианты не проверяются: их текст задал работодатель
+    // в ответе на вопрос о зарплате. Готовые варианты не проверяются: их текст задал работодатель;
+    // свой текст к варианту (#202) — как текстовый ответ
     public static IReadOnlyList<string> Problems(IReadOnlyList<VacancyQuestion> questions, IReadOnlyList<IReadOnlyCollection<string>> answers,
         string facts, FilterRules rules)
     {
         var problems = new List<string>();
         for (var i = 0; i < Math.Min(questions.Count, answers.Count); i++)
         {
-            if (questions[i].Type != QuestionType.Text)
+            var written = questions[i].Type == QuestionType.Text ? answers[i] : [.. answers[i].Select(questions[i].OwnText).OfType<string>()];
+            if (written.Count == 0)
                 continue;
 
             var known = facts;
@@ -114,7 +117,7 @@ public static class QuestionnaireAnswering
             if (rules.MinSalaryRub is { } min && SalaryQuestion.IsMatch(questions[i].Text))
                 known += $"\n{min}" + (min % 1000 == 0 ? $"\n{min / 1000}" : "");
 
-            var figures = FactFigures.Unsupported(string.Join("\n", answers[i]), known);
+            var figures = FactFigures.Unsupported(string.Join("\n", written), known);
             if (figures.Count > 0)
                 problems.Add($"ответ {i + 1}: {string.Join(", ", figures)}");
         }

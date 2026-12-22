@@ -24,7 +24,7 @@ public class SubmitQuestionnaireCommandHandler(
         List<VacancyQuestion> questions;
         try
         {
-            questions = command.Questions.Select(q => VacancyQuestion.Create(q.Question, q.Type, q.Options)).ToList();
+            questions = command.Questions.Select(q => VacancyQuestion.Create(q.Question, q.Type, q.Options, q.OwnOption)).ToList();
         }
         catch (DomainException e)
         {
