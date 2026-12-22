@@ -206,6 +206,8 @@ public class ReviewSection(
             {
                 var number = editable.IndexOf(i);
                 var label = number >= 0 ? $" (ответ {number + 1}{(draft is not null && draft[number + 1] != AnswerText(q) ? ", ✏️ поправлен" : "")})" : "";
+                if (q.Remembered)
+                    label += " · из сохранённых";
                 var shown = number >= 0 && draft is not null ? AnswerOf(draft[number + 1], q.Type) : q.Answer.ToList();
                 var answer = shown.Count > 0 ? string.Join("; ", shown) : "ответа нет";
                 text.Append($"\n{i + 1}. {B(Cut(q.Question, 200))}{E(label)}\n{E(Cut(answer, 500))}");

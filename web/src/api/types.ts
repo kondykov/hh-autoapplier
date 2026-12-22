@@ -27,6 +27,15 @@ export interface Question {
   answer: string[];
   // Вариант из options, к которому нужен свой текст (#202): ответ на него — «Свой вариант: текст»
   ownOption?: string | null;
+  // Ответ из сохранённых (#205)
+  remembered?: boolean;
+}
+
+// Сохранённый ответ анкеты (#205); stale — срок вышел, не подставляется, пока не подтвердят
+export interface SavedAnswer extends Question {
+  id: number;
+  confirmedAt: string;
+  stale: boolean;
 }
 
 export interface Vacancy {

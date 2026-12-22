@@ -100,6 +100,12 @@ describe("Проверка", () => {
     expect(posts()[0].body).toEqual({ approve: true, coverLetter: "Моё письмо", answers: [["Три года"], ["Тверь"], ["C#", "Go"]] });
   });
 
+  it("сохранённый ответ помечен (#205)", async () => {
+    const text = { type: "Text", options: [], answer: ["Да"] };
+    await open({ ...vacancy, questions: [{ ...text, question: "Город?", remembered: true }, { ...text, question: "Опыт?" }] });
+    expect([...document.querySelectorAll(".reason")].map((r) => r.textContent.includes("Из сохранённых"))).toEqual([true, false]);
+  });
+
   describe("свой текст к варианту (#202)", () => {
     const options = ["Друзья", "Свой вариант"];
     const own = () => document.querySelector<HTMLTextAreaElement>("#answer-42-0-own")!;

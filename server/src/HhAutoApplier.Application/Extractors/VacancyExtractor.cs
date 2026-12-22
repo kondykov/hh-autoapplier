@@ -50,7 +50,7 @@ public class VacancyExtractor : IExtractor<JobApplication, VacancyDto>
             CoverLetter = source.CoverLetter,
             CoverLetterModel = source.CoverLetterModel,
             CoverLetterAt = source.CoverLetterAt,
-            Questions = source.Questions.Select(q => new VacancyQuestionDto(q.Text, q.Type, q.Choices, q.Answer, q.OwnOption)).ToList(),
+            Questions = source.Questions.Select(q => new VacancyQuestionDto(q.Text, q.Type, q.Choices, q.Answer, q.OwnOption, q.Remembered == true)).ToList(),
             History = source.History.Select(e => new ApplicationEventDto(e.At, e.From, e.To, e.Reason)).ToList(),
             HiddenAt = source.HiddenAt,
             Dismissed = source.Dismissed,

@@ -26,6 +26,8 @@ public interface IAppDbContext
 
     DbSet<CandidateProfile> CandidateProfiles { get; }
 
+    DbSet<SavedAnswer> SavedAnswers { get; }
+
     DbSet<LlmCall> LlmCalls { get; }
 
     DbSet<UserLlmSettings> UserLlmSettings { get; }

@@ -21,6 +21,7 @@ public class AnswerQuestionnairesCommandHandler(
     Notifier notifier,
     LlmPipelineGate gate,
     LlmUserQuota quota,
+    AnswerMemory memory,
     ILogger<AnswerQuestionnairesCommandHandler> logger
 ) : ICommandHandler<AnswerQuestionnairesCommand, AnswerQuestionnairesResult>
 {
@@ -49,8 +50,11 @@ public class AnswerQuestionnairesCommandHandler(
         string? stoppedBy = null;
         foreach (var application in waiting)
         {
+            // Сохранённые ответы на такие же вопросы (#205): известны все — LLM не нужна
+            var remembered = await memory.RecallAsync(application, ct);
+            var complete = remembered.Count == application.Questions.Count;
             // Доля кончилась за этот проход: анкета ждёт следующих суток
-            if (usage.IsExhausted(application.UserId))
+            if (!complete && usage.IsExhausted(application.UserId))
                 continue;
 
             var resume = application.ResumeProfile is { } name ? resumes.GetValueOrDefault((application.UserId, name)) : null;
@@ -61,10 +65,10 @@ public class AnswerQuestionnairesCommandHandler(
 
             // Цифры текстовых ответов не из фактов — одна повторная попытка с замечанием, потом на ручную проверку (#58)
             var request = first;
-            IReadOnlyList<IReadOnlyCollection<string>>? answers = null;
+            var answers = complete ? Merge(application.Questions.Count, null, remembered) : null;
             IReadOnlyList<string> problems = [];
             string? incomplete = null;
-            for (var attempt = 1; attempt <= MaxAttempts; attempt++)
+            for (var attempt = 1; !complete && attempt <= MaxAttempts; attempt++)
             {
                 // На повтор доли не хватило — ответы первой попытки с замечаниями идут на ручную проверку
                 if (!usage.TryTake(application.UserId))
@@ -88,7 +92,11 @@ public class AnswerQuestionnairesCommandHandler(
 
                 answers = QuestionnaireAnswering.Parse(result.Content);
                 incomplete = answers is null ? null : QuestionnaireAnswering.Incomplete(application.Questions, answers);
-                problems = answers is null || incomplete is not null ? [] : QuestionnaireAnswering.Problems(application.Questions, answers, facts, rules);
+                // Анкету LLM видит целиком: вопросы бывают связаны. Одобренное человеком важнее её ответа
+                if (answers is not null && incomplete is null)
+                    answers = Merge(application.Questions.Count, answers, remembered);
+                problems = answers is null || incomplete is not null ? []
+                    : QuestionnaireAnswering.Problems(application.Questions, answers, facts, rules, remembered.Keys.ToList());
                 var error = answers is null ? LlmCall.Unparsed
                     : incomplete is not null ? $"{QuestionnaireAnswering.IncompleteError}: {incomplete}"
                     : problems.Count > 0 ? $"{QuestionnaireAnswering.FiguresError}: {string.Join("; ", problems)}"
@@ -123,7 +131,7 @@ public class AnswerQuestionnairesCommandHandler(
                 try
                 {
                     application.AnswerQuestions(answers ?? throw new DomainException("ответ LLM не разобран"), clock.GetUtcNow(),
-                        reviewText: !rules.SkipReview, problems);
+                        reviewText: !rules.SkipReview, problems, remembered.Keys.ToList());
                 }
                 catch (DomainException e)
                 {
@@ -154,4 +162,8 @@ public class AnswerQuestionnairesCommandHandler(
         logger.LogInformation("Анкеты LLM: с ответами {Answered}, не разобрано {Failed}, ждут {Remaining}", answered, failed, remaining);
         return new QuestionnaireAnswersResultDto(answered, failed, remaining, stoppedBy);
     }
+
+    private static IReadOnlyList<IReadOnlyCollection<string>> Merge(int questions, IReadOnlyList<IReadOnlyCollection<string>>? answers,
+        IReadOnlyDictionary<int, IReadOnlyCollection<string>> remembered) =>
+        Enumerable.Range(0, questions).Select(i => remembered.TryGetValue(i, out var saved) ? saved : answers![i]).ToList();
 }

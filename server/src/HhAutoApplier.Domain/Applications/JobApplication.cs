@@ -401,20 +401,25 @@ public class JobApplication
     // Ответы LLM в порядке вопросов. Неполные или с несуществующим вариантом — DomainException, отклик остаётся ждать.
     // Решение владельца (#58, пересмотр решения 2026-10-25): текстовые ответы LLM пишет сама и они уходят работодателю
     // от имени кандидата (в том числе свой текст к варианту, #202) — на ручную проверку (Review), кроме поиска «без проверки» (reviewText = false); ответы только
-    // вариантами — сразу в очередь. problems — цифры не из фактов после повторной попытки: на проверку всегда
+    // вариантами — сразу в очередь. problems — цифры не из фактов после повторной попытки: на проверку всегда.
+    // remembered — номера вопросов (с 0) с ответами из сохранённых (#205); порядок проверки тот же: одобренный текст
+    // видит человек, прежде чем он уйдёт другому работодателю
     public void AnswerQuestions(IReadOnlyList<IReadOnlyCollection<string>> answers, DateTimeOffset at, bool reviewText,
-        IReadOnlyCollection<string>? problems = null)
+        IReadOnlyCollection<string>? problems = null, IReadOnlyCollection<int>? remembered = null)
     {
         if (Status != VacancyStatus.Questionnaire)
             throw new DomainException($"Ответы на анкету возможны только в статусе Questionnaire, сейчас {Status}");
 
         Questions = Answered(answers);
+        foreach (var i in remembered ?? [])
+            Questions[i].MarkRemembered();
+        var source = Questions.All(q => q.Remembered == true) ? "сохранённые ответы" : "ответы LLM";
         if (problems is { Count: > 0 })
             MoveTo(VacancyStatus.Review, $"анкета: проверить — {string.Join("; ", problems)}", at);
         else if (reviewText && Questions.Any(q => q.Type == QuestionType.Text || q.HasOwnText))
-            MoveTo(VacancyStatus.Review, "анкета: проверить ответы LLM", at);
+            MoveTo(VacancyStatus.Review, $"анкета: проверить {source}", at);
         else
-            MoveTo(VacancyStatus.Queued, "анкета: ответы LLM", at);
+            MoveTo(VacancyStatus.Queued, $"анкета: {source}", at);
     }
 
     // LLM не ответила на все вопросы: решает человек. Одобрить — в очередь, расширение пришлёт анкету заново
