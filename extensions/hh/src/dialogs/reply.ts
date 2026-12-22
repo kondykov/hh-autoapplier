@@ -22,20 +22,27 @@ async function waitFor<T>(probe: () => T | null | undefined, timeoutMs: number, 
   }
 }
 
+// Поле сообщения появилось. closed — вместо него предупреждение «переписка недоступна», ждать дальше незачем
+export async function waitForInput(timeoutMs: number = DELAYS.longWait): Promise<SendResult & { closed?: boolean }> {
+  const found = await waitFor(() => (qs(SELECTORS.chatInput) ? "input" : qs(SELECTORS.chatWarning) ? "closed" : null), timeoutMs);
+  if (found === "input") return { ok: true };
+  return { ok: false, closed: found === "closed", error: normalizeText(qs(SELECTORS.chatWarning)?.textContent) || "поле сообщения не найдено" };
+}
+
 // Сообщение в открытый чат hh.ru: вставить в поле и отправить (кнопкой или Enter). Ушло — поле очистилось
 export async function sendChatMessage(text: string, timeoutMs = DELAYS.longWait): Promise<SendResult> {
-  // Предупреждение «переписка недоступна» вместо поля — ждать дальше незачем
-  const found = await waitFor(() => qs<HTMLTextAreaElement>(SELECTORS.chatInput) ?? (qs(SELECTORS.chatWarning) ? ("closed" as const) : null), timeoutMs);
-  const input = found === "closed" ? null : found;
-  if (!input) {
-    const warning = normalizeText(qs(SELECTORS.chatWarning)?.textContent);
-    return { ok: false, error: warning || "поле сообщения не найдено" };
-  }
+  const ready = await waitForInput(timeoutMs);
+  if (!ready.ok) return { ok: false, error: ready.error };
+  const input = qs<HTMLTextAreaElement>(SELECTORS.chatInput)!;
 
   input.focus();
   setNativeValue(input, text);
-  const send = qs<HTMLButtonElement>(SELECTORS.chatSend);
-  if (send && !send.disabled) await humanClick(send);
+  // Кнопку hh.ru рисует после появления текста, не сразу
+  const send = await waitFor(() => {
+    const button = qs<HTMLButtonElement>(SELECTORS.chatSend);
+    return button && !button.disabled ? button : null;
+  }, DELAYS.short);
+  if (send) await humanClick(send);
   else input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", code: "Enter", keyCode: 13, bubbles: true, cancelable: true }));
 
   const cleared = await waitFor(() => (qs<HTMLTextAreaElement>(SELECTORS.chatInput)?.value ?? "") === "" || undefined, DELAYS.retryNext);

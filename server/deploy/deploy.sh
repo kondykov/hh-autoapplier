@@ -12,6 +12,11 @@ BACKUP_DIR="${BACKUP_DIR:-/var/backups/hh-autoapplier}"
 HEALTH_URL="${HEALTH_URL:-http://127.0.0.1:8080/health}"
 HEALTH_TIMEOUT="${HEALTH_TIMEOUT:-180}"
 VERSION_URL="${VERSION_URL:-http://127.0.0.1:8080/api/version}"
+# Дампы перед выкатом (#183): последние KEEP_DEPLOY_DUMPS остаются всегда, остальные — KEEP_DEPLOY_DAYS дней
+KEEP_DEPLOY_DUMPS="${KEEP_DEPLOY_DUMPS:-10}"
+KEEP_DEPLOY_DAYS="${KEEP_DEPLOY_DAYS:-30}"
+# Сколько дней хранить логи API прежних выкатов (#184)
+KEEP_API_LOGS_DAYS="${KEEP_API_LOGS_DAYS:-30}"
 DEPLOY_REF="${DEPLOY_REF:-master}"
 DEPLOY_BACKUP="${DEPLOY_BACKUP:-true}"
 CI_WORKFLOW=".github/workflows/ci.yml"
@@ -105,6 +110,15 @@ backup_db() {
   echo "Бэкап БД: $file"
 }
 
+# Только свои файлы и только после успешного выката; дата в имени, поэтому порядок по имени — порядок по времени.
+# Ошибка уборки выкат не портит
+prune_deploy_dumps() {
+  find "$BACKUP_DIR" -maxdepth 1 -type f -name 'hhapplier-deploy-*.dump' -printf '%f\n' | sort -r | tail -n +"$((KEEP_DEPLOY_DUMPS + 1))" \
+    | while IFS= read -r name; do
+        find "$BACKUP_DIR" -maxdepth 1 -type f -name "$name" -mtime +"$KEEP_DEPLOY_DAYS" -printf 'Удалён старый дамп: %f\n' -delete
+      done || echo "::warning::Старые дампы не убраны" >&2
+}
+
 # COMPOSE_FILE в server/.env (читается только эта строка) должен ссылаться на файлы, которые есть в выкатываемом
 # коммите. Иначе docker compose упадёт уже после checkout: так было бы с docker-compose.vpn-happ.yml, удалённым в #84.
 # Проверяем до бэкапа, пока сервер не менялся
@@ -177,6 +191,20 @@ roll_out() {
   check_version "$sha"
 }
 
+# Выкат пересоздаёт контейнер, и его логи с журналом запросов (#184) пропадают: сохраняем до выката.
+# Ошибка здесь выкат не останавливает
+save_api_logs() {
+  local file
+  file="$BACKUP_DIR/api-logs-$(date +%Y%m%d-%H%M%S)-${before:0:7}.log.gz"
+  if (umask 077 && mkdir -p "$BACKUP_DIR" && compose logs --no-color --no-log-prefix --timestamps api </dev/null 2>/dev/null | gzip >"$file"); then
+    echo "Логи API до выката: $file"
+  else
+    rm -f "$file"
+    echo "::warning::Логи API до выката не сохранены" >&2
+  fi
+  find "$BACKUP_DIR" -maxdepth 1 -type f -name 'api-logs-*.log.gz' -mtime +"$KEEP_API_LOGS_DAYS" -delete || true
+}
+
 # Контейнер при откате пересоздаётся и его логи пропадают, а в Actions их выводить нельзя
 save_failure_logs() {
   local file
@@ -197,9 +225,11 @@ echo "Было: $before, выкатываем: $target ($DEPLOY_REF)"
 check_ci "$target"
 check_compose_files "$target"
 if [[ "$DEPLOY_BACKUP" == true ]]; then backup_db; else backup_file="отключён"; fi
+save_api_logs
 
 if roll_out "$target"; then
   outcome="Успех"
+  prune_deploy_dumps
   exit 0
 fi
 

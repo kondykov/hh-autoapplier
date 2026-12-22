@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using HhAutoApplier.Application.Commands.Vacancies;
 using HhAutoApplier.Application.Llm;
 using HhAutoApplier.Domain.Vacancies;
 using Microsoft.EntityFrameworkCore;
@@ -33,6 +34,108 @@ public class ApiTests(ApiFactory factory) : IAsyncLifetime
             .Select(item => item.DuplicateOfVacancyId).SingleAsync()));
         Assert.Equal(HttpStatusCode.Conflict, (await api.PostAsJsonAsync("/api/vacancies/502/status", new { status = "Queued" })).StatusCode);
     }
+    // #158: гибрид и смешанный формат в разных городах — один отклик; только офис и другой формат не склеиваются
+    [Fact]
+    public async Task Collect_HybridInSeveralCities_IsOneApplication()
+    {
+        var api = factory.CreateApiClient();
+        (await api.PutAsJsonAsync("/api/searches", new { name = "hybrid", query = "dotnet" })).EnsureSuccessStatusCode();
+        (string Id, string Region, string Format)[] cards =
+        [
+            ("511", "Москва", "Гибрид"), ("512", "Тверь", "Гибрид"), ("513", "Казань", "Удалённо"),
+            ("514", "Москва", "На месте работодателя, Удалённо"), ("515", "Тверь", "На месте работодателя, Удалённо"),
+            ("516", "Москва", "На месте работодателя"), ("517", "Тверь", "На месте работодателя"),
+        ];
+        foreach (var (id, region, format) in cards)
+        {
+            factory.Source.Add(id, "Backend C# разработчик", "Разработка на .NET и PostgreSQL");
+            factory.Source.RegionalCards[id] = (region, format);
+        }
+
+        (await api.PostAsync("/api/collect", null)).EnsureSuccessStatusCode();
+
+        var originals = await factory.WithDbAsync(db => db.JobApplications.ToDictionaryAsync(a => a.VacancyId, a => a.DuplicateOfVacancyId));
+        Assert.Equal(("511", "514"), (originals["512"], originals["515"]));
+        Assert.All(new[] { "511", "513", "514", "516", "517" }, id => Assert.Null(originals[id]));
+    }
+
+    // #97: правило «не больше N откликов» — новые отсеиваются, ждущие уходят из очереди, когда вакансия набрала больше; решение человека важнее
+    [Fact]
+    public async Task Collect_MaxResponses_SkipsCrowded_ButKeepsConfirmedByUser()
+    {
+        var api = factory.CreateApiClient();
+        (await api.PutAsJsonAsync("/api/searches", new { name = "crowd", query = "dotnet", rules = new { maxResponses = 100 } })).EnsureSuccessStatusCode();
+        foreach (var id in new[] { "521", "522", "523" })
+            factory.Source.Add(id, $"C# разработчик {id}", $"Разработка на .NET {id}");
+        (factory.Source.SearchResponses["521"], factory.Source.SearchResponses["522"]) = (100, 101);
+        async Task<JsonElement> Get(string id) => (await api.GetFromJsonAsync<JsonElement>("/api/vacancies"))
+            .EnumerateArray().Single(item => item.GetProperty("id").GetString() == id);
+
+        (await api.PostAsync("/api/collect", null)).EnsureSuccessStatusCode();
+        Assert.Equal("Queued", (await Get("521")).GetProperty("status").GetString());
+        Assert.Equal("Queued", (await Get("523")).GetProperty("status").GetString());
+        var crowded = await Get("522");
+        Assert.Equal(("Skipped", "откликов 101, больше 100"), (crowded.GetProperty("status").GetString(), crowded.GetProperty("statusReason").GetString()));
+
+        // Человек вернул 522 в очередь; 521 тем временем набрала больше предела
+        (await api.PostAsJsonAsync("/api/vacancies/522/status", new { status = "Queued" })).EnsureSuccessStatusCode();
+        (factory.Source.SearchResponses["521"], factory.Source.SearchResponses["522"]) = (600, 700);
+        (await api.PostAsync("/api/collect", null)).EnsureSuccessStatusCode();
+
+        var grown = await Get("521");
+        Assert.Equal(("Skipped", "откликов 600, больше 100"), (grown.GetProperty("status").GetString(), grown.GetProperty("statusReason").GetString()));
+        Assert.Equal((100, 600), (grown.GetProperty("responsesAtCollect").GetInt32(), grown.GetProperty("responsesNow").GetInt32()));
+        Assert.Equal("Queued", (await Get("522")).GetProperty("status").GetString());
+    }
+
+    // #94: отклик на сайте работодателя — в «Отсеянные» с причиной, без оценки; переоценка причину не снимает
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Collect_ExternalResponse_IsSkippedWithReason(bool seenInSearch)
+    {
+        var api = factory.CreateApiClient();
+        (await api.PutAsJsonAsync("/api/searches", new { name = "external", query = "dotnet" })).EnsureSuccessStatusCode();
+        factory.Source.Add("541", "C# разработчик", "Разработка на .NET");
+        (seenInSearch ? factory.Source.ExternalCards : factory.Source.ExternalPages).Add("541");
+
+        (await api.PostAsync("/api/collect", null)).EnsureSuccessStatusCode();
+        async Task<(string?, string?)> State()
+        {
+            var v = Assert.Single((await api.GetFromJsonAsync<JsonElement>("/api/vacancies")).EnumerateArray());
+            return (v.GetProperty("status").GetString(), v.GetProperty("statusReason").GetString());
+        }
+        Assert.Equal(("Skipped", "отклик только на сайте работодателя"), await State());
+        Assert.Equal(seenInSearch ? 0 : 1, factory.Source.DetailsLoaded);
+
+        factory.Llm.Configured = true;
+        (await api.PostAsync("/api/vacancies/541/reevaluate", null)).EnsureSuccessStatusCode();
+        Assert.Equal(("Skipped", "отклик только на сайте работодателя"), await State());
+        Assert.Equal(0, factory.Llm.Calls);
+    }
+
+    // #161: выдача длиннее предела источника листается по частям, но не чаще раза в сутки
+    [Fact]
+    public async Task Collect_MoreThanSourceLimit_GoesByParts_OnceADay()
+    {
+        var api = factory.CreateApiClient();
+        (await api.PutAsJsonAsync("/api/searches", new { name = "long", query = "dotnet" })).EnsureSuccessStatusCode();
+        factory.Source.Add("531", "C# разработчик", "Первая страница");
+        factory.Source.Add("532", "Старший C# разработчик", "Видно только по частям");
+        factory.Source.OnlyInPart["532"] = "1";
+        factory.Source.Total = 2000;
+        (await api.PostAsync("/api/collect", null)).EnsureSuccessStatusCode();
+        Assert.Empty(factory.Source.PartsRequested);
+
+        factory.Source.Total = 2001;
+        (await api.PostAsync("/api/collect", null)).EnsureSuccessStatusCode();
+        Assert.Equal(["0:0", "0:1", "1:0", "1:1"], factory.Source.PartsRequested);
+        Assert.True(await factory.WithDbAsync(db => db.JobApplications.AnyAsync(a => a.VacancyId == "532")));
+
+        (await api.PostAsync("/api/collect", null)).EnsureSuccessStatusCode();
+        Assert.Equal(4, factory.Source.PartsRequested.Count);
+    }
+
     // #161: выдача листается блоками дальше 20 страниц, пока не кончится, но не дальше предела
     [Fact]
     public async Task Collect_PagesPastFirstBlock_UntilResultsEnd()
@@ -48,6 +151,28 @@ public class ApiTests(ApiFactory factory) : IAsyncLifetime
         Assert.Contains("825", ids);
         Assert.Contains("839", ids);
         Assert.DoesNotContain("840", ids);
+    }
+
+    // #176: у каждой страницы выдачи свой контекст — резюме, добавленное во время прохода, участвует в оценке со следующей страницы
+    [Fact]
+    public async Task Collect_ResumeSavedDuringPass_IsUsedOnNextPage()
+    {
+        var api = factory.CreateApiClient();
+        (await api.PutAsJsonAsync("/api/searches", new { name = "steps", query = "cobol" })).EnsureSuccessStatusCode();
+        factory.Source.Add("901", "Cobol разработчик", "Банк");
+        factory.Source.Add("902", "Cobol программист", "Страхование", page: 1);
+        factory.Source.WhileLoadingDetails = async id =>
+        {
+            if (id == "901")
+                (await api.PutAsJsonAsync("/api/resumes", new { name = "Cobol", match = "Cobol", keywords = new[] { "cobol" } })).EnsureSuccessStatusCode();
+        };
+
+        (await api.PostAsync("/api/collect", null)).EnsureSuccessStatusCode();
+
+        var list = (await api.GetFromJsonAsync<JsonElement>("/api/vacancies?take=200")).EnumerateArray().ToList();
+        string? Resume(string id) => list.Single(v => v.GetProperty("id").GetString() == id).GetProperty("resumeProfile").GetString();
+        Assert.NotEqual("Cobol", Resume("901"));
+        Assert.Equal("Cobol", Resume("902"));
     }
 
     [Theory]
@@ -83,8 +208,8 @@ public class ApiTests(ApiFactory factory) : IAsyncLifetime
         Assert.Equal("Skipped", twin.GetProperty("status").GetString());
         Assert.Contains("701", twin.GetProperty("statusReason").GetString());
 
-        // Новая публикация того же текста — сразу пропуск, без оценки
-        factory.Source.Add("703", "Backend C# разработчик", "Разработка на .NET и PostgreSQL в команде платежей");
+        // Новая публикация того же текста — сразу пропуск, без оценки; пробелы и регистр описания не важны (#177)
+        factory.Source.Add("703", "Backend C# разработчик", " разработка на .NET  и\nPostgreSQL в команде Платежей ");
         factory.Source.RegionalCards["703"] = ("Тверь", "Гибрид");
         (await api.PostAsync("/api/collect", null)).EnsureSuccessStatusCode();
         var repost = await Get("703");
@@ -93,6 +218,29 @@ public class ApiTests(ApiFactory factory) : IAsyncLifetime
 
         // Вручную можно вернуть
         (await api.PostAsJsonAsync("/api/vacancies/703/status", new { status = "Queued" })).EnsureSuccessStatusCode();
+    }
+
+    // #177: ждущий отклик на вакансию, собранную до появления хэша, тоже находит отправленного двойника — после дозаполнения при старте
+    [Fact]
+    public async Task Collect_Repost_OldRowsWithoutHash_AreFilledAndSwept()
+    {
+        var api = factory.CreateApiClient();
+        (await api.PutAsJsonAsync("/api/searches", new { name = "reposts", query = "dotnet" })).EnsureSuccessStatusCode();
+        factory.Source.Add("711", "Backend C# разработчик", "Описание вакансии одно и то же");
+        factory.Source.Add("712", "Backend C# разработчик", "Описание  вакансии одно и ТО ЖЕ");
+        foreach (var id in new[] { "711", "712" })
+            factory.Source.RegionalCards[id] = ("Москва", "Гибрид");
+        (await api.PostAsync("/api/collect", null)).EnsureSuccessStatusCode();
+        await factory.WithDbAsync(db => db.Database.ExecuteSqlRawAsync("""
+            UPDATE "Vacancies" SET "DescriptionHash" = NULL;
+            UPDATE "JobApplications" SET "Status" = 'Applied', "AppliedAt" = now() WHERE "VacancyId" = '711'
+            """));
+
+        Assert.Equal(2, await factory.WithDbAsync(db => new FillDescriptionHashesCommandHandler(db).Handle(new FillDescriptionHashesCommand())));
+        Assert.Equal(0, await factory.WithDbAsync(db => new FillDescriptionHashesCommandHandler(db).Handle(new FillDescriptionHashesCommand())));
+
+        (await api.PostAsync("/api/collect", null)).EnsureSuccessStatusCode();
+        Assert.Equal(VacancyStatus.Skipped, await factory.WithDbAsync(db => db.JobApplications.Where(a => a.VacancyId == "712").Select(a => a.Status).SingleAsync()));
     }
 
     private readonly HttpClient _api = factory.CreateApiClient();
@@ -171,11 +319,15 @@ public class ApiTests(ApiFactory factory) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task ApiKey_RequiredExceptHealthAndDocs()
+    public async Task ApiKey_RequiredExceptHealth()
     {
         var anonymous = factory.CreateClient();
         Assert.Equal(HttpStatusCode.OK, (await anonymous.GetAsync("/health")).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await anonymous.GetAsync("/openapi/v1.json")).StatusCode);
+        // Документация API — только после входа (#174)
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync("/openapi/v1.json")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync("/scalar/")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await factory.CreateApiClient().GetAsync("/openapi/v1.json")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await factory.CreateApiClient().GetAsync("/scalar/")).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync("/api/stats")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await _api.GetAsync("/api/stats")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await factory.CreateTokenClient().GetAsync("/api/stats")).StatusCode);

@@ -176,7 +176,7 @@ public class ReviewSection(
 
         var links = new List<BotButton> { new("❌ С причиной", $"{DeclineWithReason}:{v.Id}"), new("📄 Описание", $"{VacanciesSection.Description}:{v.Id}:r") };
         if (SafeUrl(v.Url) is { } url)
-            links.Add(BotButton.Link("🔗 hh.ru", url));
+            links.Add(BotButton.Link($"🔗 {VacancySites.Get(v.Source).Title}", url));
         rows.Add(links);
         rows.Add(waiting.Count > 1 ? [new BotButton("Следующая →", $"{Card}:{index + 1}"), menu] : [menu]);
 
@@ -194,7 +194,8 @@ public class ReviewSection(
         var text = new StringBuilder()
             .Append($"<b>{Link(v.Title, v.Url)}</b>\n")
             .Append(E(string.Join(" · ", meta.Where(m => !string.IsNullOrWhiteSpace(m))))).Append('\n')
-            .Append(I(Cut(v.StatusReason ?? v.LlmReason ?? "LLM сомневается", 500)));
+            .Append(I(Cut(v.StatusReason ?? v.LlmReason ?? "LLM сомневается", 500)))
+            .Append(RejectionsText(v));
         if (v.Stack.Length > 0)
             text.Append('\n').Append(E($"Стек: {string.Join(", ", v.Stack)}"));
 
@@ -206,6 +207,8 @@ public class ReviewSection(
             {
                 var number = editable.IndexOf(i);
                 var label = number >= 0 ? $" (ответ {number + 1}{(draft is not null && draft[number + 1] != AnswerText(q) ? ", ✏️ поправлен" : "")})" : "";
+                if (q.Remembered)
+                    label += " · из сохранённых";
                 var shown = number >= 0 && draft is not null ? AnswerOf(draft[number + 1], q.Type) : q.Answer.ToList();
                 var answer = shown.Count > 0 ? string.Join("; ", shown) : "ответа нет";
                 text.Append($"\n{i + 1}. {B(Cut(q.Question, 200))}{E(label)}\n{E(Cut(answer, 500))}");
@@ -223,6 +226,10 @@ public class ReviewSection(
             : $"\n\n{B($"Письмо{model}")}\n{Quote(Cut(letter, 2500))}");
         return text.ToString();
     }
+
+    // Прежние отказы работодателя (#91): в сообщении — только число и дата, список вакансий — в вебе
+    public static string RejectionsText(VacancyDto v) => v.EmployerRejections is { } r
+        ? $"\n{E($"↩️ Отказов этого работодателя: {r.Count}, последний {Date(r.LastAt)}")}" : "";
 
     // Просьбы работодателя к письму (#72) — в карточке проверки и вакансии
     public static string RequestsText(VacancyDto v)
@@ -274,10 +281,11 @@ public class ReviewSection(
         var multiple = q.Type == QuestionType.Checkbox;
         var text = $"✏️ {B($"Ответ {number}.")} {E(Cut(q.Question, 300))}\n{B(v.Title)}\n\n"
             + (multiple ? "Отметьте варианты и нажмите «Готово»." : "Выберите вариант.")
+            + (q.OwnOption is null ? "" : $" К «{E(q.OwnOption)}» нужен свой текст: бот спросит его после нажатия.")
             + $"\nСейчас: {E(chosen.Count > 0 ? string.Join("; ", chosen) : "ответа нет")}";
         var rows = q.Options.Select((o, k) =>
         {
-            var on = chosen.Contains(o);
+            var on = o == q.OwnOption ? chosen.Any(a => IsOwn(q, a)) : chosen.Contains(o);
             var label = multiple ? $"{(on ? "☑" : "☐")} {Cut(o, 40)}" : $"{(on ? "● " : "")}{Cut(o, 40)}";
             return (IReadOnlyList<BotButton>)[new BotButton(label, $"{(multiple ? ToggleOption : PickOption)}:{v.Id}:{number}:{k}")];
         }).ToList();
@@ -311,14 +319,18 @@ public class ReviewSection(
 
         var blocks = Blocks(v);
         var value = q.Options[k];
+        // Свой вариант без текста не уходит (#202): нажатие спрашивает текст, у отмеченной галочки — снимает её
+        if (value == q.OwnOption && !(toggle && AnswerOf(blocks[number], q.Type).Any(a => IsOwn(q, a))))
+            return await AskOwnTextAsync(v, number, value, ct);
+
         if (toggle)
         {
             var chosen = AnswerOf(blocks[number], q.Type);
-            if (!chosen.Remove(value))
+            if (value == q.OwnOption)
+                chosen.RemoveAll(a => IsOwn(q, a));
+            else if (!chosen.Remove(value))
                 chosen.Add(value);
-            // Порядок — как в анкете
-            var ordered = q.Options.Where(chosen.Contains).ToList();
-            blocks[number] = ordered.Count > 0 ? string.Join("\n", ordered) : NoAnswer;
+            blocks[number] = Ordered(q, chosen);
             await chat.SaveDraftAsync(v.Id, blocks, ct);
             return BotResults.Show(ChoiceScreen(v, number, blocks));
         }
@@ -327,6 +339,23 @@ public class ReviewSection(
         await chat.SaveDraftAsync(v.Id, blocks, ct);
         return BotResults.Show(Editable(v).Count > MaxAnswerButtons ? QuestionnaireScreen(v, blocks) : await CardAsync(v.Id, 0, ct),
             $"Ответ {number}: {Cut(value, 150)}");
+    }
+
+    private static bool IsOwn(VacancyQuestionDto q, string answer) =>
+        q.OwnOption is { } own && !q.Options.Contains(answer) && answer.StartsWith($"{own}:", StringComparison.Ordinal);
+
+    // Отмеченные варианты блоком черновика; порядок — как в анкете, свой текст — последним
+    private static string Ordered(VacancyQuestionDto q, IReadOnlyCollection<string> chosen)
+    {
+        var ordered = q.Options.Where(chosen.Contains).Concat(chosen.Where(a => IsOwn(q, a))).ToList();
+        return ordered.Count > 0 ? string.Join("\n", ordered) : NoAnswer;
+    }
+
+    private async Task<BotResult> AskOwnTextAsync(VacancyDto v, int number, string own, CancellationToken ct)
+    {
+        await chat.AwaitInputAsync(BotInput.Answer, v.Id, number, AnswerBack(v), ct);
+        return BotResults.Show(BotInput.Screen(
+            $"✏️ {B($"Ответ {number}. {own}")}\n{E(Cut(Editable(v)[number - 1].Question.Question, 300))}\n{B(v.Title)}\n\nНапишите свой текст обычным сообщением: бот заберёт его в правку и уберёт из чата."));
     }
 
     // Блоки правки: письмо и правимые ответы по порядку — из черновика чата или из отклика
@@ -367,6 +396,13 @@ public class ReviewSection(
             return BotResults.Show(await CardAsync(v.Id, 0, ct), "Не понял, что поправить");
         if (value.Length > max)
             return BotResults.Show(await CardAsync(v.Id, 0, ct), $"Длиннее {max} знаков ({value.Length}) — сократите и попробуйте снова");
+
+        // Текст к вопросу с вариантами — это свой вариант (#202): остальные галочки остаются
+        if (block > 0 && Editable(v)[block - 1].Question is { OwnOption: { } own } q && q.Type != QuestionType.Text)
+        {
+            var answer = VacancyQuestion.OwnAnswer(own, value);
+            value = q.Type == QuestionType.Checkbox ? Ordered(q, [.. AnswerOf(blocks[block], q.Type).Where(a => !IsOwn(q, a)), answer]) : answer;
+        }
 
         blocks[block] = value;
         await chat.SaveDraftAsync(v.Id, blocks, ct);

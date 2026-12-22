@@ -2,14 +2,12 @@ using HhAutoApplier.Application.Abstractions;
 using HhAutoApplier.Application.Cqrs;
 using HhAutoApplier.Application.Dtos;
 using HhAutoApplier.Application.Errors;
-using HhAutoApplier.Domain.Dialogs;
 using Microsoft.EntityFrameworkCore;
 
 namespace HhAutoApplier.Application.Commands.Dialogs;
 
 public class MarkDialogHandledCommandHandler(
     IAppDbContext db,
-    IExtractor<EmployerMessage, EmployerMessageDto> extractor,
     ICurrentUser current,
     TimeProvider clock
 ) : ICommandHandler<MarkDialogHandledCommand, MarkDialogHandledResult>
@@ -22,6 +20,6 @@ public class MarkDialogHandledCommandHandler(
 
         message.MarkHandled(clock.GetUtcNow());
         await db.SaveChangesAsync(ct);
-        return extractor.Extract(message);
+        return EmployerMessageDto.From(message);
     }
 }

@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using HhAutoApplier.Domain.Links;
 
 namespace HhAutoApplier.Application.Dtos;
@@ -22,4 +23,12 @@ public record LinkOutageDto(
     string? Detail,
     DateTimeOffset StartedAt,
     DateTimeOffset LastSeenAt,
-    DateTimeOffset? EndedAt);
+    DateTimeOffset? EndedAt)
+{
+    public static Expression<Func<LinkOutage, LinkOutageDto>> Projection { get; } = source => new LinkOutageDto(
+        source.Id, source.Subject, source.Scope, source.Reason, source.Detail, source.StartedAt, source.LastSeenAt, source.EndedAt);
+
+    private static readonly Func<LinkOutage, LinkOutageDto> Map = Projection.Compile();
+
+    public static LinkOutageDto From(LinkOutage source) => Map(source);
+}

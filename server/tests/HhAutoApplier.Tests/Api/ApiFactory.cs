@@ -1,5 +1,6 @@
 using System.Net.Http.Json;
 using HhAutoApplier.Application.Abstractions;
+using HhAutoApplier.Application.Commands.Collecting;
 using HhAutoApplier.Application.Telegram;
 using HhAutoApplier.Domain.Applications;
 using HhAutoApplier.Domain.Searches;
@@ -16,6 +17,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
 using Testcontainers.PostgreSql;
 
 namespace HhAutoApplier.Tests.Api;
@@ -33,11 +35,19 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 
     public FakeVacancySource Source { get; } = new();
 
+    // Второй сайт (#32): по умолчанию поиски его не выбирают
+    public FakeVacancySource Habr { get; } = new(VacancySites.Habr, "fake-habr");
+
     public FakeLlmClient Llm { get; } = new();
 
     public FakeTelegramBot Telegram { get; } = new();
 
     public FakeOrganizationSearch Organizations { get; } = new();
+
+    public bool CheckLetters
+    {
+        set => Services.GetRequiredService<IOptions<LlmOptions>>().Value.CheckLetters = value;
+    }
 
     public async Task InitializeAsync() => await _db.StartAsync();
 
@@ -53,16 +63,21 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting("Admin:Email", AdminEmail);
         builder.UseSetting("Admin:Password", AdminPassword);
         builder.UseSetting("Hh:Enabled", "false");
+        // Тесты входят десятками в минуту с одного адреса; само ограничение проверяет LoginProtectionTests
+        builder.UseSetting("Auth:LoginRequestsPerMinute", "100000");
         builder.UseSetting("Collector:CollectOnStartup", "false");
         builder.UseSetting("Collector:IntervalMinutes", "10080");
         builder.UseSetting("Collector:DelayMinMs", "0");
         builder.UseSetting("Collector:DelayMaxMs", "0");
         builder.UseSetting("Collector:BlockPauseSeconds", "0");
+        // Второй запрос на каждое письмо (#134) включают тесты, которые его проверяют: остальные считают вызовы LLM
+        builder.UseSetting("Llm:CheckLetters", "false");
 
         builder.ConfigureTestServices(services =>
         {
             services.RemoveAll<IVacancySource>();
             services.AddSingleton<IVacancySource>(Source);
+            services.AddSingleton<IVacancySource>(Habr);
             // Подключения сервера для выбора пользователем (#107): два выдуманных, ключей нет
             services.RemoveAll<ILlmConnections>();
             services.AddSingleton<ILlmConnections>(new FakeLlmConnections());
@@ -102,11 +117,15 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         await DbSeeder.SeedAsync(db);
         await IdentitySeeder.SeedAsync(scope.ServiceProvider);
         Source.Reset();
+        Habr.Reset();
         Llm.Reset();
         Organizations.Reset();
+        CheckLetters = false;
+        Services.GetRequiredService<DeepPasses>().Clear();
         Telegram.Configured = false;
         // Ограничение ответов незнакомцам (#118) живёт в памяти: тесты переиспользуют одни и те же чаты
         Services.GetRequiredService<BotStrangerThrottle>().Clear();
+        Services.GetRequiredService<LoginThrottle>().Clear();
     }
 
     // Импорт ждёт подтверждения карточки (#55). Для тестов оценки, писем и очереди источник подтверждает ждущие карточки
@@ -175,7 +194,7 @@ public sealed class TokenHandler(HttpClient issuer) : DelegatingHandler
 }
 
 // Источник вакансий для тестов сбора: отдаёт заданные карточки или «блокируется», как hh.ru при капче
-public sealed class FakeVacancySource : IVacancySource
+public sealed class FakeVacancySource(string key = VacancySites.Hh, string name = "fake") : IVacancySource
 {
     private readonly List<(string Id, string Title, string Description, bool Listed, int Page, int? SalaryFrom)> _cards = [];
 
@@ -186,6 +205,12 @@ public sealed class FakeVacancySource : IVacancySource
 
     // Вакансия в архиве: страница открывается как обычно
     public HashSet<string> ArchivedPages { get; } = [];
+
+    // Отклик только на сайте работодателя (#94)
+    public HashSet<string> ExternalPages { get; } = [];
+
+    // То же видно уже в выдаче: страницу загружать незачем
+    public HashSet<string> ExternalCards { get; } = [];
 
     // Страница отвечает 5xx
     public HashSet<string> ErrorPages { get; } = [];
@@ -213,7 +238,11 @@ public sealed class FakeVacancySource : IVacancySource
 
     public int DetailsLoaded { get; private set; }
 
-    public string Name => "fake";
+    public string Key => key;
+
+    public string Name => name;
+
+    public int Searches { get; private set; }
 
     public void Add(string id, string title, string description, int page = 0) => _cards.Add((id, title, description, true, page, null));
 
@@ -234,35 +263,57 @@ public sealed class FakeVacancySource : IVacancySource
         _asIs.Clear();
         NoDetails.Clear();
         ArchivedPages.Clear();
+        ExternalPages.Clear();
+        ExternalCards.Clear();
         ErrorPages.Clear();
         BlockedDetails.Clear();
         WorkExperience.Clear();
         RegionalCards.Clear();
         SearchResponses.Clear();
+        Total = null;
+        PartsRequested.Clear();
+        OnlyInPart.Clear();
         PageResponses.Clear();
         WhileLoadingDetails = null;
         Blocked = false;
         Hold = null;
         DetailsLoaded = 0;
+        Searches = 0;
     }
 
     public void ResetCounters() => DetailsLoaded = 0;
 
-    public async Task<IReadOnlyList<Vacancy>> SearchAsync(SearchProfile search, int page, CancellationToken ct)
+    public int ResultLimit => 2000;
+
+    // Сколько «нашлось» по запросу целиком и какие части выдачи запрашивались (#161)
+    public int? Total { get; set; }
+
+    public List<string> PartsRequested { get; } = [];
+
+    public IReadOnlyList<SearchPart> Parts(SearchProfile search) => [new("часть 1", "0"), new("часть 2", "1")];
+
+    // Карточка только в этой части выдачи: в запросе целиком её не видно
+    public Dictionary<string, string> OnlyInPart { get; } = [];
+
+    public async Task<SearchPage> SearchAsync(SearchProfile search, int page, SearchPart? part, CancellationToken ct)
     {
+        Searches++;
+        if (part is not null)
+            PartsRequested.Add($"{part.Params}:{page}");
+
         if (Hold is { } hold)
             await hold.Task.WaitAsync(ct);
 
         if (Blocked)
             throw new SourceBlockedException(Name, "капча");
 
-        return _cards.Where(c => c.Listed && c.Page == page)
+        return new SearchPage(_cards.Where(c => c.Listed && c.Page == page && (!OnlyInPart.TryGetValue(c.Id, out var only) || only == part?.Params))
             .Select(c =>
             {
-                var v = Vacancy.Create(c.Id, c.Title, $"https://hh.ru/vacancy/{c.Id}", search.Name, DateTimeOffset.UtcNow);
+                var v = Vacancy.Create(c.Id, c.Title, "", search.Name, DateTimeOffset.UtcNow, source: Key);
                 v.RecordResponses(SearchResponses.TryGetValue(c.Id, out var n) ? n : null, DateTimeOffset.UtcNow);
                 return v;
-            }).ToList();
+            }).ToList(), part is null ? Total : null, ExternalCards);
     }
 
     // Как HhWebSource: страница вакансии даёт и название, и описание, и зарплату
@@ -294,7 +345,8 @@ public sealed class FakeVacancySource : IVacancySource
             vacancy.UpdateCard("Acme", regional.Region, null, regional.Format, null, null);
         vacancy.UpdateDetails(card.Title, card.Description, [], WorkExperience.GetValueOrDefault(vacancy.Id));
         vacancy.RecordResponses(PageResponses.TryGetValue(vacancy.Id, out var responses) ? responses : null, DateTimeOffset.UtcNow);
-        return ArchivedPages.Contains(vacancy.Id) ? VacancyPageState.Archived : VacancyPageState.Available;
+        return ArchivedPages.Contains(vacancy.Id) ? VacancyPageState.Archived
+            : ExternalPages.Contains(vacancy.Id) ? VacancyPageState.External : VacancyPageState.Available;
     }
 }
 

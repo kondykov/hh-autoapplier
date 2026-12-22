@@ -16,6 +16,7 @@ Workflow — [`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml), 
 - проверяет CI именно этого коммита: нет прогона, идёт, красный — отказ, сервер не меняется;
 - проверяет, что файлы из `COMPOSE_FILE` в `server/.env` есть в выкатываемом коммите, иначе отказ до бэкапа;
 - делает `pg_dump` в `/var/backups/hh-autoapplier/hhapplier-deploy-<дата>-<коммит>.dump`;
+- сохраняет логи API до выката в `/var/backups/hh-autoapplier/api-logs-<дата>-<коммит>.log.gz` (#184; хранятся 30 дней, `KEEP_API_LOGS_DAYS`);
 - выполняет checkout в `/opt/hh-autoapplier`, `docker compose up -d --build` с `GIT_COMMIT` выкатываемого коммита (его показывает `GET /api/version`) и ждёт `/health` (до 3 минут); затем сверяет `commit` из `GET /api/version` с выкатываемым коммитом (#116): другой коммит — сбой и откат, 401 — сборка до #116, версия в Summary «нет»;
 - при сбое сохраняет логи API в `/var/backups/hh-autoapplier/deploy-failed-*.log`, возвращает предыдущий коммит, задача становится красной. GitHub присылает письмо о сбое; уведомление в Telegram — после #28.
 
@@ -75,6 +76,10 @@ rm -rf /root/hh-units
 
 **Бэкапы:** `systemctl enable --now hh-backup.timer`, проверить сразу — `systemctl start hh-backup.service && ls -lt /var/backups/hh-autoapplier | head -3`. Журнал: `journalctl -u hh-backup.service -n 20`.
 
+**Сколько хранятся** (#183): ежедневные дампы — 7 дней; дампы перед выкатом — 30 дней, но последние 10 не удаляются никогда. Старые убирает `deploy.sh` после успешного выката (`KEEP_DEPLOY_DAYS`, `KEEP_DEPLOY_DUMPS`). Дампы `pre-deploy-*`, сделанные руками, скрипты не трогают.
+
+**Проверить, что бэкап восстанавливается** (#183): `/usr/local/lib/hh-autoapplier/restore-check.sh` — самый свежий дамп, или путь к файлу первым параметром. Скрипт разворачивает дамп в одноразовый Postgres без сети, печатает последнюю миграцию и число пользователей, вакансий и откликов и удаляет контейнер; боевая база не участвует. На сервер он попадает вместе с остальными файлами `install-host-units.sh`. Запускать после смены версии Postgres и раз в несколько месяцев.
+
 **Выкат вручную**, пока `deploy.yml` нет в `master` и кнопки ещё нет. `ТЕГ` — например `backend-v0.2.0-rc.4`:
 
 ```bash
@@ -85,6 +90,8 @@ cd /opt/hh-autoapplier/server && GIT_COMMIT=$(git rev-parse --short HEAD) docker
 curl -s http://127.0.0.1:8080/health
 ```
 
+**HTTPS за прокси** (#172). Caddy на хосте передаёт API схему и адрес клиента в `X-Forwarded-Proto` и `X-Forwarded-For`; доверенные адреса — `TRUSTED_PROXIES` в `server/.env`, по умолчанию `172.16.0.0/12` (шлюз сети Docker, с него контейнер видит хост). После выката проверить снаружи: в ответе на вход у cookie `hh_auth` есть `secure`, в `curl -sI https://<адрес>/` — `Strict-Transport-Security` и `Content-Security-Policy`. Нет `secure` — шлюз вне доверенной сети (`docker network inspect`): тогда и ограничение частоты входа считает всех клиентов одним адресом. HSTS действует на имя хоста целиком: после первого захода браузер 30 дней открывает по HTTPS и другие порты этого имени.
+
 **Доступ из домашней сети** (#100): `API_BIND=0.0.0.0` в `server/.env`, затем `docker compose up -d`. Сайт и API — `http://<адрес сервера>:8080` (на home-server — `http://192.168.0.104:8080`), без SSH-туннеля. Правило ufw не нужно и не поможет: Docker публикует порты в обход цепочки INPUT, поэтому снаружи сервер закрыт только роутером — порт 8080 на нём не пробрасывать. Трафик — открытый HTTP: пароль и токены идут по домашней сети без шифрования; TLS — #6. Расширение к такому адресу пока не ходит: в `host_permissions` только `127.0.0.1` и `localhost`.
 
 Relay зависит от Happ: после перезагрузки Happ сам не подключается, пока не выполнен вход в KDE, и до этого Groq и Telegram недоступны. Как это решить — `docs/specs/sprint-15.md`, В3.
@@ -92,6 +99,68 @@ Relay зависит от Happ: после перезагрузки Happ сам 
 **Проверка связи** (#132). API раз в 2 минуты (при сбое — раз в 30 с) проверяет направления тем же путём, что и запросы: Telegram (если задан `TELEGRAM_BOT_TOKEN`) и провайдеры LLM с ключом — через `HTTPS_PROXY`, кроме хостов из `NO_PROXY` (ГигаЧат — напрямую), и сам прокси (порт отвечает). Через прокси — `CONNECT host:443` и TLS-рукопожатие с сервисом, без запросов к API, ключей и токенов. Итог: ок, нет связи с прокси, Bad Gateway, таймаут, иная ошибка. Отказали все направления через прокси — сбой «узел VPN» (`vpn`), одно — сбой этого направления (вероятно, сторона сервиса); лежит прокси — сбой `proxy`. Журнал сбоев — таблица `LinkOutages` (начало, конец, причина); в логах API — строки «Связь: …». Состояние — `GET /api/health/links` (только администратор): направления с последним успехом, открытые и последние 20 сбоев, сколько уведомлений ждёт связи. Открытый `/health` не изменился. Узлы Happ проверка не переключает. Настройки — секция `Links` в `appsettings.json` (`Links__Enabled=false` в окружении выключает).
 
 Уведомление, не ушедшее в Telegram за 5 попыток из-за связи (сеть, прокси, таймаут, 429 и 5xx Bot API), не теряется, а ждёт: когда проверка снова видит Telegram, важные досылаются по одному, обычные (отклики на проверке, анкеты) — одним сообщением «📭 Пока не было связи». Старше суток — помечается «устарело» и не досылается. Запасного канала оповещения нет.
+
+### Telegram через webhook (#145)
+
+Без настройки бот опрашивает Telegram сам (polling). С webhook Telegram присылает сообщения и нажатия на `https://<домен>/api/telegram/webhook` через тот же Caddy, что и сайт: новых портов и сертификатов не нужно. Исходящие запросы (ответы, уведомления, установка webhook) по-прежнему идут через `HTTPS_PROXY`.
+
+1. В `server/.env` на сервере, секрет — `openssl rand -hex 32`:
+
+   ```bash
+   TELEGRAM_MODE=Webhook
+   TELEGRAM_WEBHOOK_URL=https://<домен>/api/telegram/webhook
+   TELEGRAM_WEBHOOK_SECRET=<секрет>
+   ```
+
+2. `docker compose up -d` в `/opt/hh-autoapplier/server` (пересборка не нужна, если версия уже с #145).
+3. `docker compose logs api | grep Telegram` — строка «webhook установлен». «Webhook не включён, бот работает через polling» — ошибка в адресе или секрете, причина там же.
+4. Снаружи `curl -s -o /dev/null -w '%{http_code}\n' -X POST https://<домен>/api/telegram/webhook` — `401`: путь открыт, без секрета не пускает. `404` — API работает в режиме polling.
+5. Отправить боту `/menu` и нажать кнопку. Не отвечает — посмотреть `last_error_message` и `pending_update_count` (токен берётся из `.env` и на экран не выводится):
+
+   ```bash
+   (. <(grep '^TELEGRAM_BOT_TOKEN=' .env); curl -s -x http://172.17.0.1:10810 "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/getWebhookInfo")
+   ```
+
+   `Connection timed out` — запросы Telegram не доходят до сервера (роутер, провайдер). `401 Unauthorized` — секрет разошёлся: перезапустить API.
+
+**Откат на polling:** `TELEGRAM_MODE=Polling` и `docker compose up -d`. API сам снимет webhook и заберёт накопившиеся сообщения (Telegram хранит их сутки). При откате на версию без #145 webhook надо снять до выката этим же переключением: старая версия его не снимает и получает 409.
+
+По желанию путь можно ограничить в Caddyfile подсетями Telegram `149.154.160.0/20` и `91.108.4.0/22`; если Telegram сменит адреса, бот замолчит.
+
+### Журнал запросов (#184)
+
+API пишет в лог строку на каждый запрос к `/api`: метод, путь, статус, время и чем вошли (`токен` — расширение, `вход по паролю` — веб). `/health` и удачная раздача страниц не пишутся, неудачные запросы (4xx, 5xx) — всегда. Строки запроса (`?…`), адресов, email, заголовков, cookie, токенов и тел в журнале нет. 499 — клиент ушёл, не дождавшись ответа.
+
+```bash
+cd /opt/hh-autoapplier/server
+docker compose logs -t --since 1h api | grep 'Запрос '            # время — UTC
+docker compose logs -t api | grep -E 'Запрос .* → (4|5)[0-9]{2}'  # только неудачные
+zcat /var/backups/hh-autoapplier/api-logs-*.log.gz | grep 'Запрос '  # до последних выкатов
+```
+
+Ротация — в `docker-compose.yml`: у `api` и `db` до 5 файлов по 20 МБ. Действует после пересоздания контейнера, то есть с ближайшего выката. Убрать журнал — `Logging__LogLevel__HhAutoApplier.Http: None` в окружении `api`.
+
+**Caddy (на сервере не применено: настройками Caddy займётся отдельная админка, решение владельца 2026-12-22).** Журнал API не покажет запрос, который до API не дошёл: API лежит или перезапускается (502). Для этого — журнал Caddy, в блок сайта в Caddyfile. Без `format filter` в файл попали бы токен `X-Api-Key` и строка запроса:
+
+```caddyfile
+log {
+	output file /var/log/caddy/hh-autoapplier.log {
+		roll_size 20MiB
+		roll_keep 5
+		roll_keep_for 720h
+	}
+	format filter {
+		wrap json
+		fields {
+			request>headers delete
+			resp_headers delete
+			request>uri regexp "\?.*" ""
+		}
+	}
+}
+```
+
+Копию Caddyfile сохранить, затем `caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile` и `systemctl reload caddy`. Адрес клиента в этом журнале есть. Если `validate` запускался от root, проверить, что файл журнала принадлежит `caddy`, иначе reload не пройдёт.
 
 ### Runner (сервер, root)
 

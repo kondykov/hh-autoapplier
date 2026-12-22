@@ -3,14 +3,12 @@ using HhAutoApplier.Application.Cqrs;
 using HhAutoApplier.Application.Dtos;
 using HhAutoApplier.Application.Errors;
 using HhAutoApplier.Domain;
-using HhAutoApplier.Domain.Applications;
 using HhAutoApplier.Domain.Vacancies;
 
 namespace HhAutoApplier.Application.Commands.Vacancies;
 
 public class SubmitQuestionnaireCommandHandler(
     IAppDbContext db,
-    IExtractor<JobApplication, VacancyDto> extractor,
     TimeProvider clock,
     ICurrentUser current
 ) : ICommandHandler<SubmitQuestionnaireCommand, SubmitQuestionnaireResult>
@@ -24,7 +22,7 @@ public class SubmitQuestionnaireCommandHandler(
         List<VacancyQuestion> questions;
         try
         {
-            questions = command.Questions.Select(q => VacancyQuestion.Create(q.Question, q.Type, q.Options)).ToList();
+            questions = command.Questions.Select(q => VacancyQuestion.Create(q.Question, q.Type, q.Options, q.OwnOption)).ToList();
         }
         catch (DomainException e)
         {
@@ -41,6 +39,6 @@ public class SubmitQuestionnaireCommandHandler(
         }
 
         await db.SaveChangesAsync(ct);
-        return extractor.Extract(application);
+        return VacancyDto.From(application);
     }
 }

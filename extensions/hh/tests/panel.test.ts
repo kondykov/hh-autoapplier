@@ -28,11 +28,6 @@ function trusted<T extends Event>(event: T): T {
 
 const press = (el: HTMLElement) => el.dispatchEvent(trusted(new MouseEvent("click", { bubbles: true })));
 
-function uncheck(box: HTMLInputElement) {
-  box.checked = false;
-  box.dispatchEvent(trusted(new Event("change")));
-}
-
 const visibleSections = (view: PanelView) =>
   Array.from(view.el.querySelectorAll<HTMLElement>("[data-ap-section]")).filter((s) => !s.hidden).map((s) => s.dataset.apSection);
 
@@ -104,7 +99,7 @@ describe("Действия по странице (#123)", () => {
     const { view } = mount(state({
       page: "vacancy",
       serverQueue: { queued: 2, review: 7 },
-      queue: { running: true, elsewhere: false, dryRun: true, runApplied: 3, runLimit: 10, daily: 5, dailyLimit: 148 },
+      queue: { running: true, elsewhere: false, submitMode: "dry", waiting: null, runApplied: 3, runLimit: 10, daily: 5, dailyLimit: 148 },
     }));
     expect(view.$("q-queued").textContent).toBe("2");
     expect(view.$("q-review").textContent).toBe("7");
@@ -117,6 +112,16 @@ describe("Действия по странице (#123)", () => {
     expect(view.$("q-queued").textContent).toBe("—");
   });
 
+  it("главная кнопка одна: форма закрыта — «Открыть форму», а «Остановить очередь» обычная; пустой журнал подписан", () => {
+    const queue = { running: true, elsewhere: false, submitMode: "manual" as const, waiting: "away" as const, runApplied: 0, runLimit: 0, daily: 0, dailyLimit: 100 };
+    const { view } = mount(state({ page: "vacancy", queue }));
+    expect(view.$("waiting-open").classList.contains("primary")).toBe(true);
+    expect(view.$("queue-btn").classList.contains("primary")).toBe(false);
+    view.update(state({ page: "vacancy", queue: { ...queue, waiting: null } }));
+    expect(view.$("queue-btn").classList.contains("primary")).toBe(true);
+    expect(view.$("log-lines").textContent).toBe("Пока пусто");
+  });
+
   it("отмеченный вид панели и индикатор связи в шапке", () => {
     const { view } = mount(state({ mode: "floating", server: { state: "ok", label: "0.4.1", detail: "Связь есть", contract: 1 } }));
     expect(view.el.querySelector('[data-ap-mode="floating"]')!.getAttribute("aria-pressed")).toBe("true");
@@ -127,51 +132,52 @@ describe("Действия по странице (#123)", () => {
   });
 });
 
-describe("Пробный режим в панели", () => {
-  it("выключается только после подтверждения в панели, без confirm()", async () => {
-    const confirmSpy = vi.spyOn(window, "confirm");
-    const { view, sent } = mount();
-    const box = view.$<HTMLInputElement>("dryrun");
-    expect(box.checked).toBe(true);
+describe("Кто нажимает «Отправить»: выбор в панели", () => {
+  const mode = (view: PanelView, name: string) => view.el.querySelector<HTMLButtonElement>(`[data-ap-submit="${name}"]`)!;
+  const chosen = (view: PanelView) => view.el.querySelector<HTMLElement>('[data-ap-submit][aria-pressed="true"]')!.dataset.apSubmit;
 
-    uncheck(box);
-    expect(box.checked).toBe(true);
+  it("«Авто» включается только после подтверждения в панели, без confirm()", async () => {
+    const confirmSpy = vi.fn();
+    vi.stubGlobal("confirm", confirmSpy);
+    const { view, sent } = mount();
+    expect(chosen(view)).toBe("dry");
+
+    press(mode(view, "auto"));
+    expect(chosen(view)).toBe("dry");
     expect(view.$("confirm").hidden).toBe(false);
     expect(sent).toEqual([]);
 
     press(view.$("confirm-yes"));
     await tick();
-    expect(box.checked).toBe(false);
     expect(view.$("confirm").hidden).toBe(true);
-    expect(sent).toEqual([{ kind: "queue.dryRun", enabled: false }]);
+    expect(sent).toEqual([{ kind: "queue.submitMode", mode: "auto" }]);
     expect(confirmSpy).not.toHaveBeenCalled();
-
-    box.checked = true;
-    box.dispatchEvent(new Event("change"));
-    expect(sent.at(-1)).toEqual({ kind: "queue.dryRun", enabled: true });
   });
 
-  it("«Отмена» оставляет пробный режим", async () => {
+  it("«Нажимаю сам» и «Пробный» включаются сразу: сами они ничего не отправляют", () => {
+    const { view, sent } = mount(state({ queue: { ...state().queue, submitMode: "auto" } }));
+    mode(view, "manual").click();
+    mode(view, "dry").click();
+    mode(view, "auto").click();
+    expect(sent).toEqual([{ kind: "queue.submitMode", mode: "manual" }, { kind: "queue.submitMode", mode: "dry" }]);
+  });
+
+  it("«Отмена» оставляет прежний режим", async () => {
     const { view, sent } = mount();
-    const box = view.$<HTMLInputElement>("dryrun");
-    uncheck(box);
+    press(mode(view, "auto"));
     press(view.$("confirm-no"));
     await tick();
-    expect(box.checked).toBe(true);
+    expect(chosen(view)).toBe("dry");
     expect(sent).toEqual([]);
   });
 
-  it("скрипт страницы не снимает пробный режим и не подтверждает вопрос", async () => {
+  it("скрипт страницы не включает «Авто» и не подтверждает вопрос", async () => {
     const { view, sent } = mount();
-    const box = view.$<HTMLInputElement>("dryrun");
-
-    box.checked = false;
-    box.dispatchEvent(new Event("change"));
+    mode(view, "auto").click();
     await tick();
-    expect(box.checked).toBe(true);
     expect(view.$("confirm").hidden).toBe(true);
 
-    uncheck(box);
+    press(mode(view, "auto"));
     view.$("confirm-yes").click();
     await tick();
     expect(view.$("confirm").hidden).toBe(false);
@@ -188,10 +194,26 @@ describe("Пробный режим в панели", () => {
     expect(await second).toBe(true);
   });
 
-  it("состояние из другой вкладки ставит галочку", () => {
+  it("состояние из другой вкладки меняет выбор", () => {
     const { view } = mount();
-    view.update(state({ queue: { ...state().queue, dryRun: false } }));
-    expect(view.$<HTMLInputElement>("dryrun").checked).toBe(false);
+    view.update(state({ queue: { ...state().queue, submitMode: "manual" } }));
+    expect(chosen(view)).toBe("manual");
+  });
+
+  it("вакансия ждёт человека: «Пропустить», а если с формы ушли — ещё и «Открыть форму» (#207)", () => {
+    const { view, sent } = mount();
+    expect(view.$("waiting").hidden).toBe(true);
+
+    const waiting = (w: "form" | "away") => state({ queue: { ...state().queue, running: true, submitMode: "manual", waiting: w } });
+    view.update(waiting("form"));
+    expect(view.$("waiting").hidden).toBe(false);
+    expect(view.$("waiting-open").hidden).toBe(true);
+    expect(pillText(waiting("form"))).toBe("отклик ждёт вас");
+    view.$("waiting-skip").click();
+
+    view.update(waiting("away"));
+    view.$("waiting-open").click();
+    expect(sent).toEqual([{ kind: "queue.skip" }, { kind: "queue.reopen" }]);
   });
 });
 

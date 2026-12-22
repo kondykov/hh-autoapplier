@@ -13,7 +13,6 @@ namespace HhAutoApplier.Application.Commands.Vacancies;
 
 public class ReevaluateVacancyCommandHandler(
     IAppDbContext db,
-    IExtractor<JobApplication, VacancyDto> extractor,
     VacancyEvaluator evaluator,
     ILlmClient llm,
     ILlmConnections connections,
@@ -47,11 +46,16 @@ public class ReevaluateVacancyCommandHandler(
         if (error is not null)
             return error;
 
-        if (state is VacancyPageState.Archived or VacancyPageState.Unavailable)
+        if (state is VacancyPageState.Archived or VacancyPageState.External or VacancyPageState.Unavailable)
         {
-            application.KeepDismissedVacancyGone(state == VacancyPageState.Archived, clock.GetUtcNow());
+            application.KeepDismissedVacancyGone(state switch
+            {
+                VacancyPageState.Archived => JobApplication.VacancyArchived,
+                VacancyPageState.External => JobApplication.ExternalResponse,
+                _ => JobApplication.VacancyUnavailable,
+            }, clock.GetUtcNow());
             await db.SaveChangesAsync(ct);
-            return extractor.Extract(application);
+            return VacancyDto.From(application);
         }
 
         var resumes = await db.Resumes.AsNoTracking().Where(r => r.UserId == current.Id).ToListAsync(ct);
@@ -71,6 +75,6 @@ public class ReevaluateVacancyCommandHandler(
         if (provider is not null && application.Status == VacancyStatus.Pending)
             await evaluate.Handle(new EvaluatePendingVacanciesCommand { Limit = 1, OnlyApplicationId = application.Id, Provider = provider }, ct);
 
-        return extractor.Extract(application);
+        return VacancyDto.From(application);
     }
 }

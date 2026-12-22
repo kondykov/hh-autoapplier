@@ -256,4 +256,90 @@ public class DialogsTests(ApiFactory factory) : IAsyncLifetime
         await Json(await _admin.PostAsync("/api/dialogs/21/handled", null));
         Assert.DoesNotContain((await Json(await _admin.GetAsync("/api/dialogs?handled=false"))).EnumerateArray(), d => d.GetProperty("chatId").GetInt64() == 21);
     }
+
+    // История диалога (#187): копится без дублей — из поля history и из последних сообщений — и уходит в LLM
+    [Fact]
+    public async Task History_StoredOnce_SentToLlm()
+    {
+        await Applied();
+        await Import(Chat(11, "1", "RESPONSE", 101, Old, fromEmployer: false, text: "Готов выйти через две недели"));
+        object Said(long messageId, string text, int hours, bool fromEmployer) => new { messageId, text, at = Old.AddHours(hours), fromEmployer };
+        var chat = new
+        {
+            chatId = 11,
+            vacancyId = "1",
+            title = "C# 1",
+            company = "Acme",
+            state = "RESPONSE",
+            messageId = 103,
+            text = "И где вы живёте?",
+            at = Old.AddHours(2),
+            fromEmployer = true,
+            history = new[] { Said(101, "Готов выйти через две недели", 0, false), Said(102, "Какая зарплата?", 1, true), Said(103, "И где вы живёте?", 2, true), Said(104, " ", 3, true) },
+        };
+        await Import(chat);
+        await Import(chat, Chat(12, "2", "RESPONSE", 201, Old, fromEmployer: false, text: "Другой чат"));
+
+        Assert.Equal([101, 102, 103], await factory.WithDbAsync(db => db.ChatMessages.Where(m => m.ChatId == 11).OrderBy(m => m.MessageId).Select(m => m.MessageId).ToListAsync()));
+
+        factory.Llm.Configured = true;
+        factory.Llm.Answers.Enqueue("""{"kind": "question", "summary": "зарплата и город", "reply": "[ожидания], [город]"}""");
+        await InScope(sp => sp.GetRequiredService<AnalyzeDialogsCommandHandler>().Handle(new AnalyzeDialogsCommand()));
+
+        var prompt = await factory.WithDbAsync(db => db.LlmCalls.Select(c => c.Prompt).SingleAsync());
+        Assert.Contains("Кандидат: Готов выйти через две недели", prompt);
+        Assert.Contains("Работодатель: Какая зарплата?", prompt);
+        // Разбираемое сообщение — один раз, не повторяется в истории; чужих чатов нет
+        Assert.DoesNotContain("Работодатель: И где вы живёте?", prompt);
+        Assert.DoesNotContain("Другой чат", prompt);
+    }
+
+    // Подтверждённый ответ (#48): подтвердил — в списке для расширения, текст забирается один раз, итог виден в карточке
+    [Fact]
+    public async Task Reply_ApprovedClaimedReported()
+    {
+        await Applied();
+        await Import(Chat(11, "1", "RESPONSE", 101, Old), Chat(12, "2", "RESPONSE", 201, Old));
+        Task<HttpResponseMessage> Post(string path, object? body = null) => _admin.PostAsJsonAsync($"/api/dialogs/{path}", body ?? new { });
+        async Task<int> Pending() => (await Json(await _admin.GetAsync("/api/dialogs/replies"))).GetArrayLength();
+        Assert.Equal(0, await Pending());
+
+        Assert.Equal(HttpStatusCode.NotFound, (await Post("99/reply", new { messageId = 1, text = "Да" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await Post("11/reply", new { messageId = 100, text = "Да" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await Post("11/reply", new { messageId = 101, text = "Удобно [время]" })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Post("11/reply", new { messageId = 101, text = "" })).StatusCode);
+        // Не подтверждено — забрать нечего
+        Assert.Equal(HttpStatusCode.Conflict, (await Post("11/reply/claim", new { messageId = 101 })).StatusCode);
+
+        await Json(await Post("11/reply", new { messageId = 101, text = "Да, 7 лет" }));
+        await Json(await Post("12/reply", new { messageId = 201, text = "Отменю" }));
+        Assert.Equal(2, await Pending());
+        await Json(await Post("12/reply/cancel"));
+        var pending = Assert.Single((await Json(await _admin.GetAsync("/api/dialogs/replies"))).EnumerateArray());
+        Assert.Equal((11, 101), (pending.GetProperty("chatId").GetInt64(), pending.GetProperty("messageId").GetInt64()));
+
+        // Два браузера одновременно: текст достаётся одному
+        var claims = await Task.WhenAll(Post("11/reply/claim", new { messageId = 101 }), Post("11/reply/claim", new { messageId = 101 }));
+        Assert.Equal([HttpStatusCode.OK, HttpStatusCode.Conflict], claims.Select(c => c.StatusCode).Order());
+        Assert.Equal("Да, 7 лет", (await Json(claims.Single(c => c.IsSuccessStatusCode))).GetProperty("text").GetString());
+        Assert.Equal(0, await Pending());
+
+        var sent = await Json(await Post("11/reply/report", new { messageId = 101, sent = true }));
+        Assert.Equal("Sent", sent.GetProperty("replyState").GetString());
+        Assert.DoesNotContain((await Json(await _admin.GetAsync("/api/dialogs?handled=false"))).EnumerateArray(), d => d.GetProperty("chatId").GetInt64() == 11);
+    }
+
+    // Итог от расширения потерялся: ответ нашёлся в чате при синхронизации
+    [Fact]
+    public async Task Reply_ReportLost_FoundOnSync()
+    {
+        await Applied();
+        await Import(Chat(11, "1", "RESPONSE", 101, Old));
+        await Json(await _admin.PostAsJsonAsync("/api/dialogs/11/reply", new { messageId = 101, text = "Да, 7 лет" }));
+        await Json(await _admin.PostAsJsonAsync("/api/dialogs/11/reply/claim", new { messageId = 101 }));
+        await Import(Chat(11, "1", "RESPONSE", 102, Old.AddHours(1), fromEmployer: false, text: "Да, 7 лет"));
+
+        var dialog = Assert.Single((await Json(await _admin.GetAsync("/api/dialogs"))).EnumerateArray());
+        Assert.Equal("Sent", dialog.GetProperty("replyState").GetString());
+    }
 }

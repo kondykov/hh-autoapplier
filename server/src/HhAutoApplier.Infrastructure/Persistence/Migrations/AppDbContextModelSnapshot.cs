@@ -18,7 +18,7 @@ namespace HhAutoApplier.Infrastructure.Persistence.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.13")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -167,6 +167,86 @@ namespace HhAutoApplier.Infrastructure.Persistence.Migrations
                     b.ToTable("CandidateProfiles", (string)null);
                 });
 
+            modelBuilder.Entity("HhAutoApplier.Domain.Candidates.SavedAnswer", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.PrimitiveCollection<List<string>>("Answer")
+                        .IsRequired()
+                        .HasColumnType("text[]");
+
+                    b.Property<DateTimeOffset>("ConfirmedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Key")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.PrimitiveCollection<List<string>>("Options")
+                        .IsRequired()
+                        .HasColumnType("text[]");
+
+                    b.Property<string>("Question")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "Key")
+                        .IsUnique();
+
+                    b.ToTable("SavedAnswers", (string)null);
+                });
+
+            modelBuilder.Entity("HhAutoApplier.Domain.Dialogs.ChatMessage", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTimeOffset>("At")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("ChatId")
+                        .HasColumnType("bigint");
+
+                    b.Property<bool>("FromEmployer")
+                        .HasColumnType("boolean");
+
+                    b.Property<long>("MessageId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "ChatId", "MessageId")
+                        .IsUnique();
+
+                    b.ToTable("ChatMessages");
+                });
+
             modelBuilder.Entity("HhAutoApplier.Domain.Dialogs.EmployerMessage", b =>
                 {
                     b.Property<long>("Id")
@@ -223,6 +303,27 @@ namespace HhAutoApplier.Infrastructure.Persistence.Migrations
 
                     b.Property<DateTimeOffset>("ReceivedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("RejectedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Reply")
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)");
+
+                    b.Property<DateTimeOffset?>("ReplyAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ReplyError")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("ReplyState")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasDefaultValue("None");
 
                     b.Property<string>("SuggestedReply")
                         .HasMaxLength(4000)
@@ -624,6 +725,10 @@ namespace HhAutoApplier.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.PrimitiveCollection<string[]>("Sources")
+                        .IsRequired()
+                        .HasColumnType("text[]");
+
                     b.Property<Guid?>("UserId")
                         .HasColumnType("uuid");
 
@@ -781,6 +886,9 @@ namespace HhAutoApplier.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<string>("DescriptionHash")
+                        .HasColumnType("text");
+
                     b.Property<bool>("HasTest")
                         .HasColumnType("boolean");
 
@@ -799,6 +907,12 @@ namespace HhAutoApplier.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset?>("ResponsesAtCollectAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<int?>("ResponsesNow")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset?>("ResponsesNowAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("SalaryCurrency")
                         .HasColumnType("text");
 
@@ -811,6 +925,11 @@ namespace HhAutoApplier.Infrastructure.Persistence.Migrations
                     b.Property<string>("SearchName")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
 
                     b.PrimitiveCollection<string[]>("Stack")
                         .IsRequired()
@@ -832,6 +951,8 @@ namespace HhAutoApplier.Infrastructure.Persistence.Migrations
                         .HasColumnType("text");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("DescriptionHash");
 
                     b.HasIndex("SearchName");
 
@@ -1131,6 +1252,8 @@ namespace HhAutoApplier.Infrastructure.Persistence.Migrations
                             b1.PrimitiveCollection<string>("Options")
                                 .IsRequired();
 
+                            b1.Property<bool?>("Remembered");
+
                             b1.Property<string>("Text")
                                 .IsRequired();
 
@@ -1193,6 +1316,24 @@ namespace HhAutoApplier.Infrastructure.Persistence.Migrations
                         });
 
                     b.Navigation("Skills");
+                });
+
+            modelBuilder.Entity("HhAutoApplier.Domain.Candidates.SavedAnswer", b =>
+                {
+                    b.HasOne("HhAutoApplier.Infrastructure.Identity.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("HhAutoApplier.Domain.Dialogs.ChatMessage", b =>
+                {
+                    b.HasOne("HhAutoApplier.Infrastructure.Identity.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("HhAutoApplier.Domain.Dialogs.EmployerMessage", b =>
@@ -1401,6 +1542,8 @@ namespace HhAutoApplier.Infrastructure.Persistence.Migrations
 
                             b1.PrimitiveCollection<string>("LevelKeywords")
                                 .IsRequired();
+
+                            b1.Property<int?>("MaxResponses");
 
                             b1.Property<int?>("MinSalaryRub");
 

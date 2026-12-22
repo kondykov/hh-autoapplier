@@ -2,14 +2,14 @@ using HhAutoApplier.Application.Abstractions;
 using HhAutoApplier.Application.Cqrs;
 using HhAutoApplier.Application.Dtos;
 using HhAutoApplier.Application.Errors;
+using HhAutoApplier.Application.Llm;
 using HhAutoApplier.Domain;
-using HhAutoApplier.Domain.Applications;
 
 namespace HhAutoApplier.Application.Commands.Vacancies;
 
 public class ReviewVacancyCommandHandler(
     IAppDbContext db,
-    IExtractor<JobApplication, VacancyDto> extractor,
+    AnswerMemory memory,
     TimeProvider clock,
     ICurrentUser current
 ) : ICommandHandler<ReviewVacancyCommand, ReviewVacancyResult>
@@ -33,6 +33,9 @@ public class ReviewVacancyCommandHandler(
         }
 
         await db.SaveChangesAsync(ct);
-        return extractor.Extract(application);
+        // Одобренные ответы анкеты пригодятся в таких же вопросах других вакансий (#205)
+        if (command.Approve)
+            await memory.RememberAsync(application, ct);
+        return VacancyDto.From(application);
     }
 }

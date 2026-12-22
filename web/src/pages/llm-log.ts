@@ -5,13 +5,13 @@ import type { LlmCall, LlmCallEntry, LlmCalls, LlmLetter } from "../api/types";
 import { date } from "../format";
 import { path, type Route } from "../router";
 import { act, app, readOnly, scoped, session } from "../state";
-import { Badge, Button, Caption, Card, Chips, el, EmptyState, Meta, Note, Pill, Pre, Quote, StackTable, Stat, Stats, Toolbar, type Child, type Tone } from "@hh-autoapplier/ui";
+import { Badge, Button, Caption, Card, CardHead, Chips, el, EmptyState, Filters, Meta, Note, Pill, Pre, Quote, StackTable, Stat, Stats, type Child, type Tone } from "@hh-autoapplier/ui";
 
 const PAGE = 100;
 
 // Назначения вызовов (LlmCall.Purpose) — подписи как задачи
 export const PURPOSES: Record<string, string> = {
-  "vacancy-evaluation": "Оценка", "letter-requests": "Просьбы к письму", "cover-letter": "Письмо", questionnaire: "Анкета",
+  "vacancy-evaluation": "Оценка", "letter-requests": "Просьбы к письму", "cover-letter": "Письмо", "letter-check": "Проверка письма", questionnaire: "Анкета",
   "dialog-analysis": "Ответ работодателя", "organization-research": "Досье компании", check: "Проверка связи",
 };
 const purposeTitle = (p: string) => PURPOSES[p] ?? p;
@@ -66,7 +66,7 @@ export function outcome(e: LlmCallEntry): HTMLElement {
   const lead = model ? [model, via, " "] : null;
   if (e.outcome === "ok") return el("span", {}, lead, e.detail ? el("span", { textContent: e.detail }) : el("span", { className: "muted", textContent: "ответ принят" }));
   const tone: Tone = "bad";
-  const badge = e.outcome === "rejected" ? Badge("отклонено проверкой", { tone: "accent" }) : Badge(ERROR_KINDS[e.errorKind ?? "other"] ?? "ошибка", { tone });
+  const badge = e.outcome === "rejected" ? Badge("отклонено проверкой", { tone: "warn" }) : Badge(ERROR_KINDS[e.errorKind ?? "other"] ?? "ошибка", { tone });
   return el("span", {}, lead, badge, e.count > 1 ? el("b", { textContent: ` ×${e.count} ` }) : " ", el("span", { className: "muted", textContent: e.detail ?? "" }));
 }
 
@@ -79,7 +79,7 @@ export async function journal(route: Route): Promise<Child> {
   const admin = session.me?.role === "Admin" && !readOnly();
   const go = (patch: Partial<JournalFilter>) => app.navigate(journalPath(f, { ...patch, n: PAGE, call: null }));
 
-  const filters = Toolbar([
+  const filters = Filters(
     Chips([{ value: false, label: "все" }, { value: true, label: `только ошибки · ${f.errors ? data.total : data.errors}`, color: "var(--bad)" }], f.errors,
       (errors) => go({ errors }), { label: "Итог" }),
     Chips([{ value: "", label: "все задачи" }, ...data.purposes.map((p) => ({ value: p.id, label: `${purposeTitle(p.id)} · ${p.count}` }))], f.purpose,
@@ -87,8 +87,7 @@ export async function journal(route: Route): Promise<Child> {
     data.models.length > 1 || f.model
       ? Chips([{ value: "", label: "все модели" }, ...data.models.map((m) => ({ value: m.id, label: `${m.id} · ${m.count}` }))], f.model, (model) => go({ model }),
         { label: "Модель" })
-      : null,
-  ]);
+      : null);
 
   const collapsed = data.items.filter((i) => i.count > 1).reduce((s, i) => s + i.count - 1, 0);
   const tiles = Stats([
@@ -101,7 +100,7 @@ export async function journal(route: Route): Promise<Child> {
 
   const columns = [{ title: "Время" }, { title: "Задача" }, { title: "Модель и итог" }, { title: "Токены", num: true }, ...(admin ? [{ title: "Пользователь" }] : []), { title: "" }];
   const rows = data.items.map((e) => [
-    entryTime(e),
+    el("span", { className: e.count < 2 ? "nowrap" : "", textContent: entryTime(e) }),
     el("span", {}, e.purposes.map(purposeTitle).join(", "), e.vacancy ? el("div", { className: "muted small", textContent: e.vacancy }) : null),
     outcome(e),
     e.promptTokens || e.completionTokens ? `${e.promptTokens} + ${e.completionTokens}` : "—",
@@ -120,7 +119,7 @@ export async function journal(route: Route): Promise<Child> {
 // Промпт и ответ вызова — только текстом (Pre), без разметки
 function callCard(call: LlmCall | Error, f: JournalFilter): HTMLElement {
   if (call instanceof Error) return Card({ title: "Промпт и ответ" }, EmptyState(`Вызов недоступен: ${call.message}.`));
-  return Card({ title: `Вызов ${call.id}`, actions: [el("a", { href: journalPath(f, { call: null }), textContent: "Закрыть" })] },
+  return Card({ head: CardHead(el("h2", { textContent: `Вызов ${call.id}` }), el("a", { href: journalPath(f, { call: null }), textContent: "Закрыть" })) },
     Meta([date(call.at), purposeTitle(call.purpose), call.model || "без модели", call.connection ? `через ${call.connection}` : null,
       call.promptTokens || call.completionTokens ? `токены ${call.promptTokens} + ${call.completionTokens}` : null]),
     call.error ? Note(`Ошибка: ${call.error}`) : null,
@@ -137,7 +136,7 @@ export async function letters(): Promise<Child> {
   const rewrite = (l: LlmLetter) => Button(l.rewritten ? "Переписать ещё раз" : "Написать заново", { icon: "llm", onClick: async () => {
     const r = await act(() => post<{ written: number; failed: number; stoppedBy: string | null }>(`/api/llm/letters/${encodeURIComponent(l.vacancyId)}/rewrite`),
       (r) => r.written ? `«${l.title}»: письмо переписано — одобрите его в «Проверке»` : `«${l.title}»: ${r.stoppedBy ?? "письмо снова не прошло проверку"}`);
-    if (r) app.render();
+    if (r) void app.render();
   } });
 
   const cards = items.map((l) => Card({
@@ -145,7 +144,7 @@ export async function letters(): Promise<Child> {
     meta: [l.company, l.model ? `модель ${l.model}` : null, l.at ? date(l.at) : null],
     actions: [
       el("a", { href: path("review"), textContent: "Открыть в «Проверке»" }),
-      el("a", { href: path("vacancies", { view: "all", search: l.title }), textContent: "В «Вакансиях»" }),
+      el("a", { href: path("vacancies", { view: "all", q: l.title }), textContent: "В «Вакансиях»" }),
       editable ? rewrite(l) : null,
     ],
   },

@@ -27,6 +27,10 @@ public record QuestionInput
     public QuestionType Type { get; init; }
 
     public List<string> Options { get; init; } = [];
+
+    // Вариант, к которому пишут свой текст («Свой вариант», #202); прежние расширения его не присылают
+    [MaxLength(500)]
+    public string? OwnOption { get; init; }
 }
 
 // На .NET 11: public union SubmitQuestionnaireResult(VacancyDto, NotFoundError, ConflictError, ValidationError);

@@ -2,15 +2,16 @@
 // «Одобрить» — в очередь с письмом и ответами из полей, «Отклонить» — пропуск с причиной
 import { api, post, Unauthorized } from "../api/http";
 import type { Question, Vacancy } from "../api/types";
-import { options, responsesPill, salary, vacancyRegions } from "../format";
+import { isManual, responsesPill, salary, sourceName, vacancyRegions } from "../format";
 import type { WatchView } from "../live-refresh";
 import { companyLink } from "./organizations";
 import type { Route } from "../router";
 import { act, app, readOnly, scoped, setStatus } from "../state";
-import { Actions, Button, Callout, Card, Disclosure, el, Field, KeyHints, Meta, nodes, PageHead, Pre, Result, safeUrl, type Child } from "@hh-autoapplier/ui";
+import { ActionGroups, Actions, Button, Callout, Card, CardHead, Disclosure, el, Field, KeyHints, Meta, nodes, PageHead, Pre, Result, safeUrl, Strong, type Child } from "@hh-autoapplier/ui";
+import { answerField } from "./answer-field";
 import { liveField, liveVacancyList } from "./live-vacancy-list";
 import { bindReviewKeys, REVIEW_KEY_HINTS } from "./review-keys";
-import { letterRequestLine, letterRequestsBlock, vacancyPath } from "./vacancies";
+import { letterRequestLine, letterRequestsBlock, rejectionsBlock, rejectionsPill, vacancyPath } from "./vacancies";
 
 export async function review(_route: Route, watch: WatchView): Promise<Child> {
   const endpoint = scoped("/api/vacancies?status=Review&take=200");
@@ -45,37 +46,6 @@ export async function review(_route: Route, watch: WatchView): Promise<Child> {
   return [head, list];
 }
 
-interface AnswerField {
-  label: HTMLElement;
-  node: HTMLElement;
-  // Что выключать на время запроса
-  inputs: (HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement)[];
-  // Ответ для API
-  value: () => string[];
-}
-
-// Поле ответа на вопрос анкеты
-function answerField(v: Vacancy, q: Question, i: number): AnswerField | null {
-  const id = `answer-${v.id}-${i}`;
-  const label = el("label", { className: "field", for: id, textContent: q.question });
-  if (q.type === "Text") {
-    const input = el("textarea", { value: q.answer.join("\n"), id, disabled: readOnly(), "aria-label": q.question });
-    return { label, node: input, inputs: [input], value: () => [input.value.trim()] };
-  }
-  if (q.type === "Radio") {
-    const select = el("select", { id, disabled: readOnly(), "aria-label": q.question }, options([["", "— не выбрано —"], ...q.options.map((o): [string, string] => [o, o])]));
-    select.value = q.options.includes(q.answer[0]) ? q.answer[0] : "";
-    return { label, node: select, inputs: [select], value: () => (select.value ? [select.value] : []) };
-  }
-  if (q.type === "Checkbox") {
-    const boxes = q.options.map((o, k) => el("input", { type: "checkbox", id: `${id}-${k}`, value: o, checked: q.answer.includes(o), disabled: readOnly() }));
-    const node = el("div", { role: "group", "aria-label": q.question },
-      boxes.map((b) => el("div", {}, b, " ", el("label", { for: b.id, textContent: b.value }))));
-    return { label: el("b", { textContent: q.question }), node, inputs: boxes, value: () => boxes.filter((b) => b.checked).map((b) => b.value) };
-  }
-  return null;
-}
-
 // Ответ поля совпадает с ответом LLM: текст — без пробелов по краям, варианты — тем же набором
 const sameAnswer = (value: string[], q: Question) => q.type === "Text"
   ? (value[0] ?? "") === q.answer.join("\n").trim()
@@ -84,7 +54,8 @@ const sameAnswer = (value: string[], q: Question) => q.type === "Text"
 function reviewCard(v: Vacancy): HTMLElement {
   const awaitsLetter = v.letterRequestsState === "Found" || v.letterRequestsState === "Failed";
   const letter = el("textarea", { value: v.coverLetter ?? "", disabled: readOnly(),
-    placeholder: awaitsLetter ? "LLM ещё не написала письмо. Без письма одобрить нельзя: шаблон расширения не ответит на просьбы работодателя." : "LLM ещё не написала письмо. Напишите своё или одобрите без письма — расширение возьмёт шаблон." });
+    placeholder: awaitsLetter ? "LLM ещё не написала письмо. Без письма одобрить нельзя: шаблон расширения не ответит на просьбы работодателя." : "LLM ещё не написала письмо. Напишите своё или одобрите без письма — "
+      + (isManual(v) ? "LLM допишет его к вашему отклику." : "расширение возьмёт шаблон.") });
   letter.id = `letter-${v.id}`;
   letter.dataset.key = "letter";
   liveField(letter, "letter");
@@ -96,17 +67,17 @@ function reviewCard(v: Vacancy): HTMLElement {
   const questions = v.questions ?? [];
   const answered = questions.some((q) => q.answer.length);
   const answerFields = questions.map((q, i) => {
-    const field = answered ? answerField(v, q, i) : null;
+    const field = answered ? answerField(q, `answer-${v.id}-${i}`) : null;
     const matching = questions.slice(0, i).filter((other) => other.type === q.type && other.question === q.question).length;
     field?.inputs.forEach((input) => liveField(input, JSON.stringify([q.type, q.question, matching,
-      input instanceof HTMLInputElement && input.type === "checkbox" ? input.value : q.options])));
+      input instanceof HTMLInputElement && input.type === "checkbox" ? input.value : q.options, input.id.endsWith("-own")])));
     return field;
   });
   const fields = () => [letter, ...answerFields.flatMap((f) => f?.inputs ?? [])];
 
   // Кодовое слово вставляется только по подтверждению, значения из профиля — по кнопке после его заполнения. Ссылки и контакты не выполняются
   const resolveRequests = (confirmCodeWords: number[]) => act(() => post<Vacancy>(vacancyPath(v, "letter-requests/resolve"), { confirmCodeWords }),
-    (updated) => { node.replaceWith(reviewCard(updated)); return `«${v.title}»: письмо обновлено`; });
+    (updated) => { node.replaceWith(reviewCard({ ...updated, employerRejections: v.employerRejections })); return `«${v.title}»: письмо обновлено`; });
   const requestRows = (v.letterRequests ?? []).map((r, i) => {
     if (readOnly() || r.closed || r.type !== "CodeWord" || !r.value) return letterRequestLine(r);
     return el("div", {}, letterRequestLine(r), Actions([Button(`Вставить слово «${r.value}»`, { onClick: () => resolveRequests([i]) })]));
@@ -140,31 +111,33 @@ function reviewCard(v: Vacancy): HTMLElement {
     const text = letter.value.trim();
     const edited = answerFields.some((f, i) => f && !sameAnswer(f.value(), questions[i]));
     const answers = edited ? questions.map((q, i) => answerFields[i]?.value() ?? q.answer) : null;
-    decide({ approve: true, coverLetter: text && text !== (v.coverLetter ?? "").trim() ? text : null, answers }, "одобрено, в очереди");
+    void decide({ approve: true, coverLetter: text && text !== (v.coverLetter ?? "").trim() ? text : null, answers }, isManual(v) ? "одобрено, ждёт вашего отклика" : "одобрено, в очереди");
   } });
-  const decline = Button("Отклонить", { kind: "danger", onClick: () => { decide({ approve: false, reason: reason.value.trim() || null }, "отклонено"); } });
+  const decline = Button("Отклонить", { kind: "danger", onClick: () => { void decide({ approve: false, reason: reason.value.trim() || null }, "отклонено"); } });
 
   approve.dataset.key = "approve";
   decline.dataset.key = "decline";
   // tabIndex -1 — карточку можно сделать текущей клавишами J/K и кликом
   const node = Card({ as: "article", tabIndex: -1,
-    head: el("h2", {}, el("a", { href: safeUrl(v.url), target: "_blank", rel: "noopener", textContent: v.title }), responsesPill(v) ? [" ", responsesPill(v)] : null),
-    meta: [v.company, vacancyRegions(v), salary(v) ?? "зарплата не указана", v.workFormat, v.workExperience && `опыт: ${v.workExperience}`, `балл ${v.score}`, v.resumeProfile && `резюме ${v.resumeProfile}`, v.hasTest && "есть тест"],
-    actions: readOnly() ? null : [approve, reason, decline, result] },
+    head: CardHead(el("h2", {}, el("a", { href: safeUrl(v.url), target: "_blank", rel: "noopener", textContent: v.title })), responsesPill(v), rejectionsPill(v)),
+    meta: [sourceName(v), v.company, vacancyRegions(v), salary(v) ? Strong(salary(v)!) : "зарплата не указана", v.workFormat, v.workExperience && `опыт: ${v.workExperience}`, Strong(`балл ${v.score}`), v.resumeProfile && `резюме ${v.resumeProfile}`, v.hasTest && "есть тест"] },
   Callout(v.statusReason ?? v.llmReason ?? "LLM сомневается"),
   v.stack?.length ? Meta(`Стек: ${v.stack.join(", ")}`) : null,
   companyLink(v.company),
+  rejectionsBlock(v),
   Disclosure("Описание вакансии", Pre(v.description || "описания нет", { scroll: true })),
   questions.length ? Disclosure(`Анкета (${questions.length})`,
     questions.map((q, i) => {
       const f = answerFields[i];
       return f
-        ? el("div", { className: "reason" }, f.label, f.node)
+        ? el("div", { className: "reason" }, f.label, q.remembered ? Meta("Из сохранённых: вы уже одобряли этот ответ") : null, f.node)
         : el("div", { className: "reason" }, el("b", { textContent: q.question }), el("br"), q.answer.length ? q.answer.join("; ") : "ответа нет");
     }), { open: answered }) : null,
   v.letterRequestsState === "Failed" ? letterRequestsBlock(v) : null,
   requestRows.length ? Disclosure(`Просьбы к письму (${requestRows.length})`, [requestRows, refresh ? Actions([refresh]) : null], { open: true }) : null,
-  Field(v.coverLetterModel ? `Письмо (${v.coverLetterModel === "manual" ? "ваше" : v.coverLetterModel})` : "Письмо", letter, { stacked: true }));
+  Field(v.coverLetterModel ? `Письмо (${v.coverLetterModel === "manual" ? "ваше" : v.coverLetterModel})` : "Письмо", letter, { stacked: true }),
+  // «Отклонить» — рядом со своей причиной, отдельно от «Одобрить»
+  readOnly() ? null : ActionGroups([approve], [reason, decline, result]));
   node.dataset.liveVacancy = v.id;
   return node;
 }

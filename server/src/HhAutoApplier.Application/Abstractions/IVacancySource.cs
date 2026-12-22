@@ -6,14 +6,31 @@ namespace HhAutoApplier.Application.Abstractions;
 // Агрегатор вакансий: hh.ru, позже другие. Поиск дешёвый (карточки с выдачи), детали — по запросу только для новых
 public interface IVacancySource
 {
+    // Ключ сайта из VacancySites: по нему выбирают источник для вакансии и поиска
+    string Key { get; }
+
     string Name { get; }
 
-    Task<IReadOnlyList<Vacancy>> SearchAsync(SearchProfile search, int page, CancellationToken ct);
+    // Сколько вакансий источник отдаёт по одному запросу: дальше листать нечего, сколько бы ни нашлось
+    int ResultLimit { get; }
+
+    // part — часть выдачи из Parts; null — запрос целиком
+    Task<SearchPage> SearchAsync(SearchProfile search, int page, SearchPart? part, CancellationToken ct);
+
+    // На какие непересекающиеся части делится выдача длиннее ResultLimit (#161); пусто — поиск уже сужен, делить нечем
+    IReadOnlyList<SearchPart> Parts(SearchProfile search);
 
     // Дополняет вакансию описанием и навыками (и архивную: страница у неё та же).
     // Капча, отказы и страница без данных — SourceBlockedException: о вакансии это ничего не говорит
     Task<VacancyPageState> LoadDetailsAsync(Vacancy vacancy, CancellationToken ct);
 }
+
+// Total — сколько всего нашлось по запросу; null — источник не сказал
+// External — номера карточек, у которых отклик ведёт на сайт работодателя (#94): их страницу загружать незачем
+public record SearchPage(IReadOnlyList<Vacancy> Vacancies, int? Total = null, IReadOnlyCollection<string>? External = null);
+
+// Params — параметры запроса источника, понятны только ему
+public record SearchPart(string Name, string Params);
 
 public enum VacancyPageState
 {
@@ -21,6 +38,9 @@ public enum VacancyPageState
 
     // Работодатель убрал вакансию в архив: откликаться некуда, страница при этом открывается как обычно
     Archived,
+
+    // Отклик ведёт на сайт работодателя, а не в форму источника (#94); страница и подробности обычные
+    External,
 
     // Страницы нет: вакансия удалена
     Unavailable,

@@ -1,7 +1,15 @@
+# Ротация логов (#184): без предела json-файл Docker растёт, пока не кончится диск
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 20m
+    max-file: "5"
+
 services:
   db:
     image: postgres:17-alpine
     restart: unless-stopped
+    logging: *logging
     environment:
       POSTGRES_DB: hhapplier
       POSTGRES_USER: hhapplier
@@ -16,6 +24,17 @@ services:
       timeout: 3s
       retries: 10
 
+  # Ключи cookie в томе dpkeys до #174 писал root: отдаём их пользователю app (UID 1654) образа API. Выполняется перед каждым
+  # стартом API и сразу завершается. После отката на старый образ (root) ключи тоже читаются
+  dpkeys-owner:
+    image: postgres:17-alpine
+    user: root
+    network_mode: none
+    restart: "no"
+    entrypoint: ["chown", "-R", "1654:1654", "/keys"]
+    volumes:
+      - dpkeys:/keys
+
   api:
     build:
       # Контекст — корень репозитория: образ собирает и веб из web/ (#130)
@@ -24,9 +43,14 @@ services:
       args:
         GIT_COMMIT: ${GIT_COMMIT:-unknown}
     restart: unless-stopped
+    logging: *logging
     depends_on:
       db:
         condition: service_healthy
+      dpkeys-owner:
+        condition: service_completed_successfully
+    security_opt:
+      - no-new-privileges:true
     # Подключения LLM для выбора пользователем (#107): строки Llm__Providers__<имя>__<поле>=… — имена произвольные,
     # поэтому отдельным файлом рядом с .env, а не переменными. Нет файла — подключений нет, всё идёт маршрутами сервера
     env_file:
@@ -37,17 +61,25 @@ services:
       Admin__Email: ${ADMIN_EMAIL:-}
       Admin__Password: ${ADMIN_PASSWORD:-}
       Cors__Origins: ${CORS_ORIGINS:-}
+      # Кому верить в X-Forwarded-Proto/For (#172): прокси на хосте контейнер видит с адреса шлюза сети Docker
+      Proxy__TrustedNetworks: ${TRUSTED_PROXIES:-172.16.0.0/12}
       Telegram__BotToken: ${TELEGRAM_BOT_TOKEN:-}
+      # Приём обновлений (#145): Polling — локально и на стендах, Webhook — на сервере с доменом и HTTPS
+      Telegram__Mode: ${TELEGRAM_MODE:-Polling}
+      Telegram__WebhookUrl: ${TELEGRAM_WEBHOOK_URL:-}
+      Telegram__WebhookSecret: ${TELEGRAM_WEBHOOK_SECRET:-}
       WebPush__PublicKey: ${WEB_PUSH_PUBLIC_KEY:-}
       WebPush__PrivateKey: ${WEB_PUSH_PRIVATE_KEY:-}
       WebPush__Subject: ${WEB_PUSH_SUBJECT:-}
       # Метка тестового стенда (#124): пусто — боевой сервер; задана — плашка в вебе и строка в боте
       Stage__Label: ${STAGE_LABEL:-}
       Hh__Enabled: ${HH_ENABLED:-true}
+      Habr__Enabled: ${HABR_ENABLED:-true}
       Collector__IntervalMinutes: ${COLLECT_INTERVAL_MINUTES:-60}
       Collector__MaxPages: ${COLLECT_MAX_PAGES:-40}
       Collector__PageBlock: ${COLLECT_PAGE_BLOCK:-20}
       Collector__BlockPauseSeconds: ${COLLECT_BLOCK_PAUSE_SECONDS:-60}
+      Collector__SplitLongResults: ${COLLECT_SPLIT_LONG_RESULTS:-true}
       Collector__MaxArchiveChecks: ${COLLECT_MAX_ARCHIVE_CHECKS:-10}
       Llm__Provider: ${LLM_PROVIDER:-openai}
       Llm__Scope: ${LLM_SCOPE:-GIGACHAT_API_PERS}
@@ -57,6 +89,7 @@ services:
       Llm__Model: ${LLM_MODEL:-openai/gpt-oss-120b}
       Llm__DailyRequestLimit: ${LLM_DAILY_LIMIT:-300}
       Llm__UserDailyRequestLimit: ${LLM_USER_DAILY_LIMIT:-150}
+      Llm__CheckLetters: ${LLM_CHECK_LETTERS:-false}
       # Маршруты под задачи (#104): пусто — основной провайдер; другой провайдер или адрес — со своим ключом
       Llm__Routes__Evaluation__Provider: ${LLM_EVALUATION_PROVIDER:-}
       Llm__Routes__Evaluation__BaseUrl: ${LLM_EVALUATION_BASE_URL:-}
@@ -91,7 +124,7 @@ services:
       - "${API_BIND:-127.0.0.1}:${API_PORT:-8080}:8080"
     volumes:
       # Ключи подписи cookie: вне тома при каждом up --build слетают сессии входа
-      - dpkeys:/root/.aspnet/DataProtection-Keys
+      - dpkeys:/home/app/.aspnet/DataProtection-Keys
 
 volumes:
   pgdata:

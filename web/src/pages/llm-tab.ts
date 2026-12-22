@@ -2,11 +2,12 @@
 // «Отсев» — отсеянные LLM по группам причины с выбором и массовыми действиями. Фильтры «Отсева» — в адресе
 import { api, post } from "../api/http";
 import type { BulkResult, LlmOverview, LlmProviders, LlmRejectItem, LlmRejects } from "../api/types";
+import { plural } from "../format";
 import { path, type Route } from "../router";
 import { act, app, readOnly, scoped } from "../state";
 import { undoable } from "../undo";
 import {
-  Badge, Button, Caption, Card, Chips, Confirm, el, EmptyState, FilterList, KeyHints, Menu, Meter, Pill, PickRow, Segmented, SelectionBar, StackTable, Stat, Stats, Toast, Toolbar,
+  Badge, Button, Caption, Card, Chips, Confirm, el, EmptyState, FilterList, Filters, KeyHints, Menu, Meter, Pill, PickRow, Segmented, SelectionBar, StackTable, Stat, Stats, Toast,
   type Child, type PickElement, type SelectionBarElement, type Tone,
 } from "@hh-autoapplier/ui";
 import { connectionState, LLM_TASKS } from "./llm";
@@ -17,10 +18,6 @@ export const CONFIRM_OVER = 20;
 const PAGE = 100;
 
 const taskTitle = (task: string) => LLM_TASKS.find(([t]) => t === task)?.[1] ?? task;
-const plural = (n: number, one: string, few: string, many: string) => {
-  const d = n % 10, h = n % 100;
-  return `${n} ${d === 1 && h !== 11 ? one : d >= 2 && d <= 4 && (h < 12 || h > 14) ? few : many}`;
-};
 export const vacancies = (n: number) => plural(n, "вакансия", "вакансии", "вакансий");
 
 // ── Обзор ─────────────────────────────────────────────────────────────
@@ -37,7 +34,7 @@ export async function overview(): Promise<Child> {
     Stat({ value: e.total, label: "ошибок за сутки", note: e.total ? `лимит ${e.limit} · сеть ${e.network} · провайдер ${e.provider} · прочее ${e.other}` : "ошибок нет",
       trend: e.total ? "down" : null }),
     Stat({ value: o.rejects.rejected, label: "отсеяно LLM · 30 дн", note: `из ${o.rejects.evaluated} оценённых · вернули ${o.rejects.returned}` }),
-    Stat({ value: o.letters.rejected, label: "писем отклонено проверкой", note: `LLM написала за 30 дн: ${o.letters.written}`, trend: o.letters.rejected ? "down" : null }),
+    Stat({ value: o.letters.rejected, label: "писем отклонено проверкой", note: `LLM написала за 30 дн: ${o.letters.written}` }),
   ]);
 
   const routes = Card({ title: "Маршруты по задачам" },
@@ -55,7 +52,7 @@ export async function overview(): Promise<Child> {
   const attention = Card({ title: "Требует внимания" },
     o.attention.length
       ? el("ul", { className: "reasons" }, o.attention.map((a) => el("li", {},
-        el("span", {}, Badge(ATTENTION[a.kind] ?? a.kind, { tone: a.kind === "rejects" || a.kind === "letters" ? "accent" : "bad" }), a.text),
+        el("span", {}, Badge(ATTENTION[a.kind] ?? a.kind, { tone: a.kind === "rejects" || a.kind === "letters" ? "warn" : "bad" }), a.text),
         a.href ? el("a", { href: a.href, textContent: "Открыть" }) : null)))
       : EmptyState("Всё в порядке: пауз, сбоев связи и пограничных отсеянных нет.", { icon: "check" }));
 
@@ -92,7 +89,7 @@ export function rejectsQuery(f: RejectsFilter): string {
   return `/api/llm/rejects?${q}`;
 }
 
-const scoreTone = (score: number | null): Tone | undefined => (score != null && score >= 60 ? "accent" : undefined);
+const scoreTone = (score: number | null): Tone | undefined => (score != null && score >= 60 ? "warn" : undefined);
 
 export async function rejects(route: Route): Promise<Child> {
   const f = rejectsFilter(route.query);
@@ -100,11 +97,10 @@ export async function rejects(route: Route): Promise<Child> {
   const editable = !readOnly();
 
   const go = (patch: Partial<RejectsFilter>) => app.navigate(rejectsPath(f, { ...patch, n: PAGE }));
-  const filters = Toolbar([
+  const filters = Filters(
     Segmented([{ value: "7", label: "7 дн" }, { value: "30", label: "30 дн" }, { value: "all", label: "всё" }], f.period, (period) => go({ period }), { label: "Период" }),
     Chips([{ value: false, label: "все баллы" }, { value: true, label: `пограничные 60–69 · ${data.borderline}`, color: "var(--warn)" }], f.border, (border) => go({ border }),
-      { label: "Балл" }),
-  ]);
+      { label: "Балл" }));
 
   const all = data.groups.reduce((s, g) => s + g.count, 0);
   const groups = Card({},
@@ -126,14 +122,14 @@ export async function rejects(route: Route): Promise<Child> {
 
   // Обратимое: «Вернуть» (обратное — Skip с причиной LLM) и «Скрыть» (обратное — Unhide)
   const reversible = (ids: string[], action: "Requeue" | "Hide") => undoable(() => bulk(action, ids), {
-    done: (r) => { refresh(); return summary(action === "Requeue" ? "Вернули в очередь" : "Скрыли", r); },
+    done: (r) => { void refresh(); return summary(action === "Requeue" ? "Вернули в очередь" : "Скрыли", r); },
     undo: () => bulk(action === "Requeue" ? "Skip" : "Unhide", ids),
     undone: action === "Requeue" ? "Снова в отсеве" : "Снова в списке",
     onUndone: refresh,
   });
   const reevaluate = async (ids: string[], provider?: string) => {
     const r = await act(() => bulk("Reevaluate", ids, provider));
-    if (r) { Toast(summary(provider ? `Оценили заново через ${provider}` : "Отправили на оценку заново", r), { tone: r.failed.length ? "bad" : "ok" }); refresh(); }
+    if (r) { Toast(summary(provider ? `Оценили заново через ${provider}` : "Отправили на оценку заново", r), { tone: r.failed.length ? "bad" : "ok" }); void refresh(); }
   };
   // Больше CONFIRM_OVER — с подтверждением
   const confirmed = async (ids: string[], title: string, text: string) =>

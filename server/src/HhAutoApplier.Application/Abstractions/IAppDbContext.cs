@@ -27,6 +27,8 @@ public interface IAppDbContext
 
     DbSet<CandidateProfile> CandidateProfiles { get; }
 
+    DbSet<SavedAnswer> SavedAnswers { get; }
+
     DbSet<LlmCall> LlmCalls { get; }
 
     DbSet<UserLlmSettings> UserLlmSettings { get; }
@@ -39,6 +41,8 @@ public interface IAppDbContext
     DbSet<WebPushSubscription> WebPushSubscriptions { get; }
 
     DbSet<EmployerMessage> EmployerMessages { get; }
+
+    DbSet<ChatMessage> ChatMessages { get; }
 
     DbSet<LinkOutage> LinkOutages { get; }
 

@@ -219,11 +219,19 @@ public class SecurityTests(ApiFactory factory) : IAsyncLifetime
         var (_, b) = await CreateUser("b@test.local");
         await Json(await a.PutAsJsonAsync("/api/resumes", new
         {
-            name = ".NET", match = "C#", keywords = new[] { "c#" }, summary = "Опыт A: пять лет C#", letterTemplate = "С уважением, Анна",
+            name = ".NET",
+            match = "C#",
+            keywords = new[] { "c#" },
+            summary = "Опыт A: пять лет C#",
+            letterTemplate = "С уважением, Анна",
         }));
         await Json(await b.PutAsJsonAsync("/api/resumes", new
         {
-            name = ".NET", match = "C#", keywords = new[] { "c#" }, summary = "Опыт B: три года ASP.NET", letterTemplate = "С уважением, Борис",
+            name = ".NET",
+            match = "C#",
+            keywords = new[] { "c#" },
+            summary = "Опыт B: три года ASP.NET",
+            letterTemplate = "С уважением, Борис",
         }));
         await SaveSearch(a, "a-search");
         await SaveSearch(b, "b-search");

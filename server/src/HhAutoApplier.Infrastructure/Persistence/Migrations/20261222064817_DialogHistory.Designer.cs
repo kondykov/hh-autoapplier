@@ -13,8 +13,8 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace HhAutoApplier.Infrastructure.Persistence.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20261222065125_OrganizationProfiles")]
-    partial class OrganizationProfiles
+    [Migration("20261222064817_DialogHistory")]
+    partial class DialogHistory
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -168,6 +168,42 @@ namespace HhAutoApplier.Infrastructure.Persistence.Migrations
                     NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex("UserId"), false);
 
                     b.ToTable("CandidateProfiles", (string)null);
+                });
+
+            modelBuilder.Entity("HhAutoApplier.Domain.Dialogs.ChatMessage", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTimeOffset>("At")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("ChatId")
+                        .HasColumnType("bigint");
+
+                    b.Property<bool>("FromEmployer")
+                        .HasColumnType("boolean");
+
+                    b.Property<long>("MessageId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "ChatId", "MessageId")
+                        .IsUnique();
+
+                    b.ToTable("ChatMessages");
                 });
 
             modelBuilder.Entity("HhAutoApplier.Domain.Dialogs.EmployerMessage", b =>
@@ -516,51 +552,6 @@ namespace HhAutoApplier.Infrastructure.Persistence.Migrations
                     b.HasIndex("UserId");
 
                     b.ToTable("WebPushSubscriptions");
-                });
-
-            modelBuilder.Entity("HhAutoApplier.Domain.Organizations.OrganizationProfile", b =>
-                {
-                    b.Property<long>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("bigint");
-
-                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
-
-                    b.Property<string>("Key")
-                        .IsRequired()
-                        .HasMaxLength(300)
-                        .HasColumnType("character varying(300)");
-
-                    b.Property<string>("Model")
-                        .IsRequired()
-                        .HasMaxLength(128)
-                        .HasColumnType("character varying(128)");
-
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasMaxLength(300)
-                        .HasColumnType("character varying(300)");
-
-                    b.Property<DateTimeOffset>("ResearchedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("SuggestionsHtml")
-                        .IsRequired()
-                        .HasColumnType("text");
-
-                    b.Property<string>("Text")
-                        .IsRequired()
-                        .HasColumnType("text");
-
-                    b.Property<Guid>("UserId")
-                        .HasColumnType("uuid");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("UserId", "Key")
-                        .IsUnique();
-
-                    b.ToTable("OrganizationProfiles");
                 });
 
             modelBuilder.Entity("HhAutoApplier.Domain.Resumes.ResumeProfile", b =>
@@ -1198,6 +1189,15 @@ namespace HhAutoApplier.Infrastructure.Persistence.Migrations
                     b.Navigation("Skills");
                 });
 
+            modelBuilder.Entity("HhAutoApplier.Domain.Dialogs.ChatMessage", b =>
+                {
+                    b.HasOne("HhAutoApplier.Infrastructure.Identity.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("HhAutoApplier.Domain.Dialogs.EmployerMessage", b =>
                 {
                     b.HasOne("HhAutoApplier.Infrastructure.Identity.AppUser", null)
@@ -1336,42 +1336,6 @@ namespace HhAutoApplier.Infrastructure.Persistence.Migrations
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
-                });
-
-            modelBuilder.Entity("HhAutoApplier.Domain.Organizations.OrganizationProfile", b =>
-                {
-                    b.HasOne("HhAutoApplier.Infrastructure.Identity.AppUser", null)
-                        .WithMany()
-                        .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.OwnsMany("HhAutoApplier.Domain.Organizations.OrganizationSource", "Sources", b1 =>
-                        {
-                            b1.Property<long>("OrganizationProfileId");
-
-                            b1.Property<int>("__synthesizedOrdinal")
-                                .ValueGeneratedOnAdd();
-
-                            b1.Property<string>("Title")
-                                .IsRequired();
-
-                            b1.Property<string>("Url")
-                                .IsRequired();
-
-                            b1.HasKey("OrganizationProfileId", "__synthesizedOrdinal");
-
-                            b1.ToTable("OrganizationProfiles");
-
-                            b1
-                                .ToJson("Sources")
-                                .HasColumnType("jsonb");
-
-                            b1.WithOwner()
-                                .HasForeignKey("OrganizationProfileId");
-                        });
-
-                    b.Navigation("Sources");
                 });
 
             modelBuilder.Entity("HhAutoApplier.Domain.Resumes.ResumeProfile", b =>

@@ -8,6 +8,7 @@
 ```powershell
 # Всё — из корня репозитория: npm workspaces (extensions/hh, web, packages/ui), один npm install / npm ci в корне
 npm run typecheck                 # tsc --noEmit во всех workspaces (расширение, веб, UI kit)
+npm run lint                      # ESLint по TypeScript (eslint.config.js): забытые await, неиспользуемое
 npm test                          # vitest во всех workspaces: extensions/hh/tests, web/tests, packages/ui/tests
 npm run build                     # расширение → extensions/hh/dist (content.js, background.js, options, sidepanel; esbuild)
 npm run build:web                 # веб web/ → server/src/HhAutoApplier.Api/wwwroot (генерируется, не в git); нужен до dotnet test и запуска API без Docker
@@ -18,6 +19,7 @@ node scripts/db-query.mjs "select ..." # read-only запрос к базе dock
 node scripts/server.mjs inspect   # read-only снимок сервера backend по SSH (Debian 13; хост — псевдоним home-server-root из ~/.ssh/config)
 node scripts/server.mjs ps "..."  # pwsh на сервере по SSH (UTF-8); --windows — Windows PowerShell; изменения на сервере — только по решению владельца
 node scripts/gh-task.mjs status 86 "In Progress"  # статус в Project #5, done N --comment, board, ci --wait (справка — без аргументов)
+node scripts/release-check.mjs [--release|--final]  # версии перед релизом: согласованность файлов, занятые теги, изменения без новой версии (без параметров идёт в npm test)
 node scripts/real-check.mjs --env server/.env --query "..." --ids 1,2 --report <файл>  # живой прогон на настоящих hh.ru и LLM: одноразовая Postgres, API на :8093, отчёт; тратит запросы, откликов не отправляет
 cd server; dotnet test            # xunit (нужен запущенный Docker — Postgres для тестов API в Testcontainers); веб — после npm run build:web
 cd server; docker compose up -d --build   # postgres:17 + api на 127.0.0.1:8080; контекст образа — корень репозитория, веб собирается в образе
@@ -39,7 +41,7 @@ cd server; docker compose up -d --build   # postgres:17 + api на 127.0.0.1:808
 - Чистая логика расширения — тесты в `extensions/hh/tests/` (vitest + happy-dom), без живого hh.ru; разметка формы отклика hh.ru — `extensions/hh/tests/fixtures/response-form.ts` (по живой странице), её же брать для новых тестов конвейера
 - Веб — `web/tests/` (vitest + happy-dom): роутинг, расчёты дашборда, разделы; UI kit — `packages/ui/tests/`
 - Backend — `server/tests/HhAutoApplier.Tests`
-- Перед «готово»: typecheck + test + build (веб — ещё `build:web`; или `dotnet test`); то же гоняет CI (`.github/workflows/ci.yml`) на каждый push, плюс проверку, что модель EF совпадает с миграциями
+- Перед «готово»: lint + typecheck + test + build (веб — ещё `build:web`; или `dotnet format --verify-no-changes` + `dotnet test`); то же гоняет CI (`.github/workflows/ci.yml`) на каждый push, плюс проверку, что модель EF совпадает с миграциями
 - Живую страницу проверять read-only через CDP; не нажимать «Отправить». Перед открытием вакансии убедиться, что очередь выключена и пробный режим включён — режим очереди переживает перезапуск браузера. Перед закрытием или перезапуском dev-браузера проверить вкладки: открыто что-то кроме стартовой страницы — спросить владельца
 
 ## Project Structure
@@ -91,6 +93,6 @@ UI веба и расширения — только из UI kit (`packages/ui/s
 - ✅ Править `extensions/`, `web/`, `packages/`, `server/`, `docs/`; запускать тесты/сборку; локальный docker compose
 - ✅ Без вопроса (разрешение владельца от 2026-10-24): push веток задач (слияние в `develop` — только по согласованию, см. Git Workflow), закрытие сделанных issues, запуск Docker Desktop и dev-браузера, read-only проверки на hh.ru
 - ⚠️ Спросить: новые зависимости, миграции EF, смена задержек/лимитов, перезапуск dev-браузера, если у владельца открыта страница
-- ❌ Реальные отклики без согласия (режим «из очереди» проверять только в пробном режиме — галочка в панели); коммит `letter.local.txt`, `server/.env`, `.profile/`, токенов; обход/автоматическое решение капчи
+- ❌ Реальные отклики без согласия (режим «из очереди» проверять только в пробном режиме — «Пробный» в панели); коммит `letter.local.txt`, `server/.env`, `.profile/`, токенов; обход/автоматическое решение капчи
 
 → Full rules: .rules/ (начать с `.rules/_index.md`, статус — `.rules/context/task.md`, план — `docs/ROADMAP.md`)

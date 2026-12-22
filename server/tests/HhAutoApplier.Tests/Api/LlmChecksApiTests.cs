@@ -194,6 +194,58 @@ public class LlmChecksApiTests(ApiFactory factory) : IAsyncLifetime
         Assert.Equal(0, result.GetProperty("written").GetInt32());
     }
 
+    private const string Invented = "Здравствуйте! Есть опыт на C#, знаком с микросервисной архитектурой и ускорял процесс релизов.";
+
+    private const string Clean = """{"unsupported": []}""";
+
+    private const string Found = """{"unsupported": [{"quote": "знаком с микросервисной архитектурой", "why": "нет в резюме"}]}""";
+
+    // #134: выдуманное вне словаря технологий — повтор с замечанием, исправленное письмо принимается
+    [Fact]
+    public async Task Letter_InventedClaim_IsRetried_ThenAccepted()
+    {
+        factory.CheckLetters = true;
+        var result = await WriteLetters(Invented, Found, Good, Clean);
+
+        Assert.Equal(1, result.GetProperty("written").GetInt32());
+        Assert.Equal([CoverLetterWriting.Purpose, CoverLetterCheck.Purpose, CoverLetterWriting.Purpose, CoverLetterCheck.Purpose],
+            factory.Llm.Requests.Select(r => r.Purpose));
+        Assert.Contains("«знаком с микросервисной архитектурой»", factory.Llm.Requests[2].Messages[^1].Content);
+        // Проверяющему запросу текст вакансии не передаётся: он не подтверждает опыт кандидата
+        Assert.DoesNotContain("от 3 лет", factory.Llm.Requests[1].Messages[^1].Content);
+        Assert.Equal(Good, (await Single("Queued")).GetProperty("coverLetter").GetString());
+    }
+
+    [Theory]
+    [InlineData(Found, "знаком с микросервисной архитектурой")]
+    [InlineData("не JSON", "проверка не разобрана")]
+    public async Task Letter_InventedClaimTwice_OrUnparsedCheck_GoesToReview_AndWaitsADay(string check, string reason)
+    {
+        factory.CheckLetters = true;
+        await WriteLetters(Invented, check, Invented, check);
+
+        var review = await Single("Review");
+        Assert.Contains(CoverLetterWriting.ClaimsError, review.GetProperty("statusReason").GetString());
+        Assert.Contains(reason, review.GetProperty("statusReason").GetString());
+        Assert.Equal(JsonValueKind.Null, review.GetProperty("coverLetter").ValueKind);
+
+        await WriteLetters();
+        Assert.Equal(4, factory.Llm.Calls);
+    }
+
+    // Провайдер отказал на проверке: письмо сохранено, но без решения человека не уходит
+    [Fact]
+    public async Task Letter_CheckUnavailable_KeepsLetter_InReview()
+    {
+        factory.CheckLetters = true;
+        var result = await WriteLetters(Good);
+
+        Assert.Equal(JsonValueKind.String, result.GetProperty("stoppedBy").ValueKind);
+        var review = await Single("Review");
+        Assert.Equal(Good, review.GetProperty("coverLetter").GetString());
+        Assert.Contains("не сверены с резюме", review.GetProperty("statusReason").GetString());
+    }
+
     private Task<Guid?> AdminId() => factory.WithDbAsync(db => db.JobApplications.Select(a => a.UserId).FirstAsync());
 
     [Fact]

@@ -5,7 +5,13 @@ public sealed record Salary(int? Min, int? Max, string Currency)
 {
     private static readonly IReadOnlyDictionary<string, decimal> RubRates = new Dictionary<string, decimal>
     {
-        ["RUR"] = 1, ["RUB"] = 1, ["USD"] = 90, ["EUR"] = 100, ["KZT"] = 0.18m, ["BYR"] = 30, ["BYN"] = 30,
+        ["RUR"] = 1,
+        ["RUB"] = 1,
+        ["USD"] = 90,
+        ["EUR"] = 100,
+        ["KZT"] = 0.18m,
+        ["BYR"] = 30,
+        ["BYN"] = 30,
     };
 
     public static Salary? From(int? min, int? max, string? currency)

@@ -1,6 +1,8 @@
 import type { BackendClient } from "../api/client";
 import { pageArchiveChecker, type ArchiveChecker } from "../apply/archive-check";
 import { ApplyPipeline } from "../apply/pipeline";
+import { pageResponseProber, type ResponseProber } from "../apply/response-probe";
+import type { FailureRecorder } from "../failures/recorder";
 import { CaptchaGuard } from "../captcha/guard";
 import type { KeyValueStorage } from "../infra/storage";
 import type { TabInfo } from "../infra/tab";
@@ -10,7 +12,7 @@ import { DialogStep } from "../pages/dialog-step";
 import { QueueStep } from "../pages/queue-step";
 import { RejectStep } from "../pages/reject-step";
 import { SearchStep } from "../pages/search-step";
-import { browserNavigator, pageOf, pickStep, stopQueue, type Navigator, type StepContext } from "../pages/step-context";
+import { browserNavigator, markSubmitted, pageOf, pickStep, stopQueue, type Navigator, type StepContext } from "../pages/step-context";
 import { isDryRun, isQueueOn } from "../queue/queue-mode";
 import type { ResumeSelector } from "../resume/selector";
 import { chatsPageUrl, requestChatSync, takeChatSync } from "../pages/chat-sync";
@@ -19,7 +21,7 @@ import type { PanelCommand } from "../shared/panel/model";
 import type { PanelStore } from "../shared/panel/store";
 import { watchConfig, type AppConfig } from "./config";
 import type { DailyLimit } from "./daily-limit";
-import { panelSettings, Settings } from "./settings";
+import { panelSettings, Settings, SUBMIT_MODE_LOG } from "./settings";
 import type { AppState, StateRepository } from "./state";
 
 interface ControllerDeps {
@@ -36,10 +38,14 @@ interface ControllerDeps {
   nav?: Navigator;
   tab?: TabInfo;
   archive?: ArchiveChecker;
+  probe?: ResponseProber;
+  failures?: FailureRecorder;
 }
 
 // Без service worker (тесты, старый фон): очередь не привязана к вкладке
 const ANY_TAB: TabInfo = { self: null, isOpen: async () => true };
+
+const NO_SNAPSHOTS: FailureRecorder = { save: async () => {}, keepSteps: async () => {} };
 
 // Сборка: общий контекст, шаги страниц, настройки и отчёты. После загрузки страницы управление получает подходящий шаг
 export class Controller {
@@ -82,6 +88,8 @@ export class Controller {
       pipeline: this.createPipeline(),
       // Тот же поддомен, что у формы: запрос same-origin
       archive: d.archive ?? pageArchiveChecker(() => (d.nav ?? browserNavigator).url()),
+      probe: d.probe ?? pageResponseProber(() => (d.nav ?? browserNavigator).url()),
+      failures: d.failures ?? NO_SNAPSHOTS,
       persist: () => this.persist(),
     };
     this.search = new SearchStep(ctx);
@@ -128,8 +136,12 @@ export class Controller {
     switch (command.kind) {
       case "queue.toggle":
         return this.queue.toggle();
-      case "queue.dryRun":
-        return this.settings.setQueueDryRun(command.enabled);
+      case "queue.submitMode":
+        return this.settings.setSubmitMode(command.mode);
+      case "queue.skip":
+        return this.queue.skip();
+      case "queue.reopen":
+        return this.queue.reopen();
       case "search.send":
         await this.search.send();
         return this.settings.refreshServer(true);
@@ -176,16 +188,14 @@ export class Controller {
         d.state.applied++;
         d.logger.log(`Отклик зарегистрирован: "${vacancy.title}"`, "success");
       },
-      // Отметка и лимиты — до клика (#52): после него hh.ru может сразу загрузить новую страницу, а «Непонятное» тоже ушло
-      onSubmit: async () => {
-        d.state.queueSubmitted = d.state.queueCurrent?.id ?? null;
-        d.state.queueRunApplied++;
-        await d.limit.increment();
-        await this.persist();
-      },
+      // «Непонятное» тоже ушло, поэтому учёт — до клика (#52)
+      onSubmit: () => markSubmitted(this.ctx),
       captchaHit: () => this.captcha.consumeHit(),
       onChange: () => this.persist(),
-      dryRun: () => isDryRun(d.state.queueRunning, d.config.queueDryRun),
+      dryRun: () => isDryRun(d.state.queueRunning, d.config.submitMode),
+      manual: () => d.config.submitMode === "manual",
+      onReady: () => this.queue.ready(),
+      declined: () => this.queue.declined,
       active: (vacancy) => isQueueOn(d.state.queueRunning, d.state.queueCurrent, vacancy.link),
     });
   }
@@ -215,15 +225,15 @@ export class Controller {
     if (state.queueRunning) panel.setStep("Очередь идёт в другой вкладке — «Остановить очередь» остановит её");
   }
 
-  // Настройки сохранила другая вкладка (#51): пробный режим и лимиты — сразу, в том числе для вакансии в работе
+  // Настройки сохранила другая вкладка (#51): режим очереди и лимиты — сразу, в том числе для вакансии в работе
   private onExternalConfig(config: AppConfig): void {
     const { logger, panel, limit } = this.d;
-    const dryRunChanged = config.queueDryRun !== this.d.config.queueDryRun;
+    const modeChanged = config.submitMode !== this.d.config.submitMode;
     Object.assign(this.d.config, config);
     limit.limit = config.dailyLimit;
     panel.setSettings(panelSettings(config));
-    if (dryRunChanged)
-      logger.log(config.queueDryRun ? "Пробный режим включён в другой вкладке" : "Пробный режим выключен в другой вкладке", "warn");
+    if (modeChanged)
+      logger.log(`В другой вкладке: ${SUBMIT_MODE_LOG[config.submitMode]}`, "warn");
     void this.refresh();
   }
 

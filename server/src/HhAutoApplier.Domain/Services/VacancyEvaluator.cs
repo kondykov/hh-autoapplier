@@ -30,6 +30,8 @@ public class VacancyEvaluator
 
         if (rules.SkipWithTest && v.HasTest) return Rejected("есть тестовое задание");
 
+        if (TooManyResponses(v, rules) is { } crowded) return Rejected(crowded);
+
         var salary = v.Salary?.ToRub();
         if (rules.RequireSalary && salary is null) return Rejected("зарплата не указана");
         if (rules.MinSalaryRub is { } min && salary is { } s && s < min) return Rejected($"зарплата {s} ниже {min}");
@@ -47,4 +49,8 @@ public class VacancyEvaluator
 
         Evaluation Rejected(string? reason) => new(VacancyStatus.Skipped, 0, reason, profile?.Name);
     }
+
+    // Причина отсева по числу откликов (#97); null — правило выключено, число неизвестно или не больше N
+    public static string? TooManyResponses(Vacancy v, FilterRules rules) =>
+        rules.MaxResponses is > 0 and var max && v.Responses is { } count && count > max ? $"откликов {count}, больше {max}" : null;
 }

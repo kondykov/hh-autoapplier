@@ -126,6 +126,68 @@ public class QuestionnaireTests
         Assert.Equal((VacancyStatus.Review, "анкета: проверить — ответ 3: 10"), (trusted.Status, trusted.StatusReason));
     }
 
+    // #202: «Свой вариант» с текстом
+    private static VacancyQuestion Own(QuestionType type, string label = "Свой вариант") =>
+        VacancyQuestion.Create("Откуда вы о нас узнали?", type, ["Друзья", label], label);
+
+    [Fact]
+    public void OwnOption_NeedsText_KeepsItWithOption()
+    {
+        var q = Own(QuestionType.Radio);
+        Assert.Equal("Свой вариант", q.OwnOption);
+        Assert.Equal(["Друзья", "Свой вариант"], q.Choices);
+
+        q.SetAnswer(["свой вариант:  с конференции:  DotNext"]);
+        Assert.Equal(["Свой вариант: с конференции: DotNext"], q.Answer);
+        Assert.True(q.HasOwnText);
+
+        q.SetAnswer(["друзья"]);
+        Assert.Equal(["Друзья"], q.Answer);
+        Assert.False(q.HasOwnText);
+
+        foreach (var bad in new[] { "Свой вариант", "Свой вариант:", "с конференции" })
+            Assert.Throws<DomainException>(() => q.SetAnswer([bad]));
+
+        var boxes = Own(QuestionType.Checkbox, "Другое:");
+        Assert.Equal("Другое", boxes.OwnOption);
+        boxes.SetAnswer(["Друзья", "Другое: реклама"]);
+        Assert.Equal(["Друзья", "Другое: реклама"], boxes.Answer);
+        Assert.Throws<DomainException>(() => boxes.SetAnswer(["Другое: реклама", "Другое: статья"]));
+    }
+
+    // Прежние расширения пункт не помечают: вариант остаётся обычным
+    [Fact]
+    public void OwnOption_NotMarked_IsPlainOption()
+    {
+        var q = VacancyQuestion.Create("Откуда?", QuestionType.Radio, ["Друзья", "Свой вариант"]);
+        q.SetAnswer(["Свой вариант"]);
+        Assert.Equal((null, "Свой вариант", false), (q.OwnOption, q.Answer[0], q.HasOwnText));
+        Assert.Null(VacancyQuestion.Create("Расскажите", QuestionType.Text, [], "Свой вариант").OwnOption);
+    }
+
+    [Fact]
+    public void OwnText_GoesToReview_AndFiguresAreChecked()
+    {
+        var own = Questionnaire();
+        own.RequireAnswers([Own(QuestionType.Radio)], Now);
+        own.AnswerQuestions([["Свой вариант: с конференции"]], Now, reviewText: true);
+        Assert.Equal(VacancyStatus.Review, own.Status);
+        // Правка человека: пункт со своим текстом не теряется между ответами
+        own.Approve(null, Now, [["Свой вариант: из статьи"]]);
+        Assert.Equal((VacancyStatus.Queued, "Свой вариант: из статьи"), (own.Status, own.Questions[0].Answer[0]));
+
+        var ready = Questionnaire();
+        ready.RequireAnswers([Own(QuestionType.Radio)], Now);
+        ready.AnswerQuestions([["Друзья"]], Now, reviewText: true);
+        Assert.Equal(VacancyStatus.Queued, ready.Status);
+
+        Assert.Equal(["ответ 1: 10"], QuestionnaireAnswering.Problems([Own(QuestionType.Radio)], [["Свой вариант: 10 лет опыта"]], "5 лет на C#", new FilterRules()));
+        Assert.Empty(QuestionnaireAnswering.Problems([Own(QuestionType.Radio)], [["Свой вариант: 5 лет опыта"]], "5 лет на C#", new FilterRules()));
+
+        ready.RequireAnswers([Own(QuestionType.Radio)], Now);
+        Assert.Contains("   - Свой вариант (свой текст)", QuestionnaireAnswering.BuildRequest(ready, DotNet, new FilterRules()).Messages[1].Content);
+    }
+
     [Fact]
     public void Approve_WithEditedAnswers_OrRejectsBadOnes()
     {

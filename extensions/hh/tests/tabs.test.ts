@@ -37,6 +37,7 @@ async function tab(storage: MemoryStorage, self: number, opts: { open?: (id: num
     letters: new StaticTemplateProvider(() => ""),
     resumes: new ResumeSelector(logger),
     nav: { url: () => "https://hh.ru/", go: (to) => visited.push(to) },
+    probe: { check: async () => ({ state: "form" }) },
     tab: { self, isOpen: async (id) => opts.open?.(id) ?? true },
   });
   // init вкладки-владельца сразу открывает вакансию — с паузой перед переходом
@@ -118,13 +119,13 @@ describe("очередь в нескольких вкладках", () => {
     const a = await tab(storage, 1);
     const b = await tab(storage.fork(), 2);
 
-    await b.controller.settings.setQueueDryRun(false);
-    expect(a.config.queueDryRun).toBe(false);
-    expect(a.panel.snapshot.queue.dryRun).toBe(false);
+    await b.controller.settings.setSubmitMode("auto");
+    expect(a.config.submitMode).toBe("auto");
+    expect(a.panel.snapshot.queue.submitMode).toBe("auto");
 
-    await b.controller.settings.setQueueDryRun(true);
-    expect(a.config.queueDryRun).toBe(true);
-    expect(a.messages.at(-1)).toContain("Пробный режим включён в другой вкладке");
+    await b.controller.settings.setSubmitMode("dry");
+    expect(a.config.submitMode).toBe("dry");
+    expect(a.messages.at(-1)).toContain("В другой вкладке: Пробный режим включён");
   });
 
   it("вкладки-владельца больше нет (браузер перезапущен) — очередь продолжает новая вкладка", async () => {
@@ -185,7 +186,7 @@ describe("Команды панели (#123)", () => {
     await a.controller.dispatch({ kind: "mode", mode: "floating" });
     expect(a.panel.snapshot.mode).toBe("floating");
     expect((await loadConfig(storage)).panelMode).toBe("floating");
-    await a.controller.dispatch({ kind: "queue.dryRun", enabled: true });
-    expect(a.panel.snapshot.queue.dryRun).toBe(true);
+    await a.controller.dispatch({ kind: "queue.submitMode", mode: "dry" });
+    expect(a.panel.snapshot.queue.submitMode).toBe("dry");
   });
 });

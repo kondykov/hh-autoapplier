@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using HhAutoApplier.Domain.Services;
 
 namespace HhAutoApplier.Domain.Vacancies;
@@ -10,7 +12,16 @@ public class Vacancy
     {
     }
 
+    // У hh.ru — номер вакансии, у других сайтов — с приставкой: habr-1000169343 (VacancySites.VacancyId)
     public string Id { get; private set; } = "";
+
+    // Сайт вакансии (#32): ключ из VacancySites
+    public string Source { get; private set; } = VacancySites.Hh;
+
+    public VacancySite Site => VacancySites.Get(Source);
+
+    // Номер вакансии на её сайте
+    public string ExternalId => Source == VacancySites.Hh ? Id : Id[(Source.Length + 1)..];
 
     public string Title { get; private set; } = "";
 
@@ -21,6 +32,10 @@ public class Vacancy
     public string Area { get; private set; } = "";
 
     public string Description { get; private set; } = "";
+
+    // SHA-256 описания без учёта регистра и пробелов (#177): по нему ищутся повторные публикации (RepostedVacancies).
+    // null — описания нет или строка старше #177 и ещё не дозаполнена при старте (DatabaseInitializer)
+    public string? DescriptionHash { get; private set; }
 
     public int? SalaryFrom { get; private set; }
 
@@ -56,6 +71,12 @@ public class Vacancy
 
     public DateTimeOffset? ResponsesAtCollectAt { get; private set; }
 
+    // Последнее известное число откликов (#97): обновляется при каждой встрече в выдаче, по нему работает правило «не больше N».
+    // null — вакансия не встречалась после #97 или источник числа не дал
+    public int? ResponsesNow { get; private set; }
+
+    public DateTimeOffset? ResponsesNowAt { get; private set; }
+
     public string SearchName { get; private set; } = "";
 
     // Карточка пришла от клиента (импорт), а не от источника: карточка общая, поэтому первый же сбор,
@@ -84,15 +105,22 @@ public class Vacancy
         var other => other,
     };
 
-    public static Vacancy Create(string id, string title, string url, string searchName, DateTimeOffset collectedAt, bool imported = false)
+    public static Vacancy Create(string id, string title, string url, string searchName, DateTimeOffset collectedAt, bool imported = false,
+        string source = VacancySites.Hh)
     {
         if (string.IsNullOrWhiteSpace(id)) throw new DomainException("У вакансии нет идентификатора");
+
+        var site = VacancySites.Get(source);
+        // Номера разных сайтов могут совпасть: приставка не даёт чужой карточке занять вакансию hh.ru
+        if (source != VacancySites.Hh && !(id.StartsWith(source + "-", StringComparison.Ordinal) && id.Length > source.Length + 1))
+            throw new DomainException($"Id вакансии {id} не от сайта {site.Title}");
 
         return new Vacancy
         {
             Id = id,
+            Source = source,
             Title = title.Trim(),
-            Url = SafeUrl(id, url),
+            Url = SafeUrl(site, source == VacancySites.Hh ? id : id[(source.Length + 1)..], url),
             SearchName = searchName,
             CollectedAt = collectedAt,
             LastSeenAt = collectedAt,
@@ -112,20 +140,33 @@ public class Vacancy
             (card.Title, card.Url, card.Company, card.Area, card.WorkFormat, card.HasTest, card.PublishedAt);
         (SalaryFrom, SalaryTo, SalaryCurrency) = (card.SalaryFrom, card.SalaryTo, card.SalaryCurrency);
         (Description, Stack, WorkExperience) = (card.Description, card.Stack, card.WorkExperience);
+        RefreshDescriptionHash();
         Imported = false;
         // Число при сборе — первое известное: у импортной его не было, у собранной оно уже есть и не переписывается
         if (ResponsesAtCollect is null && card.ResponsesAtCollect is not null)
             (ResponsesAtCollect, ResponsesAtCollectAt) = (card.ResponsesAtCollect, card.ResponsesAtCollectAt);
+        RefreshResponses(card);
     }
 
+    // Число откликов известной вакансии — со свежей карточки источника (#97); число при первом сборе не меняется
+    public void RefreshResponses(Vacancy card)
+    {
+        if (card.ResponsesNow is not null && (ResponsesNowAt is null || card.ResponsesNowAt >= ResponsesNowAt))
+            (ResponsesNow, ResponsesNowAt) = (card.ResponsesNow, card.ResponsesNowAt);
+    }
+
+    // Последнее известное число откликов; у собранных до #97 — число при сборе
+    public int? Responses => ResponsesNow ?? ResponsesAtCollect;
+
     // Число откликов со страницы источника (#148): карточка выдачи, затем страница вакансии — запоминается последнее.
-    // Известную вакансию сбор заново не разбирает, так что это число на момент первого сбора
+    // Известную вакансию сбор заново не разбирает: число при сборе остаётся первым, текущее обновляет RefreshResponses
     public void RecordResponses(int? count, DateTimeOffset at)
     {
         if (count is not { } n || n < 0)
             return;
 
         (ResponsesAtCollect, ResponsesAtCollectAt) = (n, at);
+        (ResponsesNow, ResponsesNowAt) = (n, at);
     }
 
     // Дата не откатывается: сбор и импорт могут идти одновременно
@@ -137,14 +178,10 @@ public class Vacancy
 
     public void MarkArchiveChecked(DateTimeOffset at) => ArchiveCheckedAt = at;
 
-    // Ссылка открывается на страницах backend и в расширении: только https на hh.ru, иначе — стандартная страница вакансии
+    // Ссылка открывается на страницах backend и в расширении: только https на сайт вакансии, иначе — стандартная страница вакансии
     // (javascript: и чужие сайты из импорта не проходят)
-    private static string SafeUrl(string id, string? url)
-    {
-        var hh = Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps
-                 && (uri.Host == "hh.ru" || uri.Host.EndsWith(".hh.ru", StringComparison.Ordinal));
-        return hh ? uri!.ToString() : $"https://hh.ru/vacancy/{Uri.EscapeDataString(id)}";
-    }
+    private static string SafeUrl(VacancySite site, string externalId, string? url) =>
+        Uri.TryCreate(url, UriKind.Absolute, out var uri) && site.Owns(uri) ? uri.ToString() : site.Page(externalId);
 
     // Данные карточки: с выдачи источника или из импорта
     public void UpdateCard(string? company, string? area, Salary? salary, string? workFormat, bool? hasTest, DateTimeOffset? publishedAt)
@@ -176,7 +213,14 @@ public class Vacancy
 
         WorkExperience = string.IsNullOrWhiteSpace(workExperience) ? null : workExperience.Trim();
         Description = description.Length > MaxDescriptionLength ? description[..MaxDescriptionLength] : description;
+        RefreshDescriptionHash();
         Stack = StackExtractor.Extract($"{Title} {Description}", skills);
+    }
+
+    public void RefreshDescriptionHash()
+    {
+        var text = TextNormalizer.Normalize(Description);
+        DescriptionHash = text.Length == 0 ? null : Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
     }
 
     // Просьба работодателя часто в самом конце описания (#72); промпты всё равно берут только начало
@@ -184,7 +228,12 @@ public class Vacancy
 
     public const string RemoteWorkFormat = "Удалённо";
 
-    public bool CanGroupRemote() => !Imported && WorkFormat == RemoteWorkFormat
+    public const string HybridWorkFormat = "Гибрид";
+
+    // Одна вакансия, выложенная в нескольких городах: удалённая (#143), гибридная и смешанная — офис с удалёнкой (#158).
+    // Только офис или разъезды — разные рабочие места, такие не склеиваются
+    public bool CanGroupRegions() => !Imported
+        && (WorkFormat.Contains(RemoteWorkFormat, StringComparison.Ordinal) || WorkFormat.Contains(HybridWorkFormat, StringComparison.Ordinal))
         && !string.IsNullOrWhiteSpace(Company) && !string.IsNullOrWhiteSpace(Title)
         && !string.IsNullOrWhiteSpace(Area) && !string.IsNullOrWhiteSpace(Description) && Description.Length < MaxDescriptionLength;
 }

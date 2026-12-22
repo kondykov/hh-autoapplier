@@ -20,6 +20,20 @@ export function competitionRows(d: Dashboard, slice: CompetitionSlice): [string,
 
 export const PERIODS = [7, 30, 90] as const;
 
+// Выбранный период помнит браузер (#197); хранилище недоступно или значение чужое — 30 дней
+export function savedPeriod(): number {
+  try {
+    const saved = Number(localStorage.getItem("dashboardPeriod"));
+    return PERIODS.find((p) => p === saved) ?? 30;
+  } catch { return 30; }
+}
+
+export function savePeriod(period: number): void {
+  try {
+    localStorage.setItem("dashboardPeriod", String(period));
+  } catch { /* хранилище недоступно: период только на эту вкладку */ }
+}
+
 // Дельта к прошлому периоду той же длины
 export function delta(a: number, b: number, period: number): { trend?: "up" | "down" | null; note: string } {
   if (!b) return { note: a ? "новое за период" : "—" };
@@ -41,14 +55,14 @@ export function funnelRows(d: Dashboard): { label: string; value: number; base: 
 export const dayLabel = (t: string | number) =>
   new Date(t).toLocaleDateString("ru-RU", { day: "numeric", month: "short", timeZone: "Europe/Moscow" });
 
-// Столбцы откликов: высота — больше из «отправлено» и «ответили»; внутри — приглашения и собеседования (ok) и отказы (accent)
+// Столбцы откликов: высота — больше из «отправлено» и «ответили»; внутри — приглашения и собеседования (ok) и отказы (bad)
 export function seriesBars(d: Dashboard) {
   const week = d.series.bucket > 1;
   return {
     items: d.series.points.map((p) => ({
       total: Math.max(p.sent, p.answered),
       title: `${dayLabel(p.at)}${week ? " (неделя)" : ""}: отправлено ${p.sent}, ответов ${p.answered}, приглашений ${p.invited}, собеседований ${p.interviews}`,
-      parts: [{ value: p.invited, tone: "ok" as const }, { value: Math.max(0, p.answered - p.invited), tone: "accent" as const }],
+      parts: [{ value: p.invited, tone: "ok" as const }, { value: Math.max(0, p.answered - p.invited), tone: "bad" as const }],
     })),
     from: d.series.points.length ? dayLabel(d.series.points[0].at) : "",
     week,

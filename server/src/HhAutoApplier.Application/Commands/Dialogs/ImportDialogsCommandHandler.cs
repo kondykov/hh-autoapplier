@@ -11,6 +11,7 @@ namespace HhAutoApplier.Application.Commands.Dialogs;
 // Сообщения работодателей — в EmployerMessages (разбор LLM потом, в фоне), состояние hh.ru — в статус отклика:
 // отказ → Rejected, приглашение → Invited, собеседование → Interview (#122). Чат по вакансии есть только после отклика: отклик, чей статус
 // потерялся (Failed, Queued…), становится Applied (2026-10-27 так потерялся 137435290). В ответе — чаты, где ждёт автоответ на отказ.
+// Все сообщения чата, что прислало расширение, дописываются в ChatMessages — историю диалога для LLM (#187).
 // Первый сбор пользователя только запоминает старые отказы: автоответ — на отказы, пришедшие после него
 public class ImportDialogsCommandHandler(IAppDbContext db, ICurrentUser current, TimeProvider clock)
     : ICommandHandler<ImportDialogsCommand, ImportDialogsResult>
@@ -86,9 +87,11 @@ public class ImportDialogsCommandHandler(IAppDbContext db, ICurrentUser current,
             else if (message is not null && chat.MessageId != message.MessageId)
             {
                 // После сообщения работодателя написал сам пользователь
-                message.UserReplied(now);
+                message.UserReplied(chat.Text, now);
             }
         }
+
+        await AddHistoryAsync(userId, chats, chatIds, ct);
 
         try
         {
@@ -106,5 +109,19 @@ public class ImportDialogsCommandHandler(IAppDbContext db, ICurrentUser current,
             .Select(m => new AutoReplyDto(m.ChatId, m.VacancyId, m.Title, m.Company, m.MessageId))
             .ToListAsync(ct);
         return new ImportDialogsResultDto(chats.Count, newMessages, rejected, invited, recovered, autoReplies, interviews, externalLinks);
+    }
+
+    // Последнее сообщение чата — тоже часть истории: она копится и без поля History
+    private async Task AddHistoryAsync(Guid userId, List<DialogChat> chats, List<long> chatIds, CancellationToken ct)
+    {
+        var stored = (await db.ChatMessages.AsNoTracking().Where(m => m.UserId == userId && chatIds.Contains(m.ChatId))
+            .Select(m => new { m.ChatId, m.MessageId }).ToListAsync(ct)).Select(m => (m.ChatId, m.MessageId)).ToHashSet();
+        foreach (var chat in chats)
+        {
+            var last = new DialogChatMessage { MessageId = chat.MessageId, Text = chat.Text, At = chat.At, FromEmployer = chat.FromEmployer };
+            foreach (var item in (chat.History ?? []).Append(last))
+                if (item.MessageId > 0 && !string.IsNullOrWhiteSpace(item.Text) && stored.Add((chat.ChatId, item.MessageId)))
+                    db.ChatMessages.Add(ChatMessage.Create(userId, chat.ChatId, item.MessageId, item.FromEmployer, item.Text, item.At));
+        }
     }
 }

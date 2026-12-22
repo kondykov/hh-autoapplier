@@ -1,10 +1,12 @@
 {
   "manifest_version": 3,
   "name": "HH AutoApplier",
-  "version": "0.9.1",
+  "version": "0.12.0",
+  "version_name": "0.12.0-rc.1",
   "description": "Полуавтоматические отклики на hh.ru",
   "permissions": [
     "storage",
+    "alarms",
     "sidePanel"
   ],
   "host_permissions": [

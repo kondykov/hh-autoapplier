@@ -25,6 +25,24 @@ export interface Question {
   type: "Text" | "Radio" | "Checkbox" | "Unknown" | string;
   options: string[];
   answer: string[];
+  // Вариант из options, к которому нужен свой текст (#202): ответ на него — «Свой вариант: текст»
+  ownOption?: string | null;
+  // Ответ из сохранённых (#205)
+  remembered?: boolean;
+}
+
+// Сохранённый ответ анкеты (#205); stale — срок вышел, не подставляется, пока не подтвердят
+export interface SavedAnswer extends Question {
+  id: number;
+  confirmedAt: string;
+  stale: boolean;
+}
+
+// Прежние отказы работодателя по другим вакансиям (#91); items — последние, их может быть меньше count
+export interface EmployerRejections {
+  count: number;
+  lastAt: string;
+  items: { vacancyId?: string | null; title: string; url?: string | null; resume?: string | null; kind: "Discard" | "Chat"; at: string }[];
 }
 
 export interface Vacancy {
@@ -52,6 +70,8 @@ export interface Vacancy {
   // Число откликов на вакансию при сборе и перед своим откликом (#148); null — нет данных
   responsesAtCollect?: number | null;
   responsesAtApply?: number | null;
+  // Последнее известное число откликов (#97)
+  responsesNow?: number | null;
   collectedAt?: string | null;
   lastSeenAt?: string | null;
   updatedAt?: string | null;
@@ -61,6 +81,7 @@ export interface Vacancy {
   coverLetter?: string | null;
   coverLetterModel?: string | null;
   history?: StatusChange[];
+  employerRejections?: EmployerRejections | null;
   letterRequests?: LetterRequest[];
   letterRequestsState?: string | null;
   questions?: Question[];
@@ -101,6 +122,11 @@ export interface Dialog {
   hhState?: string | null;
   autoReply?: "Pending" | "Sent" | "Unavailable" | null;
   autoReplyError?: string | null;
+  // Сообщение, на которое отвечают, и подтверждённый ответ (#48)
+  messageId: number;
+  reply?: string | null;
+  replyState?: "None" | "Approved" | "Sending" | "Sent" | "Failed";
+  replyError?: string | null;
   handledAt?: string | null;
 }
 
@@ -111,6 +137,7 @@ export interface SearchRules {
   allowedFormats?: string[];
   minSalaryRub?: number | null;
   minScore?: number;
+  maxResponses?: number | null;
   requireSalary?: boolean;
   skipWithTest?: boolean;
   skipReview?: boolean;
@@ -122,6 +149,8 @@ export interface Search {
   query: string;
   area?: string | null;
   extraParams?: string | null;
+  // Сайты поиска (#32): hh, habr
+  sources?: string[];
   enabled: boolean;
   rules?: SearchRules;
 }

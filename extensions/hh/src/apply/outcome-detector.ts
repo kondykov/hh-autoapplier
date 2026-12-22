@@ -22,9 +22,17 @@ const RESPONDED_LABEL_MAX = 60;
 export const hasRespondedMarker = () =>
   qsa(SELECTORS.alreadyRespondedText).some(marker => !marker.closest(SELECTORS.notCurrentVacancy));
 
+// «Резюме доставлено» (#201): hh.ru отправил отклик сам, без формы. Признак — data-qa блока или заголовок ровно с этими словами
+// в тексте страницы: та же фраза есть в словаре внутри страницы, а всплывающее уведомление может быть о другой вакансии
+export const isDelivered = () =>
+  qsa(SELECTORS.deliveredMark).some(mark => !mark.closest(SELECTORS.notCurrentVacancy)) ||
+  qsa("main *, #HH-React-Root *").some(el =>
+    !el.children.length && normalizeText(el.textContent) === TEXT_MARKERS.delivered &&
+    !el.closest(`${SELECTORS.notCurrentVacancy}, ${SELECTORS.pageNotice}, script, template`));
+
 // После нажатия «Отправить»: точный признак или короткая метка вне чужих блоков
 export function isAlreadyRespondedOnPage(): boolean {
-  if (hasRespondedMarker()) return true;
+  if (hasRespondedMarker() || isDelivered()) return true;
 
   // Запасной поиск по тексту — по всей странице, кроме карточек других вакансий, описания и похожих (#110).
   // Только кнопки отклика было мало: после отправки hh.ru показывает метку в другом блоке и отклик считался неудачей
@@ -69,6 +77,8 @@ export const hasLetterPlace = () =>
 
 export function detectApplyOutcome(): ApplyOutcome | null {
   if (isOutlineDetected()) return "outline";
+  // Раньше письма: у доставленного отклика на странице есть своя форма письма
+  if (isDelivered()) return "responded";
   if (qs(SELECTORS.responseModal)) return "modal";
   if (detectPageType() === "response") return hasRespondedMarker() ? "responded" : "response";
   if (hasLetterPlace()) return "letter";

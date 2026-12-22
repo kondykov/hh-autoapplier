@@ -48,6 +48,14 @@ export interface AutoReply {
   company: string;
 }
 
+// Подтверждённый пользователем ответ, который ждёт отправки (#48)
+export interface PendingReply {
+  chatId: number;
+  messageId: number;
+  title: string;
+  company: string;
+}
+
 export interface DialogsCounts {
   received: number;
   newMessages: number;
@@ -181,8 +189,8 @@ export class BackendClient {
   }
 
   // Чаты откликов (#26): статусы и сообщения работодателей; разбор LLM — на сервере, в ответе — чаты для автоответа на отказ
-  async importDialogs(chats: DialogChat[]): Promise<DialogsResult> {
-    const res = await this.call({ type: "hh-api", path: "/api/dialogs", method: "POST", body: { chats } });
+  async importDialogs(chats: DialogChat[], quiet = false): Promise<DialogsResult> {
+    const res = await this.call({ type: "hh-api", path: "/api/dialogs", method: "POST", body: { chats }, quiet });
     if (res.status !== 200) return { ok: false, error: describe(res) };
     const result = parse<DialogsCounts>(res);
     return result ? { ok: true, result } : { ok: false, error: notJson(res) };
@@ -191,6 +199,25 @@ export class BackendClient {
   async reportAutoReply(chatId: number, sent: boolean, error?: string, messageId?: number): Promise<ReportResult> {
     const res = await this.call({ type: "hh-api", path: `/api/dialogs/${chatId}/auto-reply`, method: "POST", body: { sent, error, messageId } });
     // Чат удалён, сообщение заменено или автоответ уже обработан — повторять отчёт бессмысленно.
+    return [200, 404, 409].includes(res.status) ? { ok: true } : { ok: false, error: describe(res) };
+  }
+
+  // null — сервер недоступен или старше этой возможности (404): спросим в следующий раз
+  async getPendingReplies(): Promise<PendingReply[] | null> {
+    const res = await this.call({ type: "hh-api", path: "/api/dialogs/replies", quiet: true });
+    const replies = res.status === 200 ? parse<PendingReply[]>(res) : null;
+    return Array.isArray(replies) ? replies : null;
+  }
+
+  // Текст отдаётся один раз; отменён, уже забран или работодатель написал ещё — ошибка
+  async claimReply(chatId: number, messageId: number): Promise<{ text: string } | { error: string }> {
+    const res = await this.call({ type: "hh-api", path: `/api/dialogs/${chatId}/reply/claim`, method: "POST", body: { messageId }, quiet: true });
+    const claimed = res.status === 200 ? parse<{ text?: string }>(res) : undefined;
+    return claimed?.text ? { text: claimed.text } : { error: describe(res) };
+  }
+
+  async reportReply(chatId: number, messageId: number, sent: boolean, error?: string): Promise<ReportResult> {
+    const res = await this.call({ type: "hh-api", path: `/api/dialogs/${chatId}/reply/report`, method: "POST", body: { messageId, sent, error: error?.slice(0, 500) }, quiet: true });
     return [200, 404, 409].includes(res.status) ? { ok: true } : { ok: false, error: describe(res) };
   }
 

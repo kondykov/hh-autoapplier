@@ -32,6 +32,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
 
     public DbSet<CandidateProfile> CandidateProfiles => Set<CandidateProfile>();
 
+    public DbSet<SavedAnswer> SavedAnswers => Set<SavedAnswer>();
+
     public DbSet<LlmCall> LlmCalls => Set<LlmCall>();
 
     public DbSet<UserLlmSettings> UserLlmSettings => Set<UserLlmSettings>();
@@ -46,6 +48,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<WebPushDelivery> WebPushDeliveries => Set<WebPushDelivery>();
 
     public DbSet<EmployerMessage> EmployerMessages => Set<EmployerMessage>();
+
+    public DbSet<ChatMessage> ChatMessages => Set<ChatMessage>();
 
     public DbSet<LinkOutage> LinkOutages => Set<LinkOutage>();
 

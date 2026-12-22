@@ -20,6 +20,9 @@ public class FilterRules
 
     public bool SkipWithTest { get; init; }
 
+    // Не больше N откликов на вакансию (#97): набравшие больше отсеиваются и уходят из очереди. null или 0 — без ограничения
+    public int? MaxResponses { get; init; }
+
     public int MinScore { get; init; }
 
     // Без ручной проверки: сомнительные вакансии и текстовые ответы анкеты сразу идут в очередь (по умолчанию — на проверку)

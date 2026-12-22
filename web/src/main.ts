@@ -3,13 +3,14 @@
 import "./styles.css";
 import iconsUrl from "@hh-autoapplier/ui/icons.svg";
 import { api, apiChanges, post, ServerUnreachable, Unauthorized } from "./api/http";
-import type { Dialog, LlmOverview, Me, Stats, User, Vacancy } from "./api/types";
+import type { Dialog, EmployerLink, LlmOverview, Me, Stats, User, Vacancy } from "./api/types";
 import { llmAlert, paletteGroups, vacancySource, visibleSections, type Section } from "./commands";
 import { startLiveRefresh, type RefreshView, type WatchView } from "./live-refresh";
+import { openFromPush } from "./open-from-push";
 import { account } from "./pages/account";
 import { candidate } from "./pages/candidate";
 import { dashboard } from "./pages/dashboard";
-import { dialogs } from "./pages/dialogs";
+import { dialogs, openDialogs } from "./pages/dialogs";
 import { kit } from "./pages/kit";
 import { llm } from "./pages/llm";
 import { organizations } from "./pages/organizations";
@@ -21,7 +22,7 @@ import { vacancies } from "./pages/vacancies";
 import { isAppLink, legacyHashPath, parseRoute, path, renamedPath, type Route, type RouteName } from "./router";
 import { act, app, page, scoped, session, setStatus } from "./state";
 import { cycleTheme, initThemeButton, themeLabel } from "./theme";
-import { Alert, Button, Caption, Card, CommandPalette, Count, el, Icon, Menu, MenuItems, nodes, SearchButton, setIconSprite, Sheet, SheetLinks, TabBar, Tabs, type Child,
+import { Alert, Button, Callout, Caption, Card, CommandPalette, Count, el, Icon, Menu, MenuItems, nodes, SearchButton, setIconSprite, Sheet, SheetLinks, TabBar, Tabs, type Child,
   type MenuElement, type MenuEntry, type NavAlert, type NavItem, type PaletteElement, Skeleton } from "@hh-autoapplier/ui";
 
 setIconSprite(iconsUrl);
@@ -43,14 +44,20 @@ const more = Sheet([], { label: "Ещё разделы" });
 more.id = "more";
 document.body.append(more);
 
+// Ряд вкладок, который не помещается, прокручивается вбок: текущая вкладка должна быть видна сразу
+function revealTab(row: HTMLElement | null) {
+  const current = row?.querySelector<HTMLElement>("a.active");
+  if (row && current && row.scrollWidth > row.clientWidth)
+    row.scrollLeft += current.getBoundingClientRect().left - row.getBoundingClientRect().left - 40;
+}
+
 function buildNav(route: RouteName) {
   const visible = visibleSections(session.me?.role === "Admin");
   const item = (s: Section): NavItem => ({ href: path(s.route), label: s.title, icon: s.icon, active: s.route === route,
     count: s.count ? counts[s.count] : 0, alert: alerts[s.route] });
   nav.replaceChildren(Tabs(visible.map(item)));
   // Узкий компьютер: ряд разделов прокручивается — активный держим в виду
-  const current = nav.querySelector<HTMLElement>("a.active");
-  if (current && nav.scrollWidth > nav.clientWidth) nav.scrollLeft = Math.max(0, current.offsetLeft - nav.offsetLeft - 40);
+  revealTab(nav);
   const rest = visible.filter((s) => !s.tab);
   // Знак «!» раздела из «Ещё» (LLM) — и на самой кнопке «Ещё»
   const moreAlert = rest.map((s) => alerts[s.route]).find(Boolean);
@@ -116,7 +123,7 @@ async function logout() {
   showLogin();
 }
 
-// Счётчики в навигации: на проверке и необработанные ответы (кроме отказов) — как в «Ответах работодателей»
+// Счётчики в навигации: на проверке и необработанные ответы (кроме отказов) вместе с анкетами и тестами вне hh.ru
 let indicatorRequest = 0;
 
 function setIndicator(parent: Element, selector: string, next: HTMLElement | null) {
@@ -150,14 +157,15 @@ function resetIndicators() {
 async function loadCounts() {
   if (!session.me) return;
   const request = ++indicatorRequest;
-  const [stats, open, overview] = await Promise.all([
+  const [stats, open, links, overview] = await Promise.all([
     api<Stats>(scoped("/api/stats")).catch(() => undefined),
     api<Dialog[]>(scoped("/api/dialogs?take=200&handled=false")).catch(() => undefined),
+    api<EmployerLink[]>(scoped("/api/dialogs/external-links")).catch(() => undefined),
     api<LlmOverview>(scoped("/api/llm/overview")).catch(() => undefined),
   ]);
   if (request !== indicatorRequest) return;
   if (stats) counts.review = stats.Review ?? 0;
-  if (open) counts.dialogs = open.filter((m) => m.kind !== "Rejection").length;
+  if (open && links) counts.dialogs = openDialogs(open, links);
   if (overview) alerts.llm = llmAlert(overview);
   drawIndicators();
 }
@@ -178,6 +186,13 @@ const loading = (): Node[] => [
   el("div", { className: "page-skel" }, Skeleton({ lines: 2, label: "Загрузка раздела" })),
   ...[3, 3, 2].map((lines, i) => Card({}, Skeleton({ lines, block: i === 2, label: "Загрузка" }))),
 ];
+
+// Живое обновление не прошло: карточки остаются на экране, но об этом надо сказать
+function showStale(value: boolean) {
+  const node = byId("stale");
+  if (value === node.hasChildNodes()) return;
+  node.replaceChildren(...(value ? [Callout("Нет связи с сервером: данные на экране могли устареть. Обновим, когда связь вернётся.")] : []));
+}
 
 function showOffline(retry: () => Promise<void>) {
   shownRoute = null;
@@ -204,8 +219,10 @@ async function render() {
     const content = await routes[route.name](route, (update) => { refresh = update; });
     if (current !== page.renders) return;
     view.replaceChildren(...nodes(content));
+    revealTab(view.querySelector<HTMLElement>(".views"));
+    push.rendered();
     shownRoute = route.name;
-    if (refresh) stopLiveRefresh = startLiveRefresh(refresh, () => { void loadCounts(); }, showLogin);
+    if (refresh) stopLiveRefresh = startLiveRefresh(refresh, () => { void loadCounts(); }, showLogin, showStale);
     // ?section= — блок раздела (пункты меню аккаунта)
     const section = route.query.get("section");
     if (section) document.getElementById(section)?.scrollIntoView({ block: "start" });
@@ -232,7 +249,7 @@ function navigate(url: string, { replace = false, render: draw = true }: { repla
   setStatus(session.viewedUser ? status.textContent ?? "" : "");
   window.scrollTo(0, 0);
   void loadCounts();
-  render();
+  void render();
 }
 
 async function loadUsers() {
@@ -278,6 +295,7 @@ async function showSession(user: Me) {
   await render();
 }
 
+const push = openFromPush(view, navigate, () => session.me !== null);
 Object.assign(app, { render, showLogin, navigate, loadUsers });
 initThemeButton(byId<HTMLButtonElement>("theme"));
 
@@ -315,7 +333,7 @@ document.addEventListener("click", (e) => {
   navigate(url.pathname + url.search);
 });
 
-window.addEventListener("popstate", () => { setStatus(session.viewedUser ? status.textContent ?? "" : ""); void loadCounts(); render(); });
+window.addEventListener("popstate", () => { setStatus(session.viewedUser ? status.textContent ?? "" : ""); void loadCounts(); void render(); });
 
 // Старые ссылки и закладки на якорях (/#review, /#vacancies/Queued) — на пути
 const legacy = legacyHashPath(location.hash);
@@ -346,6 +364,7 @@ async function restoreSession() {
 void restoreSession();
 
 if (window.isSecureContext && "serviceWorker" in navigator) {
+  navigator.serviceWorker.addEventListener("message", push.onMessage);
   void navigator.serviceWorker.register("/service-worker.js", { updateViaCache: "none" })
     .catch((error: unknown) => console.warn("Не удалось зарегистрировать service worker", error));
 }

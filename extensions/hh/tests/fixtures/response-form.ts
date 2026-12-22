@@ -68,6 +68,13 @@ const questionnaireBlock = `
   <div data-qa="task-body"><div data-qa="task-question"><p>${QUESTIONS.salary}</p></div>
     <div data-qa="textarea-wrapper"><div data-qa="textarea-native-wrapper"><textarea name="task_3_text" type="textarea" rows="4"></textarea><pre></pre></div></div></div>`;
 
+// Пункт «Свой вариант» — по скриптам hh.ru 2026-12-22, вживую не снимался: поле есть в разметке и до выбора пункта
+export const OWN_QUESTION = "Откуда вы о нас узнали?";
+export const ownQuestionBlock = (type: "radio" | "checkbox", label = "Свой вариант") => `
+  <div data-qa="task-body"><div data-qa="task-question">${OWN_QUESTION}</div><div>
+    ${option("task_4", type, "41", "От друзей")}${option("task_4", type, "42", "Из рекламы")}${option("task_4", type, "open", label)}
+    <div class="task-option-text task-option-text_hidden"><textarea name="task_4_text"></textarea></div></div></div>`;
+
 // Страница /applicant/vacancy_response
 export function renderResponsePage(o: FormOptions = {}): void {
   document.body.innerHTML = `<main id="form">${body(o)}</main>`;
@@ -105,7 +112,7 @@ function wire(o: FormOptions, close: () => void): void {
     submits++;
     if (o.afterSubmit === "nothing") return;
     if (o.afterSubmit === "limit") {
-      submit.insertAdjacentHTML("beforebegin", HH_LIMIT_ERROR);
+      submit.insertAdjacentHTML("beforebegin", HH_LIMIT_BLOCK);
       return;
     }
     if (o.afterSubmit === "captcha" || o.afterSubmit === "navigate-captcha") {
@@ -123,8 +130,11 @@ function wire(o: FormOptions, close: () => void): void {
   };
 }
 
-// Отказ hh.ru по дневному лимиту (#96) — вживую не снимался, формулировка по ошибке negotiations-limit-exceeded
-export const HH_LIMIT_ERROR = `<div role="alert">В течение 24 часов можно совершить не более 200 откликов. Вы исчерпали лимит откликов, попробуйте отправить отклик позднее</div>`;
+// Отказ hh.ru по дневному лимиту (#96, #181): текст — из данных страницы отклика, разметка — из её скрипта (2026-12-22); сам отказ вживую не встречался
+const HH_LIMIT_TEXT = "В течение 24 часов можно совершить не более 200 откликов. Вы исчерпали лимит откликов, попробуйте отправить отклик позднее.";
+export const HH_LIMIT_BLOCK = `<div data-qa="negotiations-limit-exceeded"><div class="vacancy-response-error" data-qa-popup-error-code="negotiations-limit-exceeded">${HH_LIMIT_TEXT}</div></div>`;
+// Тот же текст без кода ошибки — например, в уведомлении
+export const HH_LIMIT_ERROR = `<div role="alert">${HH_LIMIT_TEXT}</div>`;
 
 // Капча hh.ru (/account/captcha, проверено 2026-10-24)
 const CAPTCHA = `<img data-qa="account-captcha-picture" /><input data-qa="account-captcha-input" />`;

@@ -141,34 +141,46 @@ export function Button(text: string, { kind, size, icon, iconOnly, type = "butto
   return b;
 }
 
+// Ссылка в виде кнопки: переход — ссылкой, а не window.open (средняя кнопка, «Копировать адрес», роль для чтения с экрана).
+// Открывает новую вкладку; значок «наружу» декоративный
+export const LinkButton = (text: string, href: string, { kind, size, title }: Pick<ButtonOptions, "kind" | "size" | "title"> = {}): HTMLAnchorElement =>
+  el("a", { className: cls("button with-icon", kind, size), href: safeUrl(href), target: "_blank", rel: "noopener noreferrer", title }, text, Icon("external", { size: 16 }));
+
 // Ряды кнопок: Actions — под карточкой, Toolbar — фильтры и формы в строку. flush — без внешних отступов, after — отступ сверху
 export const Actions = (children: Child[], { flush }: { flush?: boolean } = {}) => el("div", { className: cls("actions", flush && "flush") }, children);
 export const Toolbar = (children: Child[], { flush, after }: { flush?: boolean; after?: boolean } = {}) =>
   el("div", { className: cls("bar", flush && "flush", after && "after") }, children);
+// Несколько рядов Actions с разным смыслом: первый — главные действия, последний — справа (пропуск с причиной). На телефоне — друг под другом через черту
+export const ActionGroups = (...groups: Child[][]) => el("div", { className: "action-groups" }, groups.map((group) => Actions(group, { flush: true })));
+// Шапка карточки с метками: название и метки на одной линии, не помещаются — метки переносятся вместе
+export const CardHead = (title: Node, ...pills: Child[]) => el("div", { className: "card-head" }, title, el("span", { className: "pills" }, pills));
 // Итог действия рядом с кнопками (текст меняет вызывающий)
 export const Result = (text = "") => el("span", { className: "result", textContent: text });
 
 // ── Pill, Badge, Count ────────────────────────────────────────────────
-export type Tone = "ok" | "bad" | "accent";
-// Pill — статус моноширинной меткой; tone: ok | bad | accent; dot — цвет точки (например, источник)
+export type Tone = "ok" | "warn" | "bad" | "accent";
+// Pill — статус моноширинной меткой; tone: ok | warn | bad | accent; dot — цвет точки (например, источник)
 export function Pill(text: string, { tone, dot, title }: { tone?: Tone; dot?: string; title?: string } = {}): HTMLSpanElement {
   // Метка одной строкой: длинная (имя модели) обрезается многоточием по ширине — полный текст в подсказке
   return el("span", { className: cls("pill", dot && "src", tone), title: title ?? text },
     dot ? el("i", { style: `background:${dot}` }) : null, text);
 }
-// Badge — залитая метка; tone: ok | accent | bad
+// Badge — залитая метка; tone: ok | warn | accent | bad
 export const Badge = (text: string, { tone }: { tone?: Tone } = {}) => el("span", { className: cls("kind", tone), textContent: text });
 // Count — счётчик; 0 — ничего
 export const Count = (n: number | null | undefined) => (n ? el("span", { className: "count", textContent: n > 99 ? "99+" : String(n) }) : null);
 
 // ── Card и тексты ─────────────────────────────────────────────────────
-export type MetaParts = string | (string | number | null | undefined | false)[] | null | undefined;
+export type MetaParts = string | (string | number | HTMLElement | null | undefined | false)[] | null | undefined;
+
+// Strong — главное значение в Meta (зарплата, балл): основным цветом, чтобы не терялось в серой строке
+export const Strong = (text: string) => el("b", { textContent: text });
 
 // Строка «серым»: части через « · », пустые выкидываются; lead — узел в начале строки (метка)
 export function Meta(parts: MetaParts, { lead }: { lead?: Node } = {}): HTMLDivElement | null {
   if (parts == null) return null;
-  const text = Array.isArray(parts) ? parts.filter(Boolean).join(" · ") : String(parts);
-  return el("div", { className: "meta" }, lead ?? null, text);
+  const shown = Array.isArray(parts) ? parts.filter((p) => p !== null && p !== undefined && p !== false && p !== 0 && p !== "") : [parts];
+  return el("div", { className: "meta" }, lead ?? null, shown.flatMap((p, i) => (i ? [" · ", p] : [p])) as Child[]);
 }
 
 export interface CardOptions {
@@ -292,6 +304,12 @@ export const Chips = <T>(options: ChoiceOption<T>[], value: T, onChange: (value:
     label ? el("span", { className: "muted", textContent: label }) : null,
     choice(options, value, onChange, (o) => el("button", { disabled: !!o.disabled, title: o.title ?? "" }, o.color ? el("i", { style: `background:${o.color}` }) : null, o.label)));
 
+// Чип-переключатель: одно «да/нет» вместо пары вариантов
+export const ToggleChip = (text: string, on: boolean, onChange: (on: boolean) => void) =>
+  el("div", { className: "chips" }, el("button", { type: "button", className: on ? "on" : "", "aria-pressed": String(on), onclick: () => onChange(!on) }, text));
+// Filters — группы Chips в одну строку с переносом; на телефоне каждая — своя строка с прокруткой
+export const Filters = (...groups: Child[]) => el("div", { className: "filter-row" }, groups);
+
 // ── Stat, Meter, Funnel, Bars, RankList ───────────────────────────────
 export interface StatOptions {
   value: number | string;
@@ -312,10 +330,10 @@ export function Stat({ value, unit, label, note, trend, href }: StatOptions): HT
 }
 export const Stats = (children: Child[], { tiles }: { tiles?: boolean } = {}) => el("div", { className: tiles ? "grid" : "kpis" }, children);
 
-// Meter — доля value из max полосой; color — цвет заполнения (токен), по умолчанию акцент
+// Meter — доля value из max полосой; color — цвет заполнения (токен), по умолчанию нейтральный
 export const Meter = (value: number, max: number, { color, label }: { color?: string; label?: string } = {}) => el("div", { className: "track", role: "meter",
   "aria-valuenow": value, "aria-valuemin": 0, "aria-valuemax": max, "aria-label": label },
-el("s", { style: `width:${max ? (value / max) * 100 : 0}%${color ? `;background:${color}` : ""}` }));
+value > 0 ? el("s", { style: `width:${max ? (value / max) * 100 : 0}%${color ? `;background:${color}` : ""}` }) : null);
 
 export interface FunnelRow {
   label: string;
@@ -338,7 +356,7 @@ export function Funnel(rows: FunnelRow[], { max, note }: { max?: number; note?: 
 
 export interface BarItem {
   total: number;
-  parts?: { value: number; tone?: "ok" | "accent" }[];
+  parts?: { value: number; tone?: "ok" | "bad" }[];
   title?: string;
 }
 
@@ -348,7 +366,7 @@ export function Bars(items: BarItem[], { from, to, legend }: { from?: string; to
   const top = Math.max(1, ...items.map((i) => i.total));
   return el("div", {},
     el("div", { className: cls("bars", items.length > 20 && "dense") }, items.map((i) => el("div", { style: `height:${(i.total / top) * 100}%`, title: i.title },
-      (i.parts ?? []).map((p) => el("u", { className: p.tone === "ok" ? "ok" : "", style: `height:${i.total ? (p.value / i.total) * 100 : 0}%` }))))),
+      (i.parts ?? []).map((p) => el("u", { className: p.tone ?? "", style: `height:${i.total ? (p.value / i.total) * 100 : 0}%` }))))),
     from || to ? el("div", { className: "days" }, el("span", { textContent: from ?? "" }), el("span", { textContent: to ?? "" })) : null,
     legend ? el("div", { className: "legend" }, legend.map((l) => el("span", {}, el("i", { style: `background:${l.color}` }), l.label))) : null);
 }
@@ -454,6 +472,12 @@ export function StackTable(columns: Column[], rows: Cell[][]): HTMLDivElement {
 }
 
 // ── Field, Form ───────────────────────────────────────────────────────
+// Checks — флажки одной группы строкой FormGrid: слева название группы, справа флажки с подписями
+export const Checks = (title: string, boxes: [string, HTMLInputElement][]): Node[] => [
+  el("span", { className: "checks-title", textContent: title }),
+  el("div", { className: "checks", role: "group", "aria-label": title }, boxes.map(([text, input]) => el("label", {}, input, text))),
+];
+
 // Field — подпись и поле: в сетке FormGrid (wide — на всю ширину) или stacked — подпись над полем
 let fieldIds = 0;
 export function Field(label: string, control: HTMLElement, { wide, stacked }: { wide?: boolean; stacked?: boolean } = {}): Node[] {

@@ -22,6 +22,7 @@ public static class LlmRoutes
         // Разбор просьб к письму — тот же разбор текста вакансии, что и оценка
         [LetterRequestExtraction.Purpose] = Evaluation,
         [CoverLetterWriting.Purpose] = Letters,
+        [CoverLetterCheck.Purpose] = Letters,
         [QuestionnaireAnswering.Purpose] = Questionnaires,
         [DialogAnalysis.Purpose] = Dialogs,
     };
