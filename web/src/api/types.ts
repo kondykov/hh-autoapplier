@@ -25,6 +25,8 @@ export interface Question {
   type: "Text" | "Radio" | "Checkbox" | "Unknown" | string;
   options: string[];
   answer: string[];
+  // Вариант из options, к которому нужен свой текст (#202): ответ на него — «Свой вариант: текст»
+  ownOption?: string | null;
 }
 
 export interface Vacancy {

@@ -100,6 +100,43 @@ describe("Проверка", () => {
     expect(posts()[0].body).toEqual({ approve: true, coverLetter: "Моё письмо", answers: [["Три года"], ["Тверь"], ["C#", "Go"]] });
   });
 
+  describe("свой текст к варианту (#202)", () => {
+    const options = ["Друзья", "Свой вариант"];
+    const own = () => document.querySelector<HTMLTextAreaElement>("#answer-42-0-own")!;
+
+    it("Radio: текст LLM виден; без правок ответы не отправляются", async () => {
+      await open({ ...vacancy, questions: [{ type: "Radio", question: "Откуда?", options, answer: ["Свой вариант: DotNext"], ownOption: "Свой вариант" }] });
+      expect([own().hidden, own().value]).toEqual([false, "DotNext"]);
+      press("Одобрить");
+      await decided();
+      expect(posts()[0].body).toMatchObject({ answers: null });
+    });
+
+    it("Radio: поле появляется при выборе, ответ уходит вместе с вариантом", async () => {
+      await open({ ...vacancy, questions: [{ type: "Radio", question: "Откуда?", options, answer: ["Друзья"], ownOption: "Свой вариант" }] });
+      expect(own().hidden).toBe(true);
+      const select = document.querySelector<HTMLSelectElement>("#answer-42-0")!;
+      select.value = "Свой вариант";
+      select.dispatchEvent(new Event("change"));
+      expect(own().hidden).toBe(false);
+      own().value = "  с конференции ";
+      press("Одобрить");
+      await decided();
+      expect(posts()[0].body).toMatchObject({ answers: [["Свой вариант: с конференции"]] });
+    });
+
+    it("Checkbox: свой текст рядом с готовыми вариантами", async () => {
+      await open({ ...vacancy, questions: [{ type: "Checkbox", question: "Откуда?", options, answer: ["Друзья"], ownOption: "Свой вариант" }] });
+      const box = document.querySelector<HTMLInputElement>("#answer-42-0-1")!;
+      box.checked = true;
+      box.dispatchEvent(new Event("change"));
+      own().value = "с конференции";
+      press("Одобрить");
+      await decided();
+      expect(posts()[0].body).toMatchObject({ answers: [["Друзья", "Свой вариант: с конференции"]] });
+    });
+  });
+
   it("«Отклонить» отправляет причину, пустая причина — null", async () => {
     await open(vacancy);
     document.querySelector<HTMLInputElement>('[aria-label="Причина отказа"]')!.value = " далеко ";

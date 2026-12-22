@@ -7,7 +7,7 @@ import { Logger } from "../src/infra/logger";
 import { StaticTemplateProvider } from "../src/letters/letter-provider";
 import { fillQuestionnaire, toServerQuestions, type QuestionAnswer } from "../src/questions/fill";
 import { ResumeSelector } from "../src/resume/selector";
-import { letterValue, QUESTIONS, renderResponsePage, resetSubmits, submits } from "./fixtures/response-form";
+import { letterValue, OWN_QUESTION, ownQuestionBlock, QUESTIONS, renderResponsePage, resetSubmits, submits } from "./fixtures/response-form";
 
 const setUrl = (url: string) => (window as unknown as { happyDOM: { setURL(url: string): void } }).happyDOM.setURL(url);
 
@@ -73,6 +73,58 @@ describe("fillQuestionnaire", () => {
   it("блоков вопросов нет — не ok, даже если ответы есть", async () => {
     document.body.innerHTML = `<div data-qa="employer-asking-for-test"></div>`;
     expect(await fill(ANSWERS)).toEqual({ ok: false, missing: [] });
+  });
+
+  describe("«Свой вариант» с текстом (#202)", () => {
+    const own = () => document.querySelector<HTMLTextAreaElement>('textarea[name="task_4_text"]')!.value;
+    const show = (type: "radio" | "checkbox", label?: string) => (document.body.innerHTML = `<main>${ownQuestionBlock(type, label)}</main>`);
+    const answer = (...values: string[]) => fill([{ question: OWN_QUESTION, answer: values }]);
+
+    it("пункт помечается для сервера; обычный вопрос с вариантами — нет", () => {
+      show("radio");
+      expect(toServerQuestions()).toEqual([
+        { question: OWN_QUESTION, type: "Radio", options: ["От друзей", "Из рекламы", "Свой вариант"], ownOption: "Свой вариант" },
+      ]);
+    });
+
+    it("подпись «Другое» с полем — тоже свой вариант; без поля — обычный", () => {
+      show("radio", "Другое");
+      document.querySelector('input[value="open"]')!.setAttribute("value", "43");
+      expect(toServerQuestions()[0].ownOption).toBe("Другое");
+      document.querySelector("textarea")!.remove();
+      expect(toServerQuestions()[0].ownOption).toBeUndefined();
+    });
+
+    it("выбирает пункт и вписывает текст, двоеточие внутри текста сохраняется", async () => {
+      show("radio");
+      expect(await answer("Свой вариант: с конференции: DotNext")).toEqual({ ok: true, missing: [] });
+      expect(checked("open")).toBe(true);
+      expect(own()).toBe("с конференции: DotNext");
+    });
+
+    it("вместе с обычными вариантами чекбокса", async () => {
+      show("checkbox", "Другое:");
+      expect((await answer("От друзей", "Другое: с конференции")).ok).toBe(true);
+      expect([checked("41"), checked("42"), checked("open"), own()]).toEqual([true, false, true, "с конференции"]);
+    });
+
+    it.each(["Свой вариант", "Свой вариант:", "Свой вариант:  "])("без текста («%s») — не ok, пункт не выбирается", async (value) => {
+      show("radio");
+      expect(await answer(value)).toEqual({ ok: false, missing: [OWN_QUESTION] });
+      expect(checked("open")).toBe(false);
+    });
+
+    it("поле не нашлось — не ok", async () => {
+      show("radio");
+      document.querySelector("textarea")!.remove();
+      expect((await answer("Свой вариант: с конференции")).ok).toBe(false);
+    });
+
+    it("готовый вариант — поле остаётся пустым", async () => {
+      show("radio");
+      expect((await answer("Из рекламы")).ok).toBe(true);
+      expect(own()).toBe("");
+    });
   });
 
   it("поле ответа анкеты не принимается за поле письма", () => {
