@@ -294,6 +294,62 @@ describe("Вакансии", () => {
   });
 });
 
+describe("Вакансии не с hh.ru: отклик делает человек (#32)", () => {
+  const habr: Vacancy = { ...vacancy, id: "habr-7", source: "habr", url: "https://career.habr.com/vacancies/7", status: "Queued", coverLetter: "Здравствуйте!" };
+  const searchList = [{ id: "1", name: "dotnet", query: "C#", enabled: true, sources: ["hh", "habr"] }];
+  const open = async (query: string, v: Vacancy = habr) => {
+    routes["GET /api/searches"] = searchList;
+    routes["GET /api/vacancies"] = [v];
+    routes["GET /api/llm/providers"] = { providers: [] };
+    routes[`POST /api/vacancies/${v.id}/status`] = { ...v, status: "Applied" };
+    mount(await vacancies(parseRoute("/vacancies", query), () => {}));
+  };
+  const listRequest = () => sent.find((r) => r.path.startsWith("/api/vacancies?"))!.path;
+
+  it("вкладка запрашивает только ручные, «В очереди» — только расширение", async () => {
+    await open("?view=manual");
+    expect(listRequest()).toContain("manual=true");
+    expect(listRequest()).toContain("status=Queued");
+    expect(document.body.textContent).toContain("Откликнуться самому");
+
+    sent.length = 0;
+    document.body.replaceChildren();
+    await open("?view=queued");
+    expect(listRequest()).toContain("manual=false");
+  });
+
+  it("без поисков на других сайтах вкладки и фильтра по сайту нет", async () => {
+    searchList[0].sources = ["hh"];
+    await open("?view=all", { ...vacancy, status: "Queued" });
+    searchList[0].sources = ["hh", "habr"];
+    expect(document.body.textContent).not.toContain("Откликнуться самому");
+    expect(button("Я откликнулся")).toBeUndefined();
+  });
+
+  it("ссылка ведёт на сайт, письмо копируется", async () => {
+    const writeText = vi.fn(async () => {});
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    await open("?view=manual");
+    const link = [...document.querySelectorAll("a")].find((a) => a.textContent === "Открыть на Хабр Карьера")!;
+    expect(link.href).toBe(habr.url);
+    press("Скопировать письмо");
+    await vi.waitFor(() => expect(writeText).toHaveBeenCalledWith("Здравствуйте!"));
+    expect(posts()).toHaveLength(0);
+  });
+
+  it("«Я откликнулся» отмечает отправленной только после подтверждения", async () => {
+    await open("?view=manual");
+    press("Я откликнулся");
+    const dialog = await vi.waitFor(() => document.querySelector("dialog, [role=dialog], [role=alertdialog]") ?? Promise.reject(new Error("нет окна")));
+    expect(posts()).toHaveLength(0);
+    press("Я откликнулся", dialog);
+    await vi.waitFor(() => expect(posts()).toHaveLength(1));
+    expect(posts()[0]).toMatchObject({ path: "/api/vacancies/habr-7/status", body: { status: "Applied" } });
+    await vi.waitFor(() => expect(card().classList.contains("decided")).toBe(true));
+    expect(button("Пропустить")).toBeUndefined();
+  });
+});
+
 describe("Ответы работодателей", () => {
   const message: Dialog = { chatId: 7, messageId: 70, title: "Backend", company: "Acme", at: "2026-12-20T10:00:00Z", text: "Когда удобно созвониться?",
     kind: "Question", suggestedReply: "Завтра в 12:00" };

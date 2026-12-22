@@ -35,7 +35,7 @@
 
 :root, :host {
   /* Источники вакансий (#32): одинаковые в обеих темах */
-  --src-hh: #ff6b78; --src-hirify: #8fb4ff; --src-getmatch: #b9a3ff; --src-other: #8b98a8;
+  --src-hh: #ff6b78; --src-habr: #8fb4ff; --src-getmatch: #b9a3ff; --src-other: #8b98a8;
 
   /* Шрифты и кегли */
   --mono: "Cascadia Mono", "Cascadia Code", Consolas, ui-monospace, monospace;

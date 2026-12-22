@@ -149,6 +149,8 @@ export interface Search {
   query: string;
   area?: string | null;
   extraParams?: string | null;
+  // Сайты поиска (#32): hh, habr
+  sources?: string[];
   enabled: boolean;
   rules?: SearchRules;
 }

@@ -3,11 +3,11 @@
 import { api, post } from "../api/http";
 import type { LetterRequest, LlmConnection, LlmProviders, Search, Vacancy } from "../api/types";
 import { connectionState } from "./llm";
-import { date, plural, responsesPill, salary, sourcePill, STATUSES, vacancyRegions } from "../format";
+import { date, isManual, plural, responsesPill, salary, sourceName, sourcePill, SOURCES, STATUSES, vacancyRegions } from "../format";
 import type { WatchView } from "../live-refresh";
 import { path, type Route } from "../router";
 import { act, app, readOnly, scoped } from "../state";
-import { Actions, Button, Card, Chips, Disclosure, el, Menu, Meta, PageHead, Pill, Pre, Result, safeUrl, StackTable, Tabs, Toast, Toolbar, type Child } from "@hh-autoapplier/ui";
+import { Actions, Button, Card, Chips, Confirm, Disclosure, el, LinkButton, Menu, Meta, PageHead, Pill, Pre, Result, safeUrl, StackTable, Tabs, Toast, Toolbar, type Child } from "@hh-autoapplier/ui";
 import { liveField, liveVacancyList } from "./live-vacancy-list";
 
 // Подключения LLM сервера — для «Оценить заново через» на карточках текущего списка
@@ -17,6 +17,8 @@ import { undoable } from "../undo";
 // Виды списка: статус вида — фильтр запроса; «Все» — любой статус, остальные статусы выбираются чипами
 export const VIEWS = [
   { id: "queued", label: "В очереди", status: "Queued" },
+  // Вакансии не с hh.ru: расширение там не работает, отклик делает человек (#32)
+  { id: "manual", label: "Откликнуться самому", status: "Queued" },
   { id: "applied", label: "Отправлено", status: "Applied" },
   { id: "invited", label: "Приглашения", status: "Invited" },
   { id: "interview", label: "Собеседования", status: "Interview" },
@@ -32,6 +34,8 @@ export interface VacancyFilter {
   // Имя поиска (пусто — все)
   search: string;
   hidden: boolean;
+  // Сайт вакансии (нет — все)
+  source?: string;
   skip: number;
   // Текст в названии или компании (#141; переход из палитры Ctrl+K); нет — не ищем
   q?: string;
@@ -49,7 +53,7 @@ export function parseVacancyFilter(query: URLSearchParams): VacancyFilter {
   const view: ViewId = isView(viewParam) ? viewParam : status ? (VIEWS.find((v) => v.status === status)?.id ?? "all") : "queued";
   const skip = Math.max(0, Math.floor(Number(query.get("skip")) || 0));
   return { view, status: view === "all" ? status : "", search: query.get("search") ?? "", hidden: ["1", "true"].includes(query.get("hidden") ?? ""), skip,
-    q: query.get("q")?.trim() || undefined };
+    q: query.get("q")?.trim() || undefined, source: (query.get("source") ?? "") in SOURCES ? query.get("source")! : undefined };
 }
 
 // Фильтр → адрес раздела: только непустые части, статус — только в виде «Все»
@@ -58,6 +62,7 @@ export function vacancyFilterPath(f: VacancyFilter): string {
   if (f.view === "all" && f.status) query.set("status", f.status);
   if (f.search) query.set("search", f.search);
   if (f.hidden) query.set("hidden", "1");
+  if (f.source) query.set("source", f.source);
   if (f.q) query.set("q", f.q);
   if (f.skip > 0) query.set("skip", String(f.skip));
   return `/vacancies?${query}`;
@@ -68,6 +73,8 @@ export function vacancyApiQuery(f: VacancyFilter, take = VACANCY_PAGE): URLSearc
   const query = new URLSearchParams({ skip: String(f.skip), take: String(take) });
   const status = VIEWS.find((v) => v.id === f.view)?.status || f.status;
   if (status) query.set("status", status);
+  if (f.view === "queued" || f.view === "manual") query.set("manual", String(f.view === "manual"));
+  if (f.source) query.set("source", f.source);
   if (f.search) query.set("search", f.search);
   if (f.hidden) query.set("includeHidden", "true");
   if (f.q) query.set("q", f.q);
@@ -88,13 +95,17 @@ export async function vacancies(route: Route, watch: WatchView): Promise<Child> 
   // Смена вида и страницы — новая запись в истории («назад» возвращает), фильтры — на месте текущей
   const go = (next: Partial<VacancyFilter>, replace = true) => app.navigate(vacancyFilterPath({ ...f, skip: 0, ...next }), { replace });
 
-  const views = Tabs(VIEWS.map((v) => ({ href: vacancyFilterPath({ ...f, view: v.id, status: "", skip: 0 }), label: v.label, active: v.id === f.view })), { label: "Виды" });
+  // Пока все поиски — только на hh.ru, лишней вкладки и фильтра нет
+  const otherSites = f.view === "manual" || !!f.source || searches.some((s) => s.sources?.some((source) => source !== "hh"));
+  const views = Tabs(VIEWS.filter((v) => v.id !== "manual" || otherSites).map((v) => ({ href: vacancyFilterPath({ ...f, view: v.id, status: "", skip: 0 }), label: v.label, active: v.id === f.view })), { label: "Виды" });
   views.classList.add("views");
   const chips = el("div", { className: "filters" },
     f.view === "all" ? Chips([{ value: "", label: "любой" }, ...Object.entries(STATUSES).map(([value, label]) => ({ value, label }))], f.status,
       (status) => go({ status }), { label: "Статус" }) : null,
     searches.length ? Chips([{ value: "", label: "все" }, ...searches.map((s) => ({ value: s.name, label: s.name }))], f.search,
       (search) => go({ search }), { label: "Поиск" }) : null,
+    otherSites && f.view !== "queued" ? Chips([{ value: "", label: "все" }, ...Object.entries(SOURCES).filter(([value]) => f.view !== "manual" || value !== "hh")
+      .map(([value, { name, color }]) => ({ value, label: name, color }))], f.source ?? "", (source) => go({ source: source || undefined }), { label: "Сайт" }) : null,
     Chips([{ value: false, label: "без скрытых" }, { value: true, label: "со скрытыми" }], f.hidden, (hidden) => go({ hidden }), { label: "Скрытые" }),
     // Текст из палитры: снять — чип «любой»
     f.q ? Chips([{ value: "", label: "любой" }, { value: f.q, label: `«${f.q}»` }], f.q, (q) => go({ q: q || undefined }), { label: "Текст" }) : null);
@@ -131,7 +142,38 @@ const REQUEUE = ["Skipped", "Failed"];
 const SKIPPABLE = ["Queued", "Pending", "Questionnaire", "New"];
 export const vacancyPath = (v: Vacancy, action: string) => `/api/vacancies/${encodeURIComponent(v.id)}/${action}`;
 
-function vacancyActions(v: Vacancy, pill: HTMLElement): HTMLElement | null {
+// «В очереди» — то, что отправит расширение; на других сайтах вакансия ждёт человека
+const statusText = (v: Vacancy, status: string) => status === "Queued" && isManual(v) ? "ждёт вашего отклика" : STATUSES[status] ?? status;
+
+// Отклик на сайте, где расширение не работает (#32): письмо — в буфер, сайт — в новой вкладке, потом отметка
+function manualActions(v: Vacancy, finish: (text: string, status?: string) => string): HTMLElement {
+  const copy = v.coverLetter ? Button("Скопировать письмо", { icon: "copy", onClick: async () => {
+    try {
+      await navigator.clipboard.writeText(v.coverLetter ?? "");
+      Toast("Письмо скопировано", { tone: "ok" });
+    } catch {
+      // Буфер обмена недоступен (http без localhost): письмо раскрывается и выделяется для Ctrl+C
+      const letter = copy?.closest(".card")?.querySelector<HTMLElement>("[data-letter]");
+      const details = letter?.closest("details");
+      if (details) details.open = true;
+      if (letter) getSelection()?.selectAllChildren(letter);
+      Toast("Письмо выделено — скопируйте Ctrl+C");
+    }
+  } }) : null;
+  const applied = Button("Я откликнулся", { kind: "ok", onClick: async () => {
+    if (!await Confirm({ title: "Отметить отклик отправленным?", text: `«${v.title}» перейдёт в «Отправлено». Вернуть нельзя.`, confirm: "Я откликнулся" })) return;
+    return act(() => post(vacancyPath(v, "status"), { status: "Applied" }), () => {
+      row.nextElementSibling?.querySelectorAll("button, input").forEach((node) => node.remove());
+      row.remove();
+      return finish("отклик отмечен", "Applied");
+    });
+  } });
+  const row = Actions([LinkButton(`Открыть на ${sourceName(v)}`, v.url, { kind: "primary" }), copy,
+    copy ? null : el("span", { className: "muted", textContent: "письмо ещё пишется" }), applied]);
+  return row;
+}
+
+function vacancyActions(v: Vacancy, pill: HTMLElement): Child {
   if (readOnly()) return null;
   if (v.status === "Review") return Actions([el("a", { href: path("review"), textContent: "Решить в «Проверке» →" })]);
 
@@ -140,8 +182,8 @@ function vacancyActions(v: Vacancy, pill: HTMLElement): HTMLElement | null {
   const finish = (text: string, status?: string) => {
     Card.decide(result);
     result.textContent = text;
-    if (status) pill.textContent = STATUSES[status];
-    return `«${v.title}»: ${status ? STATUSES[status] : text}`;
+    if (status) pill.textContent = statusText(v, status);
+    return `«${v.title}»: ${status ? statusText(v, status) : text}`;
   };
   // После отмены — карточка как была (до решения)
   const restore = () => result.closest(".card")?.replaceWith(vacancyCard(v));
@@ -161,7 +203,7 @@ function vacancyActions(v: Vacancy, pill: HTMLElement): HTMLElement | null {
     const clear = () => [requeue, reevaluate, through, hide].forEach((b) => b?.remove());
     const requeue = Button("В очередь", { kind: "primary", onClick: () => {
       const run = () => post(vacancyPath(v, "status"), { status: "Queued" });
-      const done = () => { clear(); return finish("в очереди", "Queued"); };
+      const done = () => { clear(); return finish(statusText(v, "Queued"), "Queued"); };
       if (v.status !== "Skipped") return once(run, done);
       return undoable(run, { done, undo: () => post(vacancyPath(v, "status"), { status: "Skipped", reason: v.statusReason ?? "пропущено вручную" }),
         undone: undoTo("снова пропущена"), onUndone: restore });
@@ -195,7 +237,7 @@ function vacancyActions(v: Vacancy, pill: HTMLElement): HTMLElement | null {
       if (v.status !== "Queued") return once(run, done);
       return undoable(run, { done, undo: () => post(vacancyPath(v, "status"), { status: "Queued" }), undone: undoTo("снова в очереди"), onUndone: restore });
     } });
-    return Actions([reason, skip, result]);
+    return [v.status === "Queued" && isManual(v) ? manualActions(v, finish) : null, Actions([reason, skip, result])];
   }
   return null;
 }
@@ -230,8 +272,14 @@ export function rejectionsBlock(v: Vacancy): HTMLElement | null {
     r.count > r.items.length ? Meta(`Показаны последние ${r.items.length}`) : null]);
 }
 
+function letterText(letter: string): HTMLElement {
+  const node = Pre(letter);
+  node.dataset.letter = "";
+  return node;
+}
+
 function vacancyCard(v: Vacancy): HTMLElement {
-  const pill = Pill(STATUSES[v.status] ?? v.status);
+  const pill = Pill(statusText(v, v.status));
   return Card({ as: "article", "data-live-vacancy": v.id, tabIndex: -1,
     head: el("div", {}, el("a", { href: safeUrl(v.url), target: "_blank", rel: "noopener", textContent: v.title, title: "Открыть вакансию" }), " ", pill, " ", sourcePill(v),
       responsesPill(v) ? [" ", responsesPill(v)] : null, v.employerRejections ? [" ", rejectionsPill(v)] : null, v.hiddenAt ? [" ", Pill("скрыта")] : null, v.vacancyArchived ? [" ", Pill("в архиве")] : null),
@@ -241,7 +289,7 @@ function vacancyCard(v: Vacancy): HTMLElement {
   v.statusReason || v.llmReason ? el("div", { className: "reason", textContent: v.statusReason ?? v.llmReason }) : null,
   rejectionsBlock(v),
   letterRequestsBlock(v),
-  v.coverLetter ? Disclosure("Письмо", Pre(v.coverLetter)) : null,
+  v.coverLetter ? Disclosure("Письмо", letterText(v.coverLetter)) : null,
   v.history?.length ? Disclosure(`История (${v.history.length})`,
     StackTable([{ title: "Когда" }, { title: "Статус" }, { title: "Причина" }], v.history.map((h) => [date(h.at), STATUSES[h.to] ?? h.to, h.reason ?? ""]))) : null,
   vacancyActions(v, pill));

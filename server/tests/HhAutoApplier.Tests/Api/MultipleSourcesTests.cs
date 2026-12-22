@@ -79,6 +79,21 @@ public class MultipleSourcesTests(ApiFactory factory) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task List_And_Stats_SplitManualFromExtension()
+    {
+        await CollectBoth();
+        async Task<string?[]> Ids(string query) =>
+            (await Json(await _api.GetAsync($"/api/vacancies?{query}"))).EnumerateArray().Select(v => v.GetProperty("id").GetString()).Order().ToArray();
+
+        Assert.Equal([HabrId], await Ids("status=Queued&manual=true"));
+        Assert.Equal(["1"], await Ids("status=Queued&manual=false"));
+        Assert.Equal([HabrId], await Ids("source=habr"));
+        Assert.Equal(["1", HabrId], await Ids("status=Queued"));
+        Assert.Equal(1, (await Json(await _api.GetAsync("/api/stats?manual=true"))).GetProperty("Queued").GetInt32());
+        Assert.Equal(2, (await Json(await _api.GetAsync("/api/stats"))).GetProperty("Queued").GetInt32());
+    }
+
+    [Fact]
     public async Task ManualApply_MarksHabrVacancyApplied()
     {
         await CollectBoth();
