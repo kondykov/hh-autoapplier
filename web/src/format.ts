@@ -30,8 +30,14 @@ export function ago(value: string | number, now = Date.now()): string {
   return hours < 24 ? `${hours} ч назад` : `${Math.floor(hours / 24)} дн назад`;
 }
 
-// Источник вакансии (задел под другие агрегаторы, #32): пока все вакансии — с hh.ru
-const SOURCES: Record<string, { name: string; color: string }> = { hh: { name: "hh.ru", color: "var(--src-hh)" } };
+// Сайты вакансий (#32), ключи — как на сервере (VacancySites)
+export const SOURCES: Record<string, { name: string; color: string }> = {
+  hh: { name: "hh.ru", color: "var(--src-hh)" },
+  habr: { name: "Хабр Карьера", color: "var(--src-habr)" },
+};
+export const sourceName = (v: Pick<Vacancy, "source">) => SOURCES[v.source ?? "hh"]?.name ?? v.source ?? "";
+// Откликается человек: расширение работает только на hh.ru
+export const isManual = (v: Pick<Vacancy, "source">) => (v.source ?? "hh") !== "hh";
 export const sourcePill = (v: Pick<Vacancy, "source">) => {
   const s = SOURCES[v.source ?? "hh"] ?? { name: v.source ?? "", color: "var(--src-other)" };
   return Pill(s.name, { dot: s.color, title: "Источник вакансии" });
@@ -49,10 +55,13 @@ export function responsesPill(v: Pick<Vacancy, "responsesAtCollect" | "responses
   return Pill(`откликов ${text}`, { title });
 }
 
+// hh.ru отдаёт валюту кодом (RUR)
+const CURRENCIES: Record<string, string> = { RUR: "₽", RUB: "₽", USD: "$", EUR: "€" };
+
 export function salary(v: Pick<Vacancy, "salaryFrom" | "salaryTo" | "salaryCurrency">): string | null {
   if (v.salaryFrom == null && v.salaryTo == null) return null;
   const range = [v.salaryFrom != null ? `от ${v.salaryFrom.toLocaleString("ru-RU")}` : "", v.salaryTo != null ? `до ${v.salaryTo.toLocaleString("ru-RU")}` : ""];
-  return `${range.filter(Boolean).join(" ")} ${v.salaryCurrency ?? ""}`.trim();
+  return `${range.filter(Boolean).join(" ")} ${CURRENCIES[v.salaryCurrency ?? ""] ?? v.salaryCurrency ?? ""}`.trim();
 }
 
 // Список вариантов для <select>: [[value, text]]

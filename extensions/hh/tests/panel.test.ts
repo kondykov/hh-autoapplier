@@ -112,6 +112,16 @@ describe("Действия по странице (#123)", () => {
     expect(view.$("q-queued").textContent).toBe("—");
   });
 
+  it("главная кнопка одна: форма закрыта — «Открыть форму», а «Остановить очередь» обычная; пустой журнал подписан", () => {
+    const queue = { running: true, elsewhere: false, submitMode: "manual" as const, waiting: "away" as const, runApplied: 0, runLimit: 0, daily: 0, dailyLimit: 100 };
+    const { view } = mount(state({ page: "vacancy", queue }));
+    expect(view.$("waiting-open").classList.contains("primary")).toBe(true);
+    expect(view.$("queue-btn").classList.contains("primary")).toBe(false);
+    view.update(state({ page: "vacancy", queue: { ...queue, waiting: null } }));
+    expect(view.$("queue-btn").classList.contains("primary")).toBe(true);
+    expect(view.$("log-lines").textContent).toBe("Пока пусто");
+  });
+
   it("отмеченный вид панели и индикатор связи в шапке", () => {
     const { view } = mount(state({ mode: "floating", server: { state: "ok", label: "0.4.1", detail: "Связь есть", contract: 1 } }));
     expect(view.el.querySelector('[data-ap-mode="floating"]')!.getAttribute("aria-pressed")).toBe("true");

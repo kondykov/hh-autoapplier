@@ -4,6 +4,13 @@ import { attentionItems } from "../src/pages/attention";
 import { Menu } from "@hh-autoapplier/ui";
 
 describe("attentionItems", () => {
+  it("ручные отклики — отдельным пунктом, из «в очереди» вычтены (#32)", () => {
+    const texts = attentionItems({ Queued: 5 }, null, false, 0, 0, 2).map((i) => i.text);
+    expect(texts).toContain("Откликнуться самому: 2");
+    expect(texts).toContain("В очереди 3");
+    expect(attentionItems({ Queued: 2 }, null, false, 0, 0, 2).some((i) => i.text.startsWith("В очереди"))).toBe(false);
+  });
+
   const telegram = { configured: true, linked: false } as Parameters<typeof attentionItems>[1];
 
   it("пункты по ненулевым счётчикам, со ссылками на разделы", () => {

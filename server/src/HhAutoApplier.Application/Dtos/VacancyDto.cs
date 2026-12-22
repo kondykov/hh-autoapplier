@@ -11,6 +11,9 @@ public record VacancyDto
     public IReadOnlyList<RegionalVacancyDto> OtherRegions { get; init; } = [];
     public required string Id { get; init; }
 
+    // Сайт вакансии: hh, habr (#32)
+    public required string Source { get; init; }
+
     public required string Title { get; init; }
 
     public required string Company { get; init; }
@@ -111,6 +114,7 @@ public record VacancyDto
         return new VacancyDto
         {
             Id = vacancy.Id,
+            Source = vacancy.Source,
             DuplicateOfVacancyId = source.DuplicateOfVacancyId,
             Title = vacancy.Title,
             Company = vacancy.Company,

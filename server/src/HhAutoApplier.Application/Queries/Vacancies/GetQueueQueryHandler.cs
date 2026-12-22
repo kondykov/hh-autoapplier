@@ -14,8 +14,9 @@ public class GetQueueQueryHandler(
 {
     public async Task<IReadOnlyList<VacancyDto>> Handle(GetQueueQuery query, CancellationToken ct = default)
     {
+        // Очередь выполняет расширение, а оно работает только на hh.ru: на других сайтах человек откликается сам (#32)
         // С незакрытыми просьбами (#72) не выдаётся: при письме null расширение возьмёт шаблон, и просьба останется без ответа
-        var q = db.Applications(current.Id).AsNoTracking().Where(a => a.Status == VacancyStatus.Queued
+        var q = db.Applications(current.Id).AsNoTracking().Where(a => a.Status == VacancyStatus.Queued && a.Vacancy.Source == VacancySites.Hh
             && (a.LetterRequestsState == LetterRequestsState.NotExtracted || a.LetterRequestsState == LetterRequestsState.None
                 || (a.LetterRequestsState == LetterRequestsState.Closed && a.CoverLetter != null)));
         if (!string.IsNullOrWhiteSpace(query.Search))
