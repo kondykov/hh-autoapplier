@@ -17,6 +17,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
 using Testcontainers.PostgreSql;
 
 namespace HhAutoApplier.Tests.Api;
@@ -37,6 +38,11 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     public FakeLlmClient Llm { get; } = new();
 
     public FakeTelegramBot Telegram { get; } = new();
+
+    public bool CheckLetters
+    {
+        set => Services.GetRequiredService<IOptions<LlmOptions>>().Value.CheckLetters = value;
+    }
 
     public async Task InitializeAsync() => await _db.StartAsync();
 
@@ -59,6 +65,8 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting("Collector:DelayMinMs", "0");
         builder.UseSetting("Collector:DelayMaxMs", "0");
         builder.UseSetting("Collector:BlockPauseSeconds", "0");
+        // Второй запрос на каждое письмо (#134) включают тесты, которые его проверяют: остальные считают вызовы LLM
+        builder.UseSetting("Llm:CheckLetters", "false");
 
         builder.ConfigureTestServices(services =>
         {
@@ -102,6 +110,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         await IdentitySeeder.SeedAsync(scope.ServiceProvider);
         Source.Reset();
         Llm.Reset();
+        CheckLetters = false;
         Services.GetRequiredService<DeepPasses>().Clear();
         Telegram.Configured = false;
         // Ограничение ответов незнакомцам (#118) живёт в памяти: тесты переиспользуют одни и те же чаты

@@ -65,6 +65,7 @@ services:
       Collector__MaxPages: ${COLLECT_MAX_PAGES:-40}
       Collector__PageBlock: ${COLLECT_PAGE_BLOCK:-20}
       Collector__BlockPauseSeconds: ${COLLECT_BLOCK_PAUSE_SECONDS:-60}
+      Collector__SplitLongResults: ${COLLECT_SPLIT_LONG_RESULTS:-true}
       Collector__MaxArchiveChecks: ${COLLECT_MAX_ARCHIVE_CHECKS:-10}
       Llm__Provider: ${LLM_PROVIDER:-openai}
       Llm__Scope: ${LLM_SCOPE:-GIGACHAT_API_PERS}
@@ -74,6 +75,7 @@ services:
       Llm__Model: ${LLM_MODEL:-openai/gpt-oss-120b}
       Llm__DailyRequestLimit: ${LLM_DAILY_LIMIT:-300}
       Llm__UserDailyRequestLimit: ${LLM_USER_DAILY_LIMIT:-150}
+      Llm__CheckLetters: ${LLM_CHECK_LETTERS:-true}
       # Маршруты под задачи (#104): пусто — основной провайдер; другой провайдер или адрес — со своим ключом
       Llm__Routes__Evaluation__Provider: ${LLM_EVALUATION_PROVIDER:-}
       Llm__Routes__Evaluation__BaseUrl: ${LLM_EVALUATION_BASE_URL:-}

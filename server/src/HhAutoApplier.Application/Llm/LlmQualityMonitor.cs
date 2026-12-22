@@ -44,6 +44,7 @@ public class LlmQualityMonitor(IAppDbContext db, Notifier notifier, TimeProvider
     {
         VacancyAssessment.Purpose => "оценка вакансий",
         CoverLetterWriting.Purpose => "письма",
+        CoverLetterCheck.Purpose => "проверка писем",
         QuestionnaireAnswering.Purpose => "анкеты",
         LetterRequestExtraction.Purpose => "просьбы к письму",
         DialogAnalysis.Purpose => "разбор сообщений",
