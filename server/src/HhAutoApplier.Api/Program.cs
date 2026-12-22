@@ -27,6 +27,8 @@ await app.Services.InitializeDatabaseAsync();
 
 // Первым: от схемы и адреса клиента зависят cookie, HSTS и ограничение частоты входа
 app.UseForwardedHeaders();
+// Снаружи остальных: в журнал попадает итоговый статус, в том числе 409 и 500 (#184)
+app.UseMiddleware<RequestLog>();
 app.UseHsts();
 app.UseSecurityHeaders();
 app.UseMiddleware<HhAutoApplier.Api.ConcurrencyConflictMiddleware>();

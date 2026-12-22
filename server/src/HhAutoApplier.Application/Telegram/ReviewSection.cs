@@ -176,7 +176,7 @@ public class ReviewSection(
 
         var links = new List<BotButton> { new("❌ С причиной", $"{DeclineWithReason}:{v.Id}"), new("📄 Описание", $"{VacanciesSection.Description}:{v.Id}:r") };
         if (SafeUrl(v.Url) is { } url)
-            links.Add(BotButton.Link("🔗 hh.ru", url));
+            links.Add(BotButton.Link($"🔗 {VacancySites.Get(v.Source).Title}", url));
         rows.Add(links);
         rows.Add(waiting.Count > 1 ? [new BotButton("Следующая →", $"{Card}:{index + 1}"), menu] : [menu]);
 
@@ -194,7 +194,8 @@ public class ReviewSection(
         var text = new StringBuilder()
             .Append($"<b>{Link(v.Title, v.Url)}</b>\n")
             .Append(E(string.Join(" · ", meta.Where(m => !string.IsNullOrWhiteSpace(m))))).Append('\n')
-            .Append(I(Cut(v.StatusReason ?? v.LlmReason ?? "LLM сомневается", 500)));
+            .Append(I(Cut(v.StatusReason ?? v.LlmReason ?? "LLM сомневается", 500)))
+            .Append(RejectionsText(v));
         if (v.Stack.Length > 0)
             text.Append('\n').Append(E($"Стек: {string.Join(", ", v.Stack)}"));
 
@@ -206,6 +207,8 @@ public class ReviewSection(
             {
                 var number = editable.IndexOf(i);
                 var label = number >= 0 ? $" (ответ {number + 1}{(draft is not null && draft[number + 1] != AnswerText(q) ? ", ✏️ поправлен" : "")})" : "";
+                if (q.Remembered)
+                    label += " · из сохранённых";
                 var shown = number >= 0 && draft is not null ? AnswerOf(draft[number + 1], q.Type) : q.Answer.ToList();
                 var answer = shown.Count > 0 ? string.Join("; ", shown) : "ответа нет";
                 text.Append($"\n{i + 1}. {B(Cut(q.Question, 200))}{E(label)}\n{E(Cut(answer, 500))}");
@@ -223,6 +226,10 @@ public class ReviewSection(
             : $"\n\n{B($"Письмо{model}")}\n{Quote(Cut(letter, 2500))}");
         return text.ToString();
     }
+
+    // Прежние отказы работодателя (#91): в сообщении — только число и дата, список вакансий — в вебе
+    public static string RejectionsText(VacancyDto v) => v.EmployerRejections is { } r
+        ? $"\n{E($"↩️ Отказов этого работодателя: {r.Count}, последний {Date(r.LastAt)}")}" : "";
 
     // Просьбы работодателя к письму (#72) — в карточке проверки и вакансии
     public static string RequestsText(VacancyDto v)

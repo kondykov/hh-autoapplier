@@ -15,7 +15,7 @@ public class HhOptions
 
     // Обычный браузерный User-Agent: публичные страницы hh.ru отдаются без входа
     public string UserAgent { get; set; } =
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36";
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36";
 }
 
 // Источник hh.ru без токена и аккаунта: публичная выдача и страницы вакансий.
@@ -34,6 +34,8 @@ public class HhWebSource : IVacancySource
         _http.DefaultRequestHeaders.UserAgent.ParseAdd(options.Value.UserAgent);
         _http.DefaultRequestHeaders.AcceptLanguage.ParseAdd("ru-RU,ru;q=0.9");
     }
+
+    public string Key => VacancySites.Hh;
 
     public string Name => "hh.ru";
 

@@ -6,6 +6,9 @@ namespace HhAutoApplier.Application.Abstractions;
 // Агрегатор вакансий: hh.ru, позже другие. Поиск дешёвый (карточки с выдачи), детали — по запросу только для новых
 public interface IVacancySource
 {
+    // Ключ сайта из VacancySites: по нему выбирают источник для вакансии и поиска
+    string Key { get; }
+
     string Name { get; }
 
     // Сколько вакансий источник отдаёт по одному запросу: дальше листать нечего, сколько бы ни нашлось

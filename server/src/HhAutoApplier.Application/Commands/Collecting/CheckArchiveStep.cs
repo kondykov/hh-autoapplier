@@ -26,14 +26,15 @@ public class CheckArchiveStep(
     public async Task<IReadOnlyList<string>> FindAsync(CollectionPass pass, CancellationToken ct)
     {
         var limit = options.Value.MaxArchiveChecks;
-        // Источников нет — проверить нечем, это не недоступность вакансии
-        if (limit <= 0 || pass.Sources.Count == 0)
+        // Источника сайта нет или он остановлен — проверить нечем, это не недоступность вакансии
+        var working = pass.Working.Select(s => s.Key).ToList();
+        if (limit <= 0 || working.Count == 0)
             return [];
 
         var due = clock.GetUtcNow() - CollectVacanciesCommandHandler.ArchiveCheckAfter;
         var awaiting = Awaiting(pass);
         return await db.Vacancies.AsNoTracking()
-            .Where(v => v.LastSeenAt < due && (v.ArchiveCheckedAt == null || v.ArchiveCheckedAt < due) && awaiting.Any(a => a.VacancyId == v.Id))
+            .Where(v => working.Contains(v.Source) && v.LastSeenAt < due && (v.ArchiveCheckedAt == null || v.ArchiveCheckedAt < due) && awaiting.Any(a => a.VacancyId == v.Id))
             .OrderBy(v => v.ArchiveCheckedAt != null).ThenBy(v => v.ArchiveCheckedAt).ThenBy(v => v.LastSeenAt).ThenBy(v => v.Id)
             .Take(limit).Select(v => v.Id).ToListAsync(ct);
     }
@@ -46,7 +47,11 @@ public class CheckArchiveStep(
             return true;
 
         var vacancy = applications[0].Vacancy;
-        var (state, _) = await pages.LoadAsync(pass.Sources, vacancy, ct);
+        // Остановился уже после отбора
+        if (pass.SourceOf(vacancy.Source) is not { } source)
+            return true;
+
+        var (state, _) = await pages.LoadAsync(source, vacancy, ct);
         // Отметки нет: о вакансии ничего не узнали, проверка повторится в следующем проходе
         if (state == VacancyPageState.TemporaryError)
         {

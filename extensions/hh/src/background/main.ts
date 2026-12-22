@@ -1,5 +1,6 @@
 import { executeApiRequest, isApiRequest, serverFor, type ApiResponse } from "../api/transport";
 import { loadConfig } from "../core/config";
+import { FailureStore } from "../failures/store";
 import { ChromeStorage } from "../infra/storage";
 import { isTabRequest, type TabResponse } from "../infra/tab";
 import { isPanelBackgroundRequest } from "../shared/panel/protocol";
@@ -52,6 +53,9 @@ chrome.alarms.onAlarm.addListener((alarm) => {
     if (!(await courier.busy())) await collector.tick();
   })();
 });
+
+// Просроченные снимки сбоев (#206) удаляются и тогда, когда новых нет
+chrome.runtime.onStartup.addListener(() => void new FailureStore(storage).list());
 
 // Фоновый service worker: единственное место, откуда расширение ходит в backend.
 // Сообщения принимаются только от своего расширения (onMessage, не onMessageExternal)

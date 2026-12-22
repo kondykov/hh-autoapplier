@@ -23,14 +23,23 @@ nav#nav .tabs a > .ic { display: none; width: 18px; height: 18px; }
 .find .search-button { width: 100%; }
 .find .search-button kbd { margin-left: auto; }
 .top #who { display: inline-block; max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle; }
-@media (max-width: 1400px) { .brand .name { display: none; } }
+/* «Данные» — выбор пользователя: длинный email не должен вытеснять разделы */
+#viewing { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+#view-as { width: 130px; text-overflow: ellipsis; }
+@media (max-width: 1620px) {
+  .brand .name, #viewing > label { display: none; }
+  /* Вместе с «Данными» поиск — значком: иначе не помещаются разделы */
+  .top:has(#viewing:not([hidden])) .find { flex: none; min-width: 0; }
+  .top:has(#viewing:not([hidden])) .search-button { width: auto; padding: 6px; }
+  .top:has(#viewing:not([hidden])) .search-button :is(.search-text, kbd) { display: none; }
+}
 main { max-width: var(--page); margin: 0 auto; padding: var(--sp-5) var(--sp-4) 64px; }
 #status { color: var(--muted); min-height: 1.5em; }
 #status.error { color: var(--bad); }
 #statusbar:has(#status:empty) { display: none; }
 
 /* Узкий компьютер: поиск — значком, без подписи «autoapplier» */
-@media (max-width: 1100px) {
+@media (max-width: 1140px) {
   .top { gap: 10px; padding-inline: var(--sp-4); }
   .find { flex: none; min-width: 0; }
   .find .search-button { width: auto; padding: 6px; }
@@ -38,8 +47,10 @@ main { max-width: var(--page); margin: 0 auto; padding: var(--sp-5) var(--sp-4) 
   /* Разделы — значками, подпись — только у текущего; у остальных — в подсказке и для чтения с экрана */
   nav#nav .tabs a > .ic { display: block; }
   nav#nav .tabs a:not(.active) > .tab-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  #viewing > label { display: none; }
 }
+
+/* Все разделы помещаются и в окне около 1140–1240px */
+@media (min-width: 1141px) and (max-width: 1240px) { nav#nav .tabs a { padding-inline: 6px; } nav#nav .count, nav#nav .alert { margin-left: 2px; } }
 
 @media (max-width: 720px) {
   nav#nav { display: none; }
@@ -68,8 +79,6 @@ main { max-width: var(--page); margin: 0 auto; padding: var(--sp-5) var(--sp-4) 
 /* Разделы (#128): скелетон загрузки, виды и фильтры «Вакансий» */
 .page-skel { max-width: 360px; margin-bottom: var(--sp-4); }
 .views { margin-bottom: var(--sp-3); }
-.filters .chips { margin-bottom: var(--sp-2); }
-.filters { margin-bottom: var(--sp-3); }
 @media (max-width: 720px) {
   /* Виды — в одну строку с прокруткой, без переноса */
   .views { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: calc(-1 * var(--sp-3)); padding-inline: var(--sp-3); }

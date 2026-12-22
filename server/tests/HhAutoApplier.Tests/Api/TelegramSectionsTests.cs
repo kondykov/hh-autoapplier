@@ -99,6 +99,29 @@ public class TelegramSectionsTests(ApiFactory factory) : IAsyncLifetime
         await Json(await _admin.PostAsJsonAsync("/api/llm/evaluate", new { limit = 10 }));
     }
 
+    // Вакансия не с hh.ru (#32): отдельный список, ссылка на свой сайт, «Я откликнулся»
+    [Fact]
+    public async Task ManualVacancy_OwnList_MarkedApplied()
+    {
+        await Link(_admin, OwnerChat);
+        factory.Habr.Add("habr-1000169343", "C# инженер", "ASP.NET Core");
+        await Json(await _admin.PutAsJsonAsync("/api/searches", new { name = "dotnet", query = "C#", sources = new[] { "habr" } }));
+        await Json(await _admin.PostAsync("/api/collect", null));
+
+        var menu = (await Press(OwnerChat, $"{VacanciesSection.Menu}:")).Screen!;
+        Assert.DoesNotContain(menu.Buttons, b => b.Text.StartsWith("в очереди"));
+        var list = (await Press(OwnerChat, Assert.Single(menu.Buttons, b => b.Text == "✋ Откликнуться самому: 1").Data)).Screen!;
+        var card = (await Press(OwnerChat, Assert.Single(list.Buttons, b => b.Text.Contains("C# инженер")).Data)).Screen!;
+        Assert.Contains("Хабр Карьера", card.Text);
+        Assert.Contains(card.Buttons, b => b.Url == "https://career.habr.com/vacancies/1000169343");
+
+        var done = await Press(OwnerChat, Assert.Single(card.Buttons, b => b.Text == "✅ Я откликнулся").Data);
+
+        Assert.Equal("Отмечена отправленной", done.Notice);
+        Assert.Equal(VacancyStatus.Applied, (await Application("habr-1000169343")).Status);
+        Assert.DoesNotContain(done.Screen!.Buttons, b => b.Text == "✅ Я откликнулся");
+    }
+
     private Task<JobApplication> Application(string id) =>
         factory.WithDbAsync(db => db.JobApplications.AsNoTracking().SingleAsync(a => a.VacancyId == id));
 
@@ -343,6 +366,27 @@ public class TelegramSectionsTests(ApiFactory factory) : IAsyncLifetime
         Assert.Equal("❌ Отклонено · проверка пуста", declined.Notice);
         Assert.Equal((VacancyStatus.Skipped, "отклонено вручную: не мой стек"), ((await Application("2")).Status, (await Application("2")).StatusReason));
         Assert.StartsWith("Уже решено", (await Press(OwnerChat, "rr:2")).Notice);
+    }
+
+    // #205: ответ, одобренный в боте, подставляется в такую же анкету и помечен в карточке
+    [Fact]
+    public async Task Review_ApprovedInBot_IsRemembered()
+    {
+        await CreateReviews();
+        await Link(_admin, OwnerChat);
+        var city = new { question = "Город?", type = "Text" };
+        await Questionnaire([Solid, city], """{"answers": ["DIP", "не указан"]}""");
+        await Press(OwnerChat, "ra:1:2");
+        await Send(OwnerChat, "Тверь");
+        await Press(OwnerChat, "rd:1");
+
+        await Json(await _admin.PostAsJsonAsync("/api/vacancies/2/review", new { approve = true }));
+        await Json(await _admin.PostAsJsonAsync("/api/vacancies/2/questionnaire", new { questions = new[] { city, Solid } }));
+        await Json(await _admin.PostAsJsonAsync("/api/llm/answers", new { limit = 10 }));
+
+        var card = (await Press(OwnerChat, "rk:2")).Screen!.Text;
+        Assert.Contains("(ответ 1) · из сохранённых", card);
+        Assert.Contains("Тверь", card);
     }
 
     // #202: к «Своему варианту» бот спрашивает текст, остальные галочки остаются

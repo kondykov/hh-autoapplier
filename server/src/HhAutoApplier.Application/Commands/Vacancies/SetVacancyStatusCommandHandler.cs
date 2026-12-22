@@ -3,14 +3,12 @@ using HhAutoApplier.Application.Cqrs;
 using HhAutoApplier.Application.Dtos;
 using HhAutoApplier.Application.Errors;
 using HhAutoApplier.Domain;
-using HhAutoApplier.Domain.Applications;
 using HhAutoApplier.Domain.Vacancies;
 
 namespace HhAutoApplier.Application.Commands.Vacancies;
 
 public class SetVacancyStatusCommandHandler(
     IAppDbContext db,
-    IExtractor<JobApplication, VacancyDto> extractor,
     TimeProvider clock,
     ICurrentUser current
 ) : ICommandHandler<SetVacancyStatusCommand, SetVacancyStatusResult>
@@ -58,6 +56,6 @@ public class SetVacancyStatusCommandHandler(
         if (command.Status == VacancyStatus.Applied && await RepostedVacancies.SkipTwinsAsync(db, application, now, ct) > 0)
             await db.SaveOrDiscardPendingAsync(ct);
 
-        return extractor.Extract(application);
+        return VacancyDto.From(application);
     }
 }

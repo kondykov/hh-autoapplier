@@ -25,17 +25,17 @@ public class ConfirmWaitingStep(
     public async Task<IReadOnlyList<WaitingVacancy>> FindAsync(CollectionPass pass, CancellationToken ct)
     {
         var waiting = await db.ActiveApplications(pass.Blocked).Where(a => a.Status == VacancyStatus.New)
-            .Select(a => new { a.VacancyId, a.Vacancy.Imported, a.CreatedAt, a.Id }).ToListAsync(ct);
-        return waiting.GroupBy(a => new { a.VacancyId, a.Imported }).OrderBy(g => g.Min(a => a.CreatedAt)).ThenBy(g => g.Min(a => a.Id))
-            .Select(g => new WaitingVacancy(g.Key.VacancyId, g.Key.Imported)).ToList();
+            .Select(a => new { a.VacancyId, a.Vacancy.Imported, a.Vacancy.Source, a.CreatedAt, a.Id }).ToListAsync(ct);
+        return waiting.GroupBy(a => new { a.VacancyId, a.Imported, a.Source }).OrderBy(g => g.Min(a => a.CreatedAt)).ThenBy(g => g.Min(a => a.Id))
+            .Select(g => new WaitingVacancy(g.Key.VacancyId, g.Key.Imported, g.Key.Source)).ToList();
     }
 
     // false — результат не сохранён из-за параллельного изменения: оставшееся — в следующем проходе
     public async Task<bool> RunAsync(CollectionPass pass, WaitingVacancy waiting, CancellationToken ct)
     {
-        // Страницу надо открыть, а нечем: лимит исчерпан или источников нет (Hh:Enabled = false) — это не недоступность вакансии
-        var canLoad = pass.Confirmations > 0 && pass.Sources.Count > 0;
-        if (waiting.Imported && !canLoad && !pass.Archived.Contains(waiting.Id) && !pass.External.Contains(waiting.Id) && !pass.Unavailable.Contains(waiting.Id))
+        // Страницу надо открыть, а нечем: лимит исчерпан, источника сайта нет (Hh:Enabled = false) или он остановлен — это не недоступность вакансии
+        var source = pass.Confirmations > 0 ? pass.SourceOf(waiting.Source) : null;
+        if (waiting.Imported && source is null && !pass.Archived.Contains(waiting.Id) && !pass.External.Contains(waiting.Id) && !pass.Unavailable.Contains(waiting.Id))
             return true;
 
         var applications = await db.ActiveApplications(pass.Blocked)
@@ -50,12 +50,12 @@ public class ConfirmWaitingStep(
             : VacancyPageState.Available;
         if (vacancy.Imported && state == VacancyPageState.Available)
         {
-            if (!canLoad)
+            if (source is null)
                 return true;
 
             pass.Confirmations--;
             // Импортная карточка заменяется данными источника и у архивной вакансии: страница у неё та же, а текст клиента дальше идти не должен
-            (state, var card) = await pages.LoadAsync(pass.Sources, vacancy, ct);
+            (state, var card) = await pages.LoadAsync(source, vacancy, ct);
             if (state == VacancyPageState.TemporaryError)
             {
                 logger.LogWarning("Сбор: страница вакансии {Vacancy} временно недоступна, отклик ждёт", vacancy.Id);
@@ -95,4 +95,4 @@ public class ConfirmWaitingStep(
     }
 }
 
-public record WaitingVacancy(string Id, bool Imported);
+public record WaitingVacancy(string Id, bool Imported, string Source);

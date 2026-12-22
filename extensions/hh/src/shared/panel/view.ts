@@ -1,6 +1,6 @@
 import { Button, Callout, el, Segmented, Stat, type Child } from "@hh-autoapplier/ui";
 import { mountKit } from "../kit";
-import { PANEL_MODES, sectionsFor, type PanelCommand, type PanelMode, type PanelSection, type PanelState } from "./model";
+import { PANEL_MODES, sectionsFor, SUBMIT_MODES, type PanelCommand, type PanelMode, type PanelSection, type PanelState, type SubmitMode } from "./model";
 import PANEL_CSS from "./panel.css";
 
 // Вид панели (#123): один для боковой панели браузера и для панели на странице. Рисует PanelState,
@@ -70,6 +70,13 @@ export class PanelView {
       b.title = PANEL_MODES[i].title;
     });
 
+    const submitModes = tag(Segmented(SUBMIT_MODES.map((m) => ({ value: m.mode, label: m.label })), "dry" as SubmitMode, () => {}, { label: "Кто нажимает «Отправить»" }), "submit-modes");
+    submitModes.classList.add("ap-submit");
+    Array.from(submitModes.querySelectorAll("button")).forEach((b, i) => {
+      b.dataset.apSubmit = SUBMIT_MODES[i].mode;
+      b.title = SUBMIT_MODES[i].title;
+    });
+
     const server = tag(Button("", { kind: "ghost", title: "Проверить связь с сервером", className: "ap-server" }), "server");
     server.append(el("span", { className: "ap-dot", ...ap("server-dot") }), el("span", ap("server-label")));
     const collapse = tag(Button("Свернуть в плашку", { kind: "ghost", icon: "chevron", iconOnly: true }), "collapse");
@@ -102,8 +109,12 @@ export class PanelView {
           button("search-send", "", "primary"), hint("", "search-hint")),
         section("queue", el("h3", { textContent: "Очередь" }),
           el("div", { className: "kpis" }, stat("q-queued", "очередь"), stat("q-review", "проверка"), stat("q-run", "за запуск"), stat("q-daily", "за день")),
+          el("div", { className: "ap-waiting", hidden: true, ...ap("waiting") },
+            tag(Callout(""), "waiting-text"),
+            el("div", { className: "ap-row" }, button("waiting-open", "Открыть форму", "primary"), button("waiting-skip", "Пропустить вакансию"))),
           button("queue-btn", ""),
-          el("label", { className: "ap-check" }, el("input", { type: "checkbox", ...ap("dryrun") }), "Пробный режим — не нажимать «Отправить»")),
+          submitModes,
+          hint("", "submit-hint")),
         section("syncChats", el("h3", { textContent: "Чаты" }),
           button("chats-sync", "Синхронизировать чаты с сервером", "primary"),
           hint("Статусы, приглашения и отказы — на сервер; разбор ответов — в Telegram и веб-интерфейсе."),
@@ -115,6 +126,9 @@ export class PanelView {
           el("details", { className: "ap-old" }, el("summary", { textContent: "Старые инструменты" }),
             el("div", { className: "ap-hint ap-lead", textContent: "Открывают чаты с отказами по одному; отказы теперь разбирает сервер." }),
             el("div", { className: "ap-row" }, button("rej-next", "Next Отказ"), button("rej-auto", "Авто-отказ"))))),
+      el("section", { className: "ap-sec", hidden: true, ...ap("failures") },
+        button("failures-open", ""),
+        hint(`Страница ${site} после сбоя, без личных данных. Скачать — в настройках расширения.`)),
       el("details", { className: "ap-log", open: !!this.options.logOpen, ...ap("log") },
         el("summary", {}, "Журнал", el("span", { className: "ap-log-last", ...ap("log-last") })),
         el("div", { className: "ap-log-lines", ...ap("log-lines") })),
@@ -125,6 +139,7 @@ export class PanelView {
     const click = (name: string, command: () => PanelCommand) => (this.$(name).onclick = () => this.send(command()));
     click("server", () => ({ kind: "server.check" }));
     click("options", () => ({ kind: "options.open" }));
+    click("failures-open", () => ({ kind: "options.open" }));
     click("site-open", () => ({ kind: "site.open" }));
     click("search-send", () => ({ kind: "search.send" }));
     click("queue-btn", () => ({ kind: "queue.toggle" }));
@@ -137,21 +152,25 @@ export class PanelView {
     collapse.hidden = !this.options.onCollapse;
     collapse.onclick = () => this.options.onCollapse?.();
 
-    // Выключение пробного режима — переход к настоящим откликам, только с подтверждением.
-    // Панель может жить в DOM страницы сайта: снять режим может только действие человека (event.isTrusted), не скрипт страницы
-    const dryRun = this.$<HTMLInputElement>("dryrun");
-    dryRun.onchange = async (event) => {
-      if (dryRun.checked) {
-        this.send({ kind: "queue.dryRun", enabled: true });
-        return;
-      }
-      dryRun.checked = true;
-      if (!event.isTrusted) return;
-      if (!(await this.ask("Очередь начнёт отправлять отклики по-настоящему. Выключить пробный режим?", "Да, отправлять"))) return;
-      dryRun.checked = false;
-      this.send({ kind: "queue.dryRun", enabled: false });
-    };
+    click("waiting-skip", () => ({ kind: "queue.skip" }));
+    click("waiting-open", () => ({ kind: "queue.reopen" }));
+
+    // Отправлять отклики само расширение начинает только с подтверждением.
+    // Панель может жить в DOM страницы сайта: включить это может только действие человека (event.isTrusted), не скрипт страницы.
+    // Выделение меняет update(): режим сменился, когда это подтвердил владелец состояния
+    for (const button of this.submitButtons())
+      button.onclick = async (event) => {
+        const mode = button.dataset.apSubmit as SubmitMode;
+        if (mode === this.state?.queue.submitMode) return;
+        if (mode === "auto") {
+          if (!event.isTrusted) return;
+          if (!(await this.ask("Очередь начнёт сама отправлять отклики по-настоящему. Включить?", "Да, отправлять"))) return;
+        }
+        this.send({ kind: "queue.submitMode", mode });
+      };
   }
+
+  private submitButtons = () => Array.from(this.el.querySelectorAll<HTMLButtonElement>("[data-ap-submit]"));
 
   // Подтверждение в панели вместо confirm(). Новый вопрос отменяет предыдущий неотвеченный
   private pendingAnswer: ((yes: boolean) => void) | null = null;
@@ -179,7 +198,6 @@ export class PanelView {
   }
 
   update(state: PanelState): void {
-    const prev = this.state;
     this.state = state;
     const text = (name: string, value: string) => (this.$(name).textContent = value);
 
@@ -217,13 +235,25 @@ export class PanelView {
     text("q-daily", `${q.daily}/${q.dailyLimit}`);
     const queueBtn = this.$<HTMLButtonElement>("queue-btn");
     queueBtn.textContent = !q.running ? "Запустить очередь" : q.elsewhere ? "Остановить очередь (идёт в другой вкладке)" : "Остановить очередь";
-    queueBtn.classList.toggle("primary", q.running);
-    // Пробный режим: включение — сразу, выключение — через вопрос; внешнее изменение не сбрасывает открытый вопрос
-    const dryRun = this.$<HTMLInputElement>("dryrun");
-    if (!prev || prev.queue.dryRun !== q.dryRun) dryRun.checked = q.dryRun;
+    // Ждём человека с закрытой формой: главная кнопка — «Открыть форму», вторая красная рядом сбивает
+    queueBtn.classList.toggle("primary", q.running && q.waiting !== "away");
+    for (const button of this.submitButtons()) {
+      const on = button.dataset.apSubmit === q.submitMode;
+      button.classList.toggle("on", on);
+      button.setAttribute("aria-pressed", String(on));
+    }
+    text("submit-hint", SUBMIT_MODES.find((m) => m.mode === q.submitMode)!.title);
+    this.$("waiting").hidden = !q.waiting;
+    text("waiting-text", q.waiting === "away"
+      ? "Отклик не отправлен. Откройте форму снова или пропустите вакансию"
+      : "Форма заполнена. Проверьте её и отправьте отклик кнопкой на странице");
+    this.$("waiting-open").hidden = q.waiting !== "away";
 
     text("thanks", `«Спасибо» на новые отказы: ${state.thanksOnReject ? "включено" : "выключено"} (в настройках)`);
     this.$("rej-auto").textContent = state.rejectsActive ? "Стоп отказ" : "Авто-отказ";
+
+    this.$("failures").hidden = !state.failures;
+    text("failures-open", `Снимки сбоев: ${state.failures}`);
 
     this.renderLog(state);
   }
@@ -232,6 +262,7 @@ export class PanelView {
     const box = this.$("log-lines");
     const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 8;
     box.replaceChildren(...state.log.map((line) => el("div", { className: line.level }, el("time", { textContent: fmtTime(line.at) }), line.text)));
+    if (!state.log.length) box.append(el("div", { textContent: "Пока пусто" }));
     const last = state.log.at(-1);
     this.$("log-last").textContent = last ? `· ${last.text}` : "";
     if (atBottom) box.scrollTop = box.scrollHeight;

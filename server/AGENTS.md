@@ -11,7 +11,7 @@ docker compose up -d --build        # db (host 5433) + api (127.0.0.1:8080)
 
 ## Structure
 DDD + простой CQRS без MediatR (`../docs/adr/0001-backend-ddd-cqrs.md`):
-Domain (агрегаты, value objects, доменные сервисы; без зависимостей) ← Application (Commands/Queries + Handlers, Dtos, Extractors, порты `IAppDbContext`/`IVacancySource`) ← Infrastructure (EF, источники `Sources/`, фоновый сбор) ← Api (контроллеры, `Auth/` — cookie Identity и `X-Api-Key` через обработчик аутентификации, OpenAPI + Scalar на `/scalar`).
+Domain (агрегаты, value objects, доменные сервисы; без зависимостей) ← Application (Commands/Queries + Handlers, Dtos с маппингом `From`/`Projection`, порты `IAppDbContext`/`IVacancySource`) ← Infrastructure (EF, источники `Sources/`, фоновый сбор) ← Api (контроллеры, `Auth/` — cookie Identity и `X-Api-Key` через обработчик аутентификации, OpenAPI + Scalar на `/scalar`).
 
 ## Rules
 - Новый сценарий: `XxxCommand`/`XxxQuery` (record + DataAnnotations) и `XxxCommandHandler`/`XxxQueryHandler` в `Application/<Commands|Queries>/<Фича>/`; регистрация автоматическая (Scrutor)

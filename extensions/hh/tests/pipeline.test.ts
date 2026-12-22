@@ -6,6 +6,7 @@ import type { Vacancy } from "../src/core/state";
 import { Logger } from "../src/infra/logger";
 import { StaticTemplateProvider } from "../src/letters/letter-provider";
 import { isDryRun, isQueueOn, type QueueItem } from "../src/queue/queue-mode";
+import type { SubmitMode } from "../src/shared/panel/model";
 import { ResumeSelector } from "../src/resume/selector";
 import {
   DOTNET,
@@ -31,6 +32,9 @@ function setup(overrides: Partial<PipelineDeps> = {}) {
     onApplied: vi.fn(async () => {}),
     onChange: vi.fn(async () => {}),
     dryRun: () => false,
+    manual: () => false,
+    onReady: vi.fn(async () => {}),
+    declined: () => false,
     active: () => true,
     captchaHit: () => false,
     onSubmit: vi.fn(async () => {}),
@@ -352,19 +356,19 @@ describe("ApplyPipeline.applyOnPage — страница отклика", () => 
   // #49: «Стоп очередь» посреди вакансии снимал пробный режим и «Отправить» нажималась по-настоящему
   describe("остановка очереди посреди вакансии", () => {
     // Те же формулы, что в Controller: состояние очереди перечитывается на каждом шаге
-    function queueDeps(dryRunConfig: boolean) {
+    function queueDeps(mode: SubmitMode) {
       const queue = { running: true, current: { id: "1", title: "", company: "", resume: null } as QueueItem | null };
       const deps: Partial<PipelineDeps> = {
-        dryRun: () => isDryRun(queue.running, dryRunConfig),
+        dryRun: () => isDryRun(queue.running, mode),
         active: (v) => isQueueOn(queue.running, queue.current, v.link),
       };
       return { queue, deps };
     }
 
-    for (const dryRunConfig of [true, false]) {
-      it(`во время выбора резюме — «Отправить» не нажата (пробный режим: ${dryRunConfig})`, async () => {
+    for (const mode of ["dry", "auto"] as const) {
+      it(`во время выбора резюме — «Отправить» не нажата (режим: ${mode})`, async () => {
         renderResponsePage({ current: PHP });
-        const { queue, deps } = queueDeps(dryRunConfig);
+        const { queue, deps } = queueDeps(mode);
         const { deps: all, pipeline } = setup(deps);
         const choose = all.resumes.choose.bind(all.resumes);
         all.resumes.choose = async (v) => {
@@ -380,7 +384,7 @@ describe("ApplyPipeline.applyOnPage — страница отклика", () => 
 
     it("в паузе перед кликом «Отправить» — клика нет", async () => {
       renderResponsePage();
-      const { queue, deps } = queueDeps(false);
+      const { queue, deps } = queueDeps("auto");
       const { pipeline } = setup(deps);
       // scrollIntoView — сразу перед паузой humanClick
       vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(() => {
@@ -393,7 +397,7 @@ describe("ApplyPipeline.applyOnPage — страница отклика", () => 
 
     it("очередь перезапущена с другой вакансией — эту не отправляет", async () => {
       renderResponsePage();
-      const { queue, deps } = queueDeps(false);
+      const { queue, deps } = queueDeps("auto");
       const { pipeline } = setup(deps);
       queue.current = { id: "2", title: "", company: "", resume: null };
 

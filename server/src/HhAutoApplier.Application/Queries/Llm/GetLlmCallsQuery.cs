@@ -35,7 +35,7 @@ public record GetLlmCallsQuery
 [GenerateOneOf]
 public partial class GetLlmCallsResult : OneOfBase<LlmCallsDto, ForbiddenError>;
 
-public class GetLlmCallsQueryHandler(IAppDbContext db, ICurrentUser current, IUserService users) : IQueryHandler<GetLlmCallsQuery, GetLlmCallsResult>
+public class GetLlmCallsQueryHandler(IAppDbContext db, ILlmJournalPages journal, ICurrentUser current, IUserService users) : IQueryHandler<GetLlmCallsQuery, GetLlmCallsResult>
 {
     private const int MaxModels = 12;
 
@@ -59,13 +59,10 @@ public class GetLlmCallsQueryHandler(IAppDbContext db, ICurrentUser current, IUs
         if (query.Errors)
             calls = calls.Where(c => c.Error != null);
 
-        // Без промпта и ответа: свёртка идёт по всем строкам фильтра (тысячи коротких строк), текст — по клику
-        var rows = await calls.OrderByDescending(c => c.CreatedAt).ThenByDescending(c => c.Id)
-            .Select(c => new LlmJournal.Row(c.Id, c.Purpose, c.Model, c.Connection, c.Error, c.Response != null, c.PromptTokens, c.CompletionTokens,
-                c.UserId, c.VacancyId, c.CreatedAt))
-            .ToListAsync(ct);
-        var entries = LlmJournal.Collapse(rows);
-        var page = entries.Skip(query.Skip).Take(query.Take).ToList();
+        var total = await calls.CountAsync(ct);
+        var errors = await calls.CountAsync(c => c.Error != null, ct);
+        var purpose = string.IsNullOrWhiteSpace(query.Purpose) ? null : query.Purpose;
+        var (page, matched) = await journal.GetAsync(new LlmJournalFilter(serverWide, owner, purpose, query.Model, query.Errors), query.Skip, query.Take, ct);
 
         // Итог оценки — из ответа, только для строк страницы
         var evaluated = page.Where(e => e.Outcome == LlmJournal.Ok && e.Last.Purpose == VacancyAssessment.Purpose).Select(e => e.Last.Id).ToList();
@@ -92,7 +89,7 @@ public class GetLlmCallsQueryHandler(IAppDbContext db, ICurrentUser current, IUs
         var purposes = await visible.GroupBy(c => c.Purpose).Select(g => new LlmFacetDto(g.Key, g.Count())).ToListAsync(ct);
         var models = await visible.Where(c => c.Model != "").GroupBy(c => c.Model).OrderByDescending(g => g.Count()).Take(MaxModels)
             .Select(g => new LlmFacetDto(g.Key, g.Count())).ToListAsync(ct);
-        return new LlmCallsDto(rows.Count, rows.Count(r => r.Error is not null), items, entries.Count,
+        return new LlmCallsDto(total, errors, items, matched,
             purposes.OrderByDescending(p => p.Count).ToList(), models);
     }
 }

@@ -35,7 +35,7 @@
 .ap-lead { margin: 0 0 10px; }
 .ap-root .ap-wide { width: 100%; min-height: 36px; white-space: normal; }
 .ap-row { display: flex; gap: var(--sp-2); margin-top: var(--sp-2); }
-.ap-row > button { flex: 1; }
+.ap-row > button { flex: 1; padding-inline: 6px; }
 
 /* Сводка очереди — плитки Stat kit, ужатые под ширину панели */
 .ap-root .kpis { grid-template-columns: repeat(auto-fit, minmax(68px, 1fr)); gap: var(--sp-2); margin-bottom: 10px; }
@@ -43,11 +43,14 @@
 .ap-root .kpi b { font-size: var(--fs-h2); white-space: nowrap; }
 .ap-root .kpi span { font-size: var(--fs-2xs); white-space: nowrap; }
 
-.ap-check { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-xs); color: var(--muted); margin-top: var(--sp-2); cursor: pointer; }
-.ap-check input { width: 14px; height: 14px; margin: 0; }
+/* Кто нажимает «Отправить» — Segmented kit во всю ширину; вакансия, которая ждёт человека */
+.ap-submit.seg { display: flex; margin-top: var(--sp-2); }
+.ap-submit.seg button { flex: 1; padding: 5px 6px; }
+.ap-waiting { margin-bottom: 10px; }
+.ap-waiting .callout { margin: 0; }
 
 /* Капча и подтверждение — над разделами */
-.ap-banner { margin: 10px var(--sp-3) 0; font-weight: 600; text-align: center; animation: ap-blink 1.2s infinite; }
+.ap-banner { margin: 10px var(--sp-3) 0; font-weight: 600; animation: ap-blink 1.2s infinite; }
 .ap-confirm { margin: 10px var(--sp-3) 0; border-color: var(--warn); }
 .ap-confirm .actions { margin-top: var(--sp-2); }
 .ap-confirm .actions > button { flex: 1; }

@@ -55,6 +55,28 @@ public class DialogTests
         Assert.Null(message.SuggestedReply);
     }
 
+    // Отказ текстом в чате (#91): следующее сообщение стирает разбор, дата первого отказа остаётся
+    [Fact]
+    public void NewEmployerMessage_KeepsFirstRejectionDate()
+    {
+        var message = Message("RESPONSE");
+        message.ApplyAnalysis(DialogKind.Rejection, "отказ", null, "m", Now);
+        Assert.Null(message.RejectedAt);
+
+        message.Receive("100", "C#", "Acme", 2, "Удачи!", Now.AddHours(1), "RESPONSE", Now.AddHours(1), true);
+        Assert.Equal(Now, message.RejectedAt);
+        Assert.True(message.AwaitsAnalysis);
+
+        message.ApplyAnalysis(DialogKind.Rejection, "снова отказ", null, "m", Now);
+        message.Receive("100", "C#", "Acme", 3, "Есть другая вакансия", Now.AddHours(2), "RESPONSE", Now.AddHours(2), true);
+        Assert.Equal(Now, message.RejectedAt);
+
+        var question = Message("RESPONSE");
+        question.ApplyAnalysis(DialogKind.Question, "вопрос", null, "m", Now);
+        question.Receive("100", "C#", "Acme", 2, "Ау?", Now.AddHours(1), "RESPONSE", Now.AddHours(1), true);
+        Assert.Null(question.RejectedAt);
+    }
+
     [Fact]
     public void AutoReply_ReportedOnce_UserReplyCancelsIt()
     {

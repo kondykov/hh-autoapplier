@@ -21,6 +21,9 @@ public record SaveSearchCommand
 
     public string? ExtraParams { get; init; }
 
+    // Ключи сайтов: hh, habr (#32). Не указаны — у нового поиска hh, у существующего прежние
+    public List<string>? Sources { get; init; }
+
     public bool Enabled { get; init; } = true;
 
     public FilterRules? Rules { get; init; }

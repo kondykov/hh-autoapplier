@@ -32,7 +32,7 @@ describe("Конфиг: новые поля (#123)", () => {
 });
 
 describe("Страница настроек: форма", () => {
-  const config = { ...DEFAULT_CONFIG, server: { url: "http://127.0.0.1:8080", apiKey: "hh_secret_token_3f9a" }, queueDryRun: false };
+  const config = { ...DEFAULT_CONFIG, server: { url: "http://127.0.0.1:8080", apiKey: "hh_secret_token_3f9a" }, submitMode: "auto" as const };
 
   it("пустой токен оставляет сохранённый, остальные поля переносятся", () => {
     const form = { ...toForm(config), url: " http://192.168.0.104:8080/ ", importSearch: " dotnet-remote ", dailyLimit: "148", queueRunLimit: "10", thanksOnReject: false, sendApprovedReplies: false, autoChatSync: false, panelMode: "floating" };
@@ -42,7 +42,7 @@ describe("Страница настроек: форма", () => {
     expect(result.config.server).toEqual({ url: "http://192.168.0.104:8080", apiKey: "hh_secret_token_3f9a" });
     expect(result.config).toMatchObject({ importSearch: "dotnet-remote", dailyLimit: 148, queueRunLimit: 10, thanksOnReject: false, sendApprovedReplies: false, autoChatSync: false, panelMode: "floating" });
     // Пробного режима на странице нет — его значение не трогается
-    expect(result.config.queueDryRun).toBe(false);
+    expect(result.config.submitMode).toBe("auto");
   });
 
   it("новый токен заменяет сохранённый", () => {

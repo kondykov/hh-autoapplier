@@ -101,15 +101,16 @@ public static class QuestionnaireAnswering
 
     // Текстовые ответы с цифрами не из фактов о кандидате: «ответ 3: 10 лет». Зарплата из пожеланий — факт только
     // в ответе на вопрос о зарплате. Готовые варианты не проверяются: их текст задал работодатель;
-    // свой текст к варианту (#202) — как текстовый ответ
+    // свой текст к варианту (#202) — как текстовый ответ. remembered — вопросы с сохранёнными ответами (#205):
+    // их цифры уже одобрил человек
     public static IReadOnlyList<string> Problems(IReadOnlyList<VacancyQuestion> questions, IReadOnlyList<IReadOnlyCollection<string>> answers,
-        string facts, FilterRules rules)
+        string facts, FilterRules rules, IReadOnlyCollection<int>? remembered = null)
     {
         var problems = new List<string>();
         for (var i = 0; i < Math.Min(questions.Count, answers.Count); i++)
         {
             var written = questions[i].Type == QuestionType.Text ? answers[i] : [.. answers[i].Select(questions[i].OwnText).OfType<string>()];
-            if (written.Count == 0)
+            if (written.Count == 0 || remembered?.Contains(i) == true)
                 continue;
 
             var known = facts;

@@ -21,14 +21,15 @@ public class VacancyArchiveCheck(
 
     private bool _requested;
 
-    private string? _blocked;
+    // Ключ источника → почему он не отвечает
+    private readonly Dictionary<string, string> _blocked = [];
 
     // Available, Archived, External или Unavailable; источник не ответил или блокирует — ошибка: переоценивать вслепую нельзя.
     // Отметку ArchiveCheckedAt ставит в вакансию, сохраняет вызывающий
     public async Task<(VacancyPageState State, SourceUnavailableError? Error)> CheckAsync(Vacancy vacancy, CancellationToken ct)
     {
-        // Источников нет (Hh:Enabled = false) — проверить нечем, как и при сборе. Импортную карточку проверит подтверждение при сборе
-        if (!sources.Any() || vacancy.Imported)
+        // Источника этого сайта нет (Hh:Enabled = false) — проверить нечем, как и при сборе. Импортную карточку проверит подтверждение при сборе
+        if (sources.FirstOrDefault(s => s.Key == vacancy.Source) is not { } source || vacancy.Imported)
             return (VacancyPageState.Available, null);
 
         var due = clock.GetUtcNow() - CollectVacanciesCommandHandler.ArchiveCheckAfter;
@@ -44,38 +45,27 @@ public class VacancyArchiveCheck(
         if (vacancy.ArchiveCheckedAt >= due)
             return (await KnownStateAsync(vacancy.Id, ct), null);
 
-        if (_blocked is not null)
-            return (VacancyPageState.TemporaryError, new SourceUnavailableError(_blocked));
+        if (_blocked.TryGetValue(source.Key, out var reason))
+            return (VacancyPageState.TemporaryError, new SourceUnavailableError(reason));
 
-        var state = VacancyPageState.Unavailable;
+        VacancyPageState state;
         try
         {
-            foreach (var source in sources)
-            {
-                if (_requested)
-                    await PauseAsync(ct);
+            if (_requested)
+                await PauseAsync(ct);
 
-                _requested = true;
-                var card = Vacancy.Create(vacancy.Id, "", "", vacancy.SearchName, clock.GetUtcNow());
-                var found = await source.LoadDetailsAsync(card, ct);
-                if (found is VacancyPageState.Available or VacancyPageState.Archived or VacancyPageState.External)
-                {
-                    state = found;
-                    break;
-                }
-
-                if (found == VacancyPageState.TemporaryError)
-                    state = found;
-            }
+            _requested = true;
+            var card = Vacancy.Create(vacancy.Id, "", "", vacancy.SearchName, clock.GetUtcNow(), source: vacancy.Source);
+            state = await source.LoadDetailsAsync(card, ct);
         }
         catch (SourceBlockedException e)
         {
-            _blocked = $"{e.SourceName}: {e.Reason} — проверить архив нельзя, переоценка не выполнена";
-            return (VacancyPageState.TemporaryError, new SourceUnavailableError(_blocked));
+            _blocked[source.Key] = $"{e.SourceName}: {e.Reason} — проверить архив нельзя, переоценка не выполнена";
+            return (VacancyPageState.TemporaryError, new SourceUnavailableError(_blocked[source.Key]));
         }
 
         if (state == VacancyPageState.TemporaryError)
-            return (state, new SourceUnavailableError("Страница вакансии на hh.ru временно не отвечает — проверить архив нельзя, переоценка не выполнена"));
+            return (state, new SourceUnavailableError($"Страница вакансии на {vacancy.Site.Title} временно не отвечает — проверить архив нельзя, переоценка не выполнена"));
 
         vacancy.MarkArchiveChecked(clock.GetUtcNow());
         return (state, null);
