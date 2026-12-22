@@ -26,8 +26,8 @@ public sealed class LlmChoices
 
         var settings = await db.UserLlmSettings.AsNoTracking().Where(s => ids.Contains(s.UserId)).ToListAsync(ct);
         foreach (var s in settings)
-        foreach (var choice in s.Choices)
-            result._choices[(s.UserId, choice.Task)] = choice.Connection;
+            foreach (var choice in s.Choices)
+                result._choices[(s.UserId, choice.Task)] = choice.Connection;
         return result;
     }
 

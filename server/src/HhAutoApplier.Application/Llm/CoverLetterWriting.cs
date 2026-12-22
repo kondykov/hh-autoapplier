@@ -87,7 +87,7 @@ public static class CoverLetterWriting
     private static string Describe(Vacancy vacancy, ResumeProfile? resume, CandidateProfile? profile)
     {
         var text = new StringBuilder(Facts(vacancy, resume, profile));
-        var description =vacancy.Description.Length > MaxDescription ? vacancy.Description[..MaxDescription] + "…" : vacancy.Description;
+        var description = vacancy.Description.Length > MaxDescription ? vacancy.Description[..MaxDescription] + "…" : vacancy.Description;
         text.AppendLine()
             .AppendLine(EmployerData.Start)
             .AppendLine("Вакансия:")

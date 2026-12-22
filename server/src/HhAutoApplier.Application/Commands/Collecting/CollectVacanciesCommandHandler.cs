@@ -68,25 +68,25 @@ public class CollectVacanciesCommandHandler(
         try
         {
             foreach (var source in pass.Sources)
-            foreach (var search in searches)
-            {
-                for (var page = 0; page < _opt.MaxPages; page++)
+                foreach (var search in searches)
                 {
-                    if (page > 0)
-                        await pages.PauseAsync(ct);
-
-                    // Новый блок (#161): прошлый дошёл до конца, значит выдача длиннее — пауза побольше, как у человека
-                    if (IsBlockStart(page, _opt.PageBlock))
+                    for (var page = 0; page < _opt.MaxPages; page++)
                     {
-                        logger.LogInformation("Сбор: «{Search}» — выдача не кончилась на {Pages} стр., следующий блок после паузы", search.Name, page);
-                        await Task.Delay(TimeSpan.FromSeconds(Math.Max(0, _opt.BlockPauseSeconds)), ct);
-                    }
+                        if (page > 0)
+                            await pages.PauseAsync(ct);
 
-                    progress.At(search.Name, page + 1, searches.Count);
-                    if (!await InScopeAsync((CollectPageStep step) => step.RunAsync(pass, source, search, page, ct)))
-                        break;
+                        // Новый блок (#161): прошлый дошёл до конца, значит выдача длиннее — пауза побольше, как у человека
+                        if (IsBlockStart(page, _opt.PageBlock))
+                        {
+                            logger.LogInformation("Сбор: «{Search}» — выдача не кончилась на {Pages} стр., следующий блок после паузы", search.Name, page);
+                            await Task.Delay(TimeSpan.FromSeconds(Math.Max(0, _opt.BlockPauseSeconds)), ct);
+                        }
+
+                        progress.At(search.Name, page + 1, searches.Count);
+                        if (!await InScopeAsync((CollectPageStep step) => step.RunAsync(pass, source, search, page, ct)))
+                            break;
+                    }
                 }
-            }
 
             foreach (var waiting in await InScopeAsync((ConfirmWaitingStep step) => step.FindAsync(pass, ct)))
                 if (!await InScopeAsync((ConfirmWaitingStep step) => step.RunAsync(pass, waiting, ct)))

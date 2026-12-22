@@ -23,12 +23,12 @@ public class EmployerLinksSection(GetEmployerLinksQueryHandler links, DecideEmpl
             var link = pending.FirstOrDefault();
             if (link is null)
                 return BotResults.Show(new BotMessage("Нет анкет и тестов, которые ждут действий.")
-                    { Rows = [[new BotButton("☰ Меню", $"{MenuSection.Show}:")]] });
+                { Rows = [[new BotButton("☰ Меню", $"{MenuSection.Show}:")]] });
 
             var rows = NotificationButtons(link.ChatId.ToString(), link.Key, link.Url).ToList();
             rows.Add([new BotButton("☰ Меню", $"{MenuSection.Show}:")]);
             return BotResults.Show(new BotMessage($"Ссылки вне hh.ru · {pending.Count}\n{link.Title}\n{link.Company}\n{link.Action ?? link.Domain}\n{link.Quote}")
-                { Rows = rows });
+            { Rows = rows });
         }
 
         if (!long.TryParse(press.Arg(0), out var chatId) || press.Arg(1) is not { } key)
