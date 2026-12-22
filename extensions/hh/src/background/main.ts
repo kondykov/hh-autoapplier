@@ -1,4 +1,4 @@
-import { executeApiRequest, isApiRequest, type ApiResponse } from "../api/transport";
+import { executeApiRequest, isApiRequest, serverFor, type ApiResponse } from "../api/transport";
 import { loadConfig } from "../core/config";
 import { ChromeStorage } from "../infra/storage";
 import { isTabRequest, type TabResponse } from "../infra/tab";
@@ -44,7 +44,8 @@ chrome.runtime.onMessage.addListener((message: unknown, sender, sendResponse: (r
   void (async () => {
     const config = await loadConfig(new ChromeStorage());
     const hasAccess = (pattern: string) => chrome.permissions.contains({ origins: [pattern] });
-    const response = await executeApiRequest(message, config.server, fetch, hasAccess);
+    const fromExtensionPage = sender.url?.startsWith(chrome.runtime.getURL("")) ?? false;
+    const response = await executeApiRequest(message, serverFor(message, config.server, fromExtensionPage), fetch, hasAccess);
     // Разрешение на адрес в сети даёт только страница настроек: запросить его из content script на hh.ru нельзя (#101).
     // Уже открытую страницу Chrome не дублирует, а выводит вперёд
     if (response.noAccess && !message.quiet) void chrome.runtime.openOptionsPage();

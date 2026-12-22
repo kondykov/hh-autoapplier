@@ -1,5 +1,5 @@
 import { serverOriginPattern } from "../api/transport";
-import type { AppConfig } from "../core/config";
+import type { AppConfig, ServerSettings } from "../core/config";
 import { isPanelMode } from "../shared/panel/model";
 
 // Форма страницы настроек (#123): значения полей как строки, проверка и перенос в конфиг — без DOM, чтобы тестировать
@@ -34,10 +34,24 @@ export const toForm = (c: AppConfig): SettingsForm => ({
 
 const int = (s: string) => (/^\s*\d+\s*$/.test(s) ? parseInt(s, 10) : NaN);
 
+const cleanUrl = (url: string) => url.trim().replace(/\/+$/, "");
+
+// Сервер, как он введён в форме (#193): пустой токен — сохранённый
+export const draftServer = (config: AppConfig, form: Pick<SettingsForm, "url" | "apiKey">): ServerSettings => ({
+  url: cleanUrl(form.url),
+  apiKey: form.apiKey.trim() || config.server.apiKey,
+});
+
+// Есть ли в форме то, чего нет в сохранённых настройках
+export function hasChanges(config: AppConfig, form: SettingsForm): boolean {
+  const saved = toForm(config);
+  return (Object.keys(saved) as FormField[]).some((key) => saved[key] !== form[key]);
+}
+
 // Форма поверх свежего конфига: поля, которых на странице нет (пробный режим очереди), не трогаются
 export function applyForm(config: AppConfig, form: SettingsForm): FormResult {
   const errors: Partial<Record<FormField, string>> = {};
-  const url = form.url.trim().replace(/\/+$/, "");
+  const url = cleanUrl(form.url);
   if (!serverOriginPattern(url)) errors.url = "Адрес должен начинаться с http:// или https://";
   const dailyLimit = int(form.dailyLimit);
   if (!(dailyLimit >= 1)) errors.dailyLimit = "Целое число от 1";
@@ -50,12 +64,11 @@ export function applyForm(config: AppConfig, form: SettingsForm): FormResult {
   if (!isPanelMode(form.panelMode)) errors.panelMode = "Неизвестный вид панели";
   if (Object.keys(errors).length) return { ok: false, errors };
 
-  const apiKey = form.apiKey.trim();
   return {
     ok: true,
     config: {
       ...config,
-      server: { url, apiKey: apiKey || config.server.apiKey },
+      server: draftServer(config, form),
       importSearch: form.importSearch.trim(),
       dailyLimit,
       queueRunLimit,
