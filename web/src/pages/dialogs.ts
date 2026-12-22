@@ -7,7 +7,7 @@ import { act, app, readOnly, scoped } from "../state";
 import { Badge, Button, Callout, Card, Disclosure, el, EmptyState, Field, LinkButton, Meta, PageHead, Quote, Result, Tabs, Toolbar, type Child, type Tone } from "@hh-autoapplier/ui";
 
 const KINDS: Record<string, string> = { Invitation: "Приглашение", Question: "Вопрос", Rejection: "Отказ", Other: "Прочее" };
-const KIND_TONES: Record<string, Tone> = { Invitation: "ok", Question: "accent" };
+const KIND_TONES: Record<string, Tone> = { Invitation: "ok", Question: "warn" };
 const AUTO_REPLY: Record<string, string> = { Pending: "автоответ ждёт отправки", Sent: "автоответ отправлен", Unavailable: "автоответ невозможен" };
 
 // Состояние отклика на hh.ru словами, а не кодом сайта
@@ -72,7 +72,7 @@ function externalLinkCard(link: EmployerLink): HTMLElement {
     actions: [open, ...buttons], decided: !!state },
   Meta([link.company, link.domain, link.dueAt ? "До " + date(link.dueAt) : null, state,
     link.state === "Pending" && link.remindAt ? "Напоминание " + date(link.remindAt) : null],
-  { lead: Badge(link.kind === "Form" ? "Анкета" : "Тест", { tone: "accent" }) }),
+  { lead: Badge(link.kind === "Form" ? "Анкета" : "Тест", { tone: "warn" }) }),
   link.action ? Callout(link.action) : null,
   link.url.startsWith("http:") ? Callout("Ссылка открывается без HTTPS.") : null,
   Quote(link.quote));

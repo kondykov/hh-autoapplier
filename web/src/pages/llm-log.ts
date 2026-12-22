@@ -66,7 +66,7 @@ export function outcome(e: LlmCallEntry): HTMLElement {
   const lead = model ? [model, via, " "] : null;
   if (e.outcome === "ok") return el("span", {}, lead, e.detail ? el("span", { textContent: e.detail }) : el("span", { className: "muted", textContent: "ответ принят" }));
   const tone: Tone = "bad";
-  const badge = e.outcome === "rejected" ? Badge("отклонено проверкой", { tone: "accent" }) : Badge(ERROR_KINDS[e.errorKind ?? "other"] ?? "ошибка", { tone });
+  const badge = e.outcome === "rejected" ? Badge("отклонено проверкой", { tone: "warn" }) : Badge(ERROR_KINDS[e.errorKind ?? "other"] ?? "ошибка", { tone });
   return el("span", {}, lead, badge, e.count > 1 ? el("b", { textContent: ` ×${e.count} ` }) : " ", el("span", { className: "muted", textContent: e.detail ?? "" }));
 }
 

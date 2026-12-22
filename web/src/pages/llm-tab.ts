@@ -52,7 +52,7 @@ export async function overview(): Promise<Child> {
   const attention = Card({ title: "Требует внимания" },
     o.attention.length
       ? el("ul", { className: "reasons" }, o.attention.map((a) => el("li", {},
-        el("span", {}, Badge(ATTENTION[a.kind] ?? a.kind, { tone: a.kind === "rejects" || a.kind === "letters" ? "accent" : "bad" }), a.text),
+        el("span", {}, Badge(ATTENTION[a.kind] ?? a.kind, { tone: a.kind === "rejects" || a.kind === "letters" ? "warn" : "bad" }), a.text),
         a.href ? el("a", { href: a.href, textContent: "Открыть" }) : null)))
       : EmptyState("Всё в порядке: пауз, сбоев связи и пограничных отсеянных нет.", { icon: "check" }));
 
@@ -89,7 +89,7 @@ export function rejectsQuery(f: RejectsFilter): string {
   return `/api/llm/rejects?${q}`;
 }
 
-const scoreTone = (score: number | null): Tone | undefined => (score != null && score >= 60 ? "accent" : undefined);
+const scoreTone = (score: number | null): Tone | undefined => (score != null && score >= 60 ? "warn" : undefined);
 
 export async function rejects(route: Route): Promise<Child> {
   const f = rejectsFilter(route.query);

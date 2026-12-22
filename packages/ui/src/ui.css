@@ -36,7 +36,7 @@ th { overflow-wrap: normal; }
 
 /* Поля и кнопки */
 input, textarea, select, button { font: inherit; color: inherit; }
-input, textarea, select { background: var(--card); border: 1px solid var(--border); border-radius: var(--r); padding: 7px 10px; max-width: 100%; }
+input, textarea, select { background: var(--card); border: 1px solid var(--field); border-radius: var(--r); padding: 7px 10px; max-width: 100%; }
 input:focus-visible, textarea:focus-visible, select:focus-visible, button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 input[type=checkbox] { width: auto; accent-color: var(--accent); }
 button, a.button { border: 1px solid var(--border); background: var(--card); border-radius: var(--r); padding: 7px 14px; cursor: pointer; }
@@ -128,16 +128,18 @@ button.with-icon, a.button.with-icon { display: inline-flex; align-items: center
 .card-head > * { min-width: 0; margin: 0; }
 .card-head .pills { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1); }
 .meta { color: var(--muted); font-size: var(--fs); }
+.meta b { color: var(--text); font-weight: 600; }
 .reason { font-size: var(--fs); margin-top: var(--sp-1); }
 
 /* Pill, Badge */
 .pill { display: inline-block; border-radius: var(--r-sm); padding: 0 7px; font: 600 var(--fs-xs) var(--mono); background: var(--card2); border: 1px solid var(--border); color: var(--muted); white-space: nowrap; }
-.pill.ok { color: var(--ok); } .pill.bad { color: var(--bad); } .pill.accent { color: var(--accent); }
+.pill.ok { color: var(--ok); } .pill.bad { color: var(--bad); } .pill.warn { color: var(--warn); } .pill.accent { color: var(--accent); }
 .src { display: inline-flex; align-items: center; gap: 5px; }
 .src i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
 .kind { display: inline-block; border-radius: var(--r-sm); padding: 1px 8px; font: 600 var(--fs-xs) var(--mono); margin-right: 6px; border: 1px solid var(--border); }
 .kind.ok { background: var(--ok); border-color: var(--ok); color: var(--on-ok); }
 .kind.accent { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.kind.warn { background: var(--warn-bg); border-color: var(--warn); color: var(--warn); }
 .kind.bad { background: var(--bad); border-color: var(--bad); color: var(--on-accent); }
 
 /* Тексты: Callout, Quote, Pre, Secret, Note */
@@ -221,7 +223,7 @@ tr:has(select, button, a.button) > td { vertical-align: middle; }
 
 /* Meter, Funnel */
 .track { height: 16px; border-radius: var(--r-xs); background: var(--track); overflow: hidden; }
-.track s { display: block; height: 100%; border-radius: var(--r-xs); background: var(--accent); text-decoration: none; min-width: 2px; }
+.track s { display: block; height: 100%; border-radius: var(--r-xs); background: var(--step); text-decoration: none; min-width: 2px; }
 .funnel .f { display: grid; grid-template-columns: 124px minmax(0, 1fr) 48px 44px; align-items: center; gap: 10px; margin: 7px 0; font-size: var(--fs-sm); }
 .funnel em { font-style: normal; color: var(--muted); }
 .funnel b { font: 600 var(--fs-xs) var(--mono); text-align: right; }
@@ -233,7 +235,7 @@ tr:has(select, button, a.button) > td { vertical-align: middle; }
 .bars.dense { gap: 2px; }
 .bars > div { flex: 1; min-width: 3px; background: var(--bar); border-radius: 3px 3px 0 0; position: relative; display: flex; flex-direction: column-reverse; overflow: hidden; }
 .bars u { display: block; background: var(--accent); }
-.bars u.ok { background: var(--ok); }
+.bars u.ok { background: var(--ok); } .bars u.bad { background: var(--bad); }
 .days { display: flex; justify-content: space-between; font: var(--fs-2xs) var(--mono); color: var(--muted); margin-top: var(--sp-1); }
 .legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: var(--fs-xs); color: var(--muted); margin-top: var(--sp-2); }
 .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
@@ -367,7 +369,7 @@ tr:has(select, button, a.button) > td { vertical-align: middle; }
 a.pick-title:hover { text-decoration: underline; }
 .pick-aside { display: flex; align-items: center; gap: var(--sp-2); }
 .pick-aside b { font-size: var(--fs); }
-.pick-aside b.ok { color: var(--ok); } .pick-aside b.bad { color: var(--bad); } .pick-aside b.accent { color: var(--warn); }
+.pick-aside b.ok { color: var(--ok); } .pick-aside b.bad { color: var(--bad); } .pick-aside b.warn { color: var(--warn); }
 .selbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); padding: var(--sp-2) 10px; margin-bottom: var(--sp-2); border: 1px solid var(--border); border-radius: var(--r-md); background: var(--card2); }
 .selbar > input { width: 18px; height: 18px; }
 .selbar.on { border-color: var(--accent); }

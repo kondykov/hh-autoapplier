@@ -158,26 +158,29 @@ export const CardHead = (title: Node, ...pills: Child[]) => el("div", { classNam
 export const Result = (text = "") => el("span", { className: "result", textContent: text });
 
 // ── Pill, Badge, Count ────────────────────────────────────────────────
-export type Tone = "ok" | "bad" | "accent";
-// Pill — статус моноширинной меткой; tone: ok | bad | accent; dot — цвет точки (например, источник)
+export type Tone = "ok" | "warn" | "bad" | "accent";
+// Pill — статус моноширинной меткой; tone: ok | warn | bad | accent; dot — цвет точки (например, источник)
 export function Pill(text: string, { tone, dot, title }: { tone?: Tone; dot?: string; title?: string } = {}): HTMLSpanElement {
   // Метка одной строкой: длинная (имя модели) обрезается многоточием по ширине — полный текст в подсказке
   return el("span", { className: cls("pill", dot && "src", tone), title: title ?? text },
     dot ? el("i", { style: `background:${dot}` }) : null, text);
 }
-// Badge — залитая метка; tone: ok | accent | bad
+// Badge — залитая метка; tone: ok | warn | accent | bad
 export const Badge = (text: string, { tone }: { tone?: Tone } = {}) => el("span", { className: cls("kind", tone), textContent: text });
 // Count — счётчик; 0 — ничего
 export const Count = (n: number | null | undefined) => (n ? el("span", { className: "count", textContent: n > 99 ? "99+" : String(n) }) : null);
 
 // ── Card и тексты ─────────────────────────────────────────────────────
-export type MetaParts = string | (string | number | null | undefined | false)[] | null | undefined;
+export type MetaParts = string | (string | number | HTMLElement | null | undefined | false)[] | null | undefined;
+
+// Strong — главное значение в Meta (зарплата, балл): основным цветом, чтобы не терялось в серой строке
+export const Strong = (text: string) => el("b", { textContent: text });
 
 // Строка «серым»: части через « · », пустые выкидываются; lead — узел в начале строки (метка)
 export function Meta(parts: MetaParts, { lead }: { lead?: Node } = {}): HTMLDivElement | null {
   if (parts == null) return null;
-  const text = Array.isArray(parts) ? parts.filter(Boolean).join(" · ") : String(parts);
-  return el("div", { className: "meta" }, lead ?? null, text);
+  const shown = Array.isArray(parts) ? parts.filter((p) => p !== null && p !== undefined && p !== false && p !== 0 && p !== "") : [parts];
+  return el("div", { className: "meta" }, lead ?? null, shown.flatMap((p, i) => (i ? [" · ", p] : [p])) as Child[]);
 }
 
 export interface CardOptions {
@@ -322,7 +325,7 @@ export function Stat({ value, unit, label, note, trend, href }: StatOptions): HT
 }
 export const Stats = (children: Child[], { tiles }: { tiles?: boolean } = {}) => el("div", { className: tiles ? "grid" : "kpis" }, children);
 
-// Meter — доля value из max полосой; color — цвет заполнения (токен), по умолчанию акцент
+// Meter — доля value из max полосой; color — цвет заполнения (токен), по умолчанию нейтральный
 export const Meter = (value: number, max: number, { color, label }: { color?: string; label?: string } = {}) => el("div", { className: "track", role: "meter",
   "aria-valuenow": value, "aria-valuemin": 0, "aria-valuemax": max, "aria-label": label },
 value > 0 ? el("s", { style: `width:${max ? (value / max) * 100 : 0}%${color ? `;background:${color}` : ""}` }) : null);
@@ -348,7 +351,7 @@ export function Funnel(rows: FunnelRow[], { max, note }: { max?: number; note?: 
 
 export interface BarItem {
   total: number;
-  parts?: { value: number; tone?: "ok" | "accent" }[];
+  parts?: { value: number; tone?: "ok" | "bad" }[];
   title?: string;
 }
 
@@ -358,7 +361,7 @@ export function Bars(items: BarItem[], { from, to, legend }: { from?: string; to
   const top = Math.max(1, ...items.map((i) => i.total));
   return el("div", {},
     el("div", { className: cls("bars", items.length > 20 && "dense") }, items.map((i) => el("div", { style: `height:${(i.total / top) * 100}%`, title: i.title },
-      (i.parts ?? []).map((p) => el("u", { className: p.tone === "ok" ? "ok" : "", style: `height:${i.total ? (p.value / i.total) * 100 : 0}%` }))))),
+      (i.parts ?? []).map((p) => el("u", { className: p.tone ?? "", style: `height:${i.total ? (p.value / i.total) * 100 : 0}%` }))))),
     from || to ? el("div", { className: "days" }, el("span", { textContent: from ?? "" }), el("span", { textContent: to ?? "" })) : null,
     legend ? el("div", { className: "legend" }, legend.map((l) => el("span", {}, el("i", { style: `background:${l.color}` }), l.label))) : null);
 }

@@ -83,7 +83,7 @@ export async function dashboard(): Promise<HTMLElement> {
           Card({}, Caption(bars.week ? "Отклики по неделям" : "Отклики по дням"),
             Bars(bars.items, {
               from: bars.from, to: "сегодня",
-              legend: [{ label: "отправлено", color: "var(--bar)" }, { label: "ответили отказом", color: "var(--accent)" },
+              legend: [{ label: "отправлено", color: "var(--bar)" }, { label: "ответили отказом", color: "var(--bad)" },
                 { label: "приглашение и собеседование", color: "var(--ok)" }],
             }))),
         el("div", { className: "cols wide-left" },

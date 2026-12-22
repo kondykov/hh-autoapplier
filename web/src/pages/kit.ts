@@ -6,7 +6,7 @@ import { me } from "../state";
 import { currentTheme, setTheme, type Theme } from "../theme";
 import {
   ActionGroups, Actions, Badge, Bars, Button, Callout, Caption, Card, CardHead, Checks, Chips, Confirm, Count, Disclosure, el, EmptyState, Field, Filters, Form, FormGrid, Funnel, Icon, ICONS, KeyHints, LinkButton, Meta, Meter,
-  Menu, Note, PageHead, Pill, Pre, Quote, RankList, Result, Secret, Segmented, Sheet, SheetLinks, Skeleton, StackTable, Stat, Stats, Tabs, Toast, ToggleChip,
+  Menu, Note, PageHead, Pill, Pre, Quote, RankList, Result, Secret, Segmented, Sheet, SheetLinks, Skeleton, StackTable, Stat, Stats, Strong, Tabs, Toast, ToggleChip,
   FilterList, PickRow, SelectionBar, type PickElement, Alert, CommandPalette, SearchButton,
   type Child, type MenuElement, type PaletteElement, type SelectionBarElement, type SheetElement,
 } from "@hh-autoapplier/ui";
@@ -23,7 +23,7 @@ function kitGallery(): HTMLElement {
   const busyButton = Button("Сохраняю…", { kind: "primary" });
   busyButton.disabled = true;
   busyButton.setAttribute("aria-busy", "true");
-  const tokens = ["--bg", "--card", "--card2", "--text", "--muted", "--border", "--accent", "--accent-soft", "--ok", "--bad", "--warn", "--warn-bg", "--bar", "--track"];
+  const tokens = ["--bg", "--card", "--card2", "--text", "--muted", "--border", "--field", "--accent", "--accent-soft", "--ok", "--bad", "--warn", "--warn-bg", "--bar", "--step", "--track", "--src-hh", "--src-habr", "--src-getmatch", "--src-other"];
   const segValue = { v: 30 };
   const chipValue = { v: "hh" };
   const sheet = Sheet(SheetLinks([{ href: KIT, label: "Обзор", icon: "overview", active: true }, { href: KIT, label: "Поиски", icon: "search" }, { href: KIT, label: "Резюме", icon: "resume" }]), { title: "Нижний лист" });
@@ -44,7 +44,7 @@ function kitGallery(): HTMLElement {
   pickBar.classList.add("kit-demo");
   const syncPicks = () => pickBar.update(pickRows.filter((r) => r.checked).length, pickRows.length);
   pickRows.push(
-    PickRow({ title: "Backend-разработчик C#/Go", meta: ["Облако-9", "2 ч назад"], note: "LLM: основной стек Go, C# — вторичный", score: 64, tone: "accent", checked: true, onToggle: syncPicks,
+    PickRow({ title: "Backend-разработчик C#/Go", meta: ["Облако-9", "2 ч назад"], note: "LLM: основной стек Go, C# — вторичный", score: 64, tone: "warn", checked: true, onToggle: syncPicks,
       actions: Button("Вернуть", { size: "sm", icon: "undo", iconOnly: true }) }),
     PickRow({ title: "PHP-разработчик (Symfony)", meta: "Диджитал Плюс", note: "LLM: стек PHP, в профиле — C#/.NET", score: 22, onToggle: syncPicks }));
   const picks = el("div", {}, pickRows);
@@ -79,8 +79,8 @@ function kitGallery(): HTMLElement {
       row("состояния", Button("Выключена", { disabled: true }), Button("Primary выкл.", { kind: "primary", disabled: true }), busyButton,
         Button("Нажмите — занята 1,5 с", { kind: "primary", onClick: wait() }))),
     sec("Pill, Badge, Count",
-      row("Pill", Pill("в очереди"), Pill("приглашение", { tone: "ok" }), Pill("ошибка", { tone: "bad" }), Pill("на проверке", { tone: "accent" }), Pill("hh.ru", { dot: "var(--src-hh)" }), Pill("Хабр Карьера", { dot: "var(--src-habr)" })),
-      row("Badge", Badge("Приглашение", { tone: "ok" }), Badge("Вопрос", { tone: "accent" }), Badge("Отказ", { tone: "bad" }), Badge("Прочее")),
+      row("Pill", Pill("в очереди"), Pill("приглашение", { tone: "ok" }), Pill("ошибка", { tone: "bad" }), Pill("на проверке", { tone: "accent" }), Pill("отказывал 2 раза", { tone: "warn" }), Pill("hh.ru", { dot: "var(--src-hh)" }), Pill("Хабр Карьера", { dot: "var(--src-habr)" })),
+      row("Badge", Badge("Приглашение", { tone: "ok" }), Badge("Вопрос", { tone: "warn" }), Badge("Отказ", { tone: "bad" }), Badge("Прочее")),
       row("Count", el("span", {}, "Проверка", Count(7)), el("span", {}, "Ответы", Count(120)))),
     sec("Card",
       el("div", { className: "cols" },
@@ -117,8 +117,8 @@ function kitGallery(): HTMLElement {
           const sent = [2, 4, 1, 0, 5, 3, 6, 2, 0, 1, 4, 7, 3, 2][i];
           const answered = Math.min(sent, [1, 1, 0, 0, 2, 1, 3, 0, 0, 1, 2, 2, 1, 1][i]);
           const inv = i % 5 === 0 ? Math.min(1, answered) : 0;
-          return { total: Math.max(sent, answered), title: `день ${i + 1}: отправлено ${sent}`, parts: [{ value: inv, tone: "ok" as const }, { value: answered - inv, tone: "accent" as const }] };
-        }), { from: "5 нояб.", to: "сегодня", legend: [{ label: "отправлено", color: "var(--bar)" }, { label: "ответили отказом", color: "var(--accent)" }, { label: "приглашение", color: "var(--ok)" }] }),
+          return { total: Math.max(sent, answered), title: `день ${i + 1}: отправлено ${sent}`, parts: [{ value: inv, tone: "ok" as const }, { value: answered - inv, tone: "bad" as const }] };
+        }), { from: "5 нояб.", to: "сегодня", legend: [{ label: "отправлено", color: "var(--bar)" }, { label: "ответили отказом", color: "var(--bad)" }, { label: "приглашение", color: "var(--ok)" }] }),
         Caption("RankList"), RankList([["оценка N ниже N", 5], ["стоп-слово «…»", 3], ["LLM", 1]])))),
     sec("FilterList, PickRow, SelectionBar",
       el("div", { className: "cols narrow-left" },
@@ -138,7 +138,7 @@ function kitGallery(): HTMLElement {
     sec("Тексты",
       Callout("Callout — вывод LLM или итог разбора."), Quote("Quote — сообщение работодателя как есть."), Note("Note — служебная пометка (демо, задел)."),
       el("p", {}, "Secret: ", Secret("hh_pat_xxxxxxxx")),
-      Disclosure("Disclosure — раскрывающийся блок", Pre("Pre — длинный текст\nс переносами строк.")), Meta(["Meta", "части через точку", "пустые пропускаются", null])),
+      Disclosure("Disclosure — раскрывающийся блок", Pre("Pre — длинный текст\nс переносами строк.")), Meta(["Meta", Strong("Strong — главное значение"), "части через точку", "пустые пропускаются", null])),
     sec("Toast, Confirm, Sheet, Menu",
       row("Toast", Button("Итог", { onClick: () => { Toast("«C# разработчик»: в очереди", { tone: "ok" }); } }),
         Button("С «Отменить»", { onClick: () => { Toast("Вакансия скрыта", { undo: () => Toast("Возвращена") }); } }),

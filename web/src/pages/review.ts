@@ -6,7 +6,7 @@ import { isManual, responsesPill, salary, sourceName, vacancyRegions } from "../
 import type { WatchView } from "../live-refresh";
 import type { Route } from "../router";
 import { act, app, readOnly, scoped, setStatus } from "../state";
-import { ActionGroups, Actions, Button, Callout, Card, CardHead, Disclosure, el, Field, KeyHints, Meta, nodes, PageHead, Pre, Result, safeUrl, type Child } from "@hh-autoapplier/ui";
+import { ActionGroups, Actions, Button, Callout, Card, CardHead, Disclosure, el, Field, KeyHints, Meta, nodes, PageHead, Pre, Result, safeUrl, Strong, type Child } from "@hh-autoapplier/ui";
 import { answerField } from "./answer-field";
 import { liveField, liveVacancyList } from "./live-vacancy-list";
 import { bindReviewKeys, REVIEW_KEY_HINTS } from "./review-keys";
@@ -119,7 +119,7 @@ function reviewCard(v: Vacancy): HTMLElement {
   // tabIndex -1 — карточку можно сделать текущей клавишами J/K и кликом
   const node = Card({ as: "article", tabIndex: -1,
     head: CardHead(el("h2", {}, el("a", { href: safeUrl(v.url), target: "_blank", rel: "noopener", textContent: v.title })), responsesPill(v), rejectionsPill(v)),
-    meta: [sourceName(v), v.company, vacancyRegions(v), salary(v) ?? "зарплата не указана", v.workFormat, v.workExperience && `опыт: ${v.workExperience}`, `балл ${v.score}`, v.resumeProfile && `резюме ${v.resumeProfile}`, v.hasTest && "есть тест"] },
+    meta: [sourceName(v), v.company, vacancyRegions(v), salary(v) ? Strong(salary(v)!) : "зарплата не указана", v.workFormat, v.workExperience && `опыт: ${v.workExperience}`, Strong(`балл ${v.score}`), v.resumeProfile && `резюме ${v.resumeProfile}`, v.hasTest && "есть тест"] },
   Callout(v.statusReason ?? v.llmReason ?? "LLM сомневается"),
   v.stack?.length ? Meta(`Стек: ${v.stack.join(", ")}`) : null,
   rejectionsBlock(v),
