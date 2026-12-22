@@ -5,8 +5,8 @@ import { path, type Route } from "../router";
 import { me } from "../state";
 import { currentTheme, setTheme, type Theme } from "../theme";
 import {
-  Actions, Badge, Bars, Button, Callout, Caption, Card, Chips, Confirm, Count, Disclosure, el, EmptyState, Field, Form, FormGrid, Funnel, Icon, ICONS, KeyHints, LinkButton, Meta, Meter,
-  Menu, Note, PageHead, Pill, Pre, Quote, RankList, Result, Secret, Segmented, Sheet, SheetLinks, Skeleton, StackTable, Stat, Stats, Tabs, Toast,
+  ActionGroups, Actions, Badge, Bars, Button, Callout, Caption, Card, CardHead, Chips, Confirm, Count, Disclosure, el, EmptyState, Field, Filters, Form, FormGrid, Funnel, Icon, ICONS, KeyHints, LinkButton, Meta, Meter,
+  Menu, Note, PageHead, Pill, Pre, Quote, RankList, Result, Secret, Segmented, Sheet, SheetLinks, Skeleton, StackTable, Stat, Stats, Tabs, Toast, ToggleChip,
   FilterList, PickRow, SelectionBar, type PickElement, Alert, CommandPalette, SearchButton,
   type Child, type MenuElement, type PaletteElement, type SelectionBarElement, type SheetElement,
 } from "@hh-autoapplier/ui";
@@ -93,7 +93,13 @@ function kitGallery(): HTMLElement {
       Tabs([{ href: KIT, label: "Дашборд", active: true }, { href: KIT, label: "Проверка", count: 7 }, { href: KIT, label: "Ответы", count: 4 }, { href: KIT, label: "Вакансии" }], { label: "Пример вкладок" }),
       el("div", { style: "height:12px" }),
       row("Segmented", Segmented(PERIODS.map((p) => ({ value: p as number, label: `${p} дн` })), segValue.v, (v) => { segValue.v = v; }, { label: "Период" })),
-      Chips(AGGREGATORS, chipValue.v, (v) => { chipValue.v = v; }, { label: "Агрегатор" })),
+      Chips(AGGREGATORS, chipValue.v, (v) => { chipValue.v = v; }, { label: "Агрегатор" }),
+      Filters(Chips([{ value: "", label: "все" }, { value: "dotnet", label: "dotnet" }], "", () => {}, { label: "Поиск" }),
+        Chips([{ value: "", label: "все" }, { value: "hh", label: "hh.ru", color: "var(--src-hh)" }], "", () => {}, { label: "Сайт" }), ToggleChip("Показать скрытые", false, () => {}))),
+    sec("CardHead, ActionGroups",
+      Card({ head: CardHead(el("a", { href: KIT, textContent: "Разработчик .NET" }), Pill("ждёт вашего отклика"), Pill("Хабр Карьера", { dot: "var(--src-habr)" })), meta: ["Компания", "Удалённо"] },
+        ActionGroups([LinkButton("Открыть вакансию", KIT, { kind: "primary" }), Button("Скопировать письмо", { icon: "copy" }), Button("Я откликнулся", { kind: "ok" })],
+          [el("input", { placeholder: "Причина (необязательно)", "aria-label": "Причина пропуска" }), Button("Пропустить", { kind: "danger" })]))),
     sec("Stat",
       Stats([
         Stat({ value: 128, label: "собрано вакансий", note: "+24% к прошлым 30 дн", trend: "up" }),

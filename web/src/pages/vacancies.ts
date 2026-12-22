@@ -7,7 +7,7 @@ import { date, isManual, plural, responsesPill, salary, sourcePill, SOURCES, STA
 import type { WatchView } from "../live-refresh";
 import { path, type Route } from "../router";
 import { act, app, readOnly, scoped } from "../state";
-import { Actions, Button, Card, Chips, Confirm, Disclosure, el, LinkButton, Menu, Meta, PageHead, Pill, Pre, Result, safeUrl, StackTable, Tabs, Toast, Toolbar, type Child } from "@hh-autoapplier/ui";
+import { ActionGroups, Actions, Button, Card, CardHead, Chips, Confirm, Disclosure, el, Filters, LinkButton, Menu, Meta, PageHead, Pill, Pre, Result, safeUrl, StackTable, Tabs, Toast, ToggleChip, Toolbar, type Child } from "@hh-autoapplier/ui";
 import { liveField, liveVacancyList } from "./live-vacancy-list";
 
 // Подключения LLM сервера — для «Оценить заново через» на карточках текущего списка
@@ -99,16 +99,18 @@ export async function vacancies(route: Route, watch: WatchView): Promise<Child> 
   const otherSites = f.view === "manual" || !!f.source || searches.some((s) => s.sources?.some((source) => source !== "hh"));
   const views = Tabs(VIEWS.filter((v) => v.id !== "manual" || otherSites).map((v) => ({ href: vacancyFilterPath({ ...f, view: v.id, status: "", skip: 0 }), label: v.label, active: v.id === f.view })), { label: "Виды" });
   views.classList.add("views");
-  const chips = el("div", { className: "filters" },
+  const siteOptions = Object.entries(SOURCES).filter(([value]) => f.view !== "manual" || value !== "hh");
+  const chips = Filters(
     f.view === "all" ? Chips([{ value: "", label: "любой" }, ...Object.entries(STATUSES).map(([value, label]) => ({ value, label }))], f.status,
       (status) => go({ status }), { label: "Статус" }) : null,
     searches.length ? Chips([{ value: "", label: "все" }, ...searches.map((s) => ({ value: s.name, label: s.name }))], f.search,
       (search) => go({ search }), { label: "Поиск" }) : null,
-    otherSites && f.view !== "queued" ? Chips([{ value: "", label: "все" }, ...Object.entries(SOURCES).filter(([value]) => f.view !== "manual" || value !== "hh")
+    // Выбирать не из чего — фильтра нет: в «Откликнуться самому» сайт пока один
+    otherSites && f.view !== "queued" && (siteOptions.length > 1 || f.source) ? Chips([{ value: "", label: "все" }, ...siteOptions
       .map(([value, { name, color }]) => ({ value, label: name, color }))], f.source ?? "", (source) => go({ source: source || undefined }), { label: "Сайт" }) : null,
-    Chips([{ value: false, label: "без скрытых" }, { value: true, label: "со скрытыми" }], f.hidden, (hidden) => go({ hidden }), { label: "Скрытые" }),
     // Текст из палитры: снять — чип «любой»
-    f.q ? Chips([{ value: "", label: "любой" }, { value: f.q, label: `«${f.q}»` }], f.q, (q) => go({ q: q || undefined }), { label: "Текст" }) : null);
+    f.q ? Chips([{ value: "", label: "любой" }, { value: f.q, label: `«${f.q}»` }], f.q, (q) => go({ q: q || undefined }), { label: "Текст" }) : null,
+    ToggleChip("Показать скрытые", f.hidden, (hidden) => go({ hidden })));
 
   const pager = (count: number) => count || f.skip ? Toolbar([
     Button("← Назад", { disabled: f.skip === 0, onClick: () => go({ skip: Math.max(0, f.skip - VACANCY_PAGE) }, false) }),
@@ -146,34 +148,29 @@ export const vacancyPath = (v: Vacancy, action: string) => `/api/vacancies/${enc
 const statusText = (v: Vacancy, status: string) => status === "Queued" && isManual(v) ? "ждёт вашего отклика" : STATUSES[status] ?? status;
 
 // Отклик на сайте, где расширение не работает (#32): письмо — в буфер, сайт — в новой вкладке, потом отметка
-function manualActions(v: Vacancy, finish: (text: string, status?: string) => string): HTMLElement {
-  const copy = v.coverLetter ? Button("Скопировать письмо", { icon: "copy", onClick: async () => {
+function manualActions(v: Vacancy, onApplied: () => string): Child[] {
+  // Кнопка на месте и без письма: ряд у всех карточек одинаковый, о письме сказано строкой выше
+  const copy = Button("Скопировать письмо", { icon: "copy", disabled: !v.coverLetter, onClick: async () => {
     try {
       await navigator.clipboard.writeText(v.coverLetter ?? "");
       Toast("Письмо скопировано", { tone: "ok" });
     } catch {
       // Буфер обмена недоступен (http без localhost): письмо раскрывается и выделяется для Ctrl+C
-      const letter = copy?.closest(".card")?.querySelector<HTMLElement>("[data-letter]");
+      const letter = copy.closest(".card")?.querySelector<HTMLElement>("[data-letter]");
       const details = letter?.closest("details");
       if (details) details.open = true;
       if (letter) getSelection()?.selectAllChildren(letter);
       Toast("Письмо выделено — скопируйте Ctrl+C");
     }
-  } }) : null;
+  } });
   const applied = Button("Я откликнулся", { kind: "ok", onClick: async () => {
     if (!await Confirm({ title: "Отметить отклик отправленным?", text: `«${v.title}» перейдёт в «Отправлено». Вернуть нельзя.`, confirm: "Я откликнулся" })) return;
-    return act(() => post(vacancyPath(v, "status"), { status: "Applied" }), () => {
-      row.nextElementSibling?.querySelectorAll("button, input").forEach((node) => node.remove());
-      row.remove();
-      return finish("отклик отмечен", "Applied");
-    });
+    return act(() => post(vacancyPath(v, "status"), { status: "Applied" }), onApplied);
   } });
-  const row = Actions([LinkButton("Открыть вакансию", v.url, { kind: "primary" }), copy,
-    copy ? null : el("span", { className: "muted", textContent: "письма пока нет" }), applied]);
-  return row;
+  return [LinkButton("Открыть вакансию", v.url, { kind: "primary" }), copy, applied];
 }
 
-function vacancyActions(v: Vacancy, pill: HTMLElement): Child {
+function vacancyActions(v: Vacancy, pill: HTMLElement): HTMLElement | null {
   if (readOnly()) return null;
   if (v.status === "Review") return Actions([el("a", { href: path("review"), textContent: "Решить в «Проверке» →" })]);
 
@@ -230,14 +227,19 @@ function vacancyActions(v: Vacancy, pill: HTMLElement): Child {
   if (SKIPPABLE.includes(v.status)) {
     const reason = el("input", { placeholder: "Причина (необязательно)", "aria-label": "Причина пропуска" });
     liveField(reason, "reason");
+    // Решено: кнопок нет, остаётся итог
+    const close = (text: string, status: string) => { row.replaceChildren(result); return finish(text, status); };
     const skip = Button("Пропустить", { kind: "danger", onClick: () => {
       const run = () => post(vacancyPath(v, "status"),
         { status: "Skipped", reason: reason.value.trim() ? `пропущено вручную: ${reason.value.trim()}` : "пропущено вручную" });
-      const done = () => { skip.remove(); reason.remove(); return finish("пропущена", "Skipped"); };
+      const done = () => close("пропущена", "Skipped");
       if (v.status !== "Queued") return once(run, done);
       return undoable(run, { done, undo: () => post(vacancyPath(v, "status"), { status: "Queued" }), undone: undoTo("снова в очереди"), onUndone: restore });
     } });
-    return [v.status === "Queued" && isManual(v) ? manualActions(v, finish) : null, Actions([reason, skip, result])];
+    const row = v.status === "Queued" && isManual(v)
+      ? ActionGroups(manualActions(v, () => close("отклик отмечен", "Applied")), [reason, skip, result])
+      : Actions([reason, skip, result]);
+    return row;
   }
   return null;
 }
@@ -281,11 +283,11 @@ function letterText(letter: string): HTMLElement {
 function vacancyCard(v: Vacancy): HTMLElement {
   const pill = Pill(statusText(v, v.status));
   return Card({ as: "article", "data-live-vacancy": v.id, tabIndex: -1,
-    head: el("div", {}, el("a", { href: safeUrl(v.url), target: "_blank", rel: "noopener", textContent: v.title, title: "Открыть вакансию" }), " ", pill, " ", sourcePill(v),
-      responsesPill(v) ? [" ", responsesPill(v)] : null, v.employerRejections ? [" ", rejectionsPill(v)] : null, v.hiddenAt ? [" ", Pill("скрыта")] : null, v.vacancyArchived ? [" ", Pill("в архиве")] : null),
+    head: CardHead(el("a", { href: safeUrl(v.url), target: "_blank", rel: "noopener", textContent: v.title, title: "Открыть вакансию" }), pill, sourcePill(v),
+      responsesPill(v), rejectionsPill(v), v.hiddenAt ? Pill("скрыта") : null, v.vacancyArchived ? Pill("в архиве") : null),
     meta: [v.company, vacancyRegions(v), salary(v), v.workFormat, v.workExperience && `опыт: ${v.workExperience}`, `балл ${v.llmScore ?? v.score}`, v.resumeProfile && `резюме ${v.resumeProfile}`, v.searchName && `поиск ${v.searchName}`, v.appliedAt && `отклик ${date(v.appliedAt)}`] },
   // Вакансия общая: даты — когда её нашли впервые и когда она встретилась в сборе или импорте последний раз (#70)
-  Meta([v.collectedAt && `найдена ${date(v.collectedAt)}`, v.lastSeenAt && `встречалась ${date(v.lastSeenAt)}`]),
+  Meta([v.collectedAt && `найдена ${date(v.collectedAt)}`, v.lastSeenAt && `встречалась ${date(v.lastSeenAt)}`, v.status === "Queued" && isManual(v) && !v.coverLetter && "письма пока нет"]),
   v.statusReason || v.llmReason ? el("div", { className: "reason", textContent: v.statusReason ?? v.llmReason }) : null,
   rejectionsBlock(v),
   letterRequestsBlock(v),
