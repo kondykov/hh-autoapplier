@@ -16,7 +16,7 @@ header { position: sticky; top: 0; z-index: 20; background: color-mix(in srgb, v
 nav#nav::-webkit-scrollbar { display: none; }
 nav#nav .tabs { flex-wrap: nowrap; gap: 2px; }
 nav#nav .tabs a { white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; padding: 6px 9px; }
-/* Значки разделов — только в узкой шапке (ниже) */
+/* Значки разделов — только когда подписи не помещаются (ниже) */
 nav#nav .tabs a > .ic { display: none; width: 18px; height: 18px; }
 /* Поиск — справа от разделов, остальное за ним */
 .find { margin-left: auto; display: flex; flex: 0 10 260px; min-width: 150px; }
@@ -44,13 +44,18 @@ main { max-width: var(--page); margin: 0 auto; padding: var(--sp-5) var(--sp-4) 
   .find { flex: none; min-width: 0; }
   .find .search-button { width: auto; padding: 6px; }
   .find .search-button .search-text, .find .search-button kbd { display: none; }
-  /* Разделы — значками, подпись — только у текущего; у остальных — в подсказке и для чтения с экрана */
-  nav#nav .tabs a > .ic { display: block; }
-  nav#nav .tabs a:not(.active) > .tab-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
 
-/* Все разделы помещаются и в окне около 1140–1240px */
-@media (min-width: 1141px) and (max-width: 1240px) { nav#nav .tabs a { padding-inline: 6px; } nav#nav .count, nav#nav .alert { margin-left: 2px; } }
+/* Разделам не хватает места — решает замер (src/fit-nav.ts), а не ширина окна: она не знает о шрифте, длине email и счётчиках.
+   tight — меньше отступы; icons — значками, подпись только у текущего, у остальных в подсказке и для чтения с экрана;
+   mini — одни значки, имя и «Данные» короче */
+.top.mini { gap: 6px; padding-inline: var(--sp-3); }
+.top.mini #who { max-width: 56px; }
+.top.mini #view-as { width: 84px; }
+.top:is(.tight, .icons, .mini) nav#nav .tabs a { padding-inline: 6px; }
+.top:is(.tight, .icons, .mini) nav#nav :is(.count, .alert) { margin-left: 2px; }
+.top:is(.icons, .mini) nav#nav .tabs a > .ic { display: block; }
+.top.icons nav#nav .tabs a:not(.active) > .tab-label, .top.mini nav#nav .tab-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 @media (max-width: 720px) {
   nav#nav { display: none; }
