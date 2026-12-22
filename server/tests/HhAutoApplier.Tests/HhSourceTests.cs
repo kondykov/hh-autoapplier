@@ -189,9 +189,35 @@ public class HhSourceTests
     [Fact]
     public async Task Source_ReturnsSearchAndDetails()
     {
-        Assert.Equal(2, (await Source(HttpStatusCode.OK, Page(SearchJson)).SearchAsync(Search, 0, default)).Count);
+        Assert.Equal(2, (await Source(HttpStatusCode.OK, Page(SearchJson)).SearchAsync(Search, 0, null, default)).Vacancies.Count);
         Assert.Equal(VacancyPageState.Available, await Source(HttpStatusCode.OK, Page(VacancyJson)).LoadDetailsAsync(Card("101", "x"), default));
         Assert.Equal(VacancyPageState.Unavailable, await Source(HttpStatusCode.NotFound).LoadDetailsAsync(Card("1", "x"), default));
+    }
+
+    private sealed class CapturingHandler(string body) : HttpMessageHandler
+    {
+        public string? Url { get; private set; }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            Url = request.RequestUri!.ToString();
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body), RequestMessage = request });
+        }
+    }
+
+    // #161: части выдачи — по требуемому опыту; поиск, уже суженный по опыту, не делится
+    [Fact]
+    public async Task Source_SplitsByExperience_AndReadsTotal()
+    {
+        var handler = new CapturingHandler(Page("""{"vacancySearchResult":{"totalResults":2345,"vacancies":[{"vacancyId":1,"name":"C#"}]}}"""));
+        var source = new HhWebSource(new HttpClient(handler), Options.Create(new HhOptions()), TimeProvider.System);
+
+        var parts = source.Parts(Search);
+        var page = await source.SearchAsync(Search, 2, parts[1], default);
+
+        Assert.Equal((4, 2345, 1), (parts.Count, page.Total, page.Vacancies.Count));
+        Assert.EndsWith("&experience=between1And3", handler.Url);
+        Assert.Empty(source.Parts(SearchProfile.Create("mid", "C#", null, "work_format=REMOTE&experience=between1And3", null, true)));
     }
 
     // Живые страницы 138137097 (в архиве) и 138922163 (открыта), 2026-11-10: status и closedForApplicants — как есть, остальное сокращено
@@ -237,18 +263,18 @@ public class HhSourceTests
     // Выдача — по-прежнему ошибка прохода: без неё сбору нечего делать
     [Fact]
     public async Task Source_ServerErrorOnSearch_StillThrows() =>
-        await Assert.ThrowsAsync<HttpRequestException>(() => Source(HttpStatusCode.BadGateway).SearchAsync(Search, 0, default));
+        await Assert.ThrowsAsync<HttpRequestException>(() => Source(HttpStatusCode.BadGateway).SearchAsync(Search, 0, null, default));
 
     [Theory]
     [InlineData(HttpStatusCode.Forbidden, null)]
     [InlineData(HttpStatusCode.TooManyRequests, null)]
     [InlineData(HttpStatusCode.OK, "/account/captcha?backurl=x")]
     public async Task Source_Blocked_StopsCollection(HttpStatusCode status, string? finalPath) =>
-        await Assert.ThrowsAsync<SourceBlockedException>(() => Source(status, Page(SearchJson), finalPath).SearchAsync(Search, 0, default));
+        await Assert.ThrowsAsync<SourceBlockedException>(() => Source(status, Page(SearchJson), finalPath).SearchAsync(Search, 0, null, default));
 
     [Fact]
     public async Task Source_PageWithoutResults_IsBlocked() =>
-        await Assert.ThrowsAsync<SourceBlockedException>(() => Source(HttpStatusCode.OK, "<html></html>").SearchAsync(Search, 0, default));
+        await Assert.ThrowsAsync<SourceBlockedException>(() => Source(HttpStatusCode.OK, "<html></html>").SearchAsync(Search, 0, null, default));
 
     // Страница без данных ничего не говорит о вакансии: отклик нельзя закрыть как «вакансия недоступна» (#59)
     [Fact]
@@ -332,7 +358,7 @@ public class HhSourceTests
         var handler = new RouteHandler(HttpStatusCode.Forbidden, HttpStatusCode.OK);
         var source = new HhWebSource(new HttpClient(handler), Options.Create(new HhOptions()), TimeProvider.System);
 
-        await Assert.ThrowsAsync<SourceBlockedException>(() => source.SearchAsync(Search, 0, default));
+        await Assert.ThrowsAsync<SourceBlockedException>(() => source.SearchAsync(Search, 0, null, default));
         Assert.Equal(0, handler.HomeRequests);
     }
 }

@@ -101,6 +101,8 @@ describe("метка числа откликов (#148)", () => {
   it("нет данных — метки нет; при сборе — число; со своим откликом — «было → стало»", () => {
     expect(responsesPill({ responsesAtCollect: null, responsesAtApply: null })).toBeNull();
     expect(responsesPill({ responsesAtCollect: 156, responsesAtApply: null })?.textContent).toBe("откликов 156");
+    expect(responsesPill({ responsesAtCollect: 156, responsesAtApply: null, responsesNow: 240 })?.textContent).toBe("откликов 156 → 240");
+    expect(responsesPill({ responsesAtCollect: 156, responsesAtApply: 180, responsesNow: 240 })?.textContent).toBe("откликов 156 → 180");
     const both = responsesPill({ responsesAtCollect: 156, responsesAtApply: 180 });
     expect(both?.textContent).toBe("откликов 156 → 180");
     expect(both?.title).toBe("откликов на hh.ru при сборе: 156; перед своим откликом: 180");

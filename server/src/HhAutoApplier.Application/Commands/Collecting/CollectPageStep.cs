@@ -25,12 +25,14 @@ public class CollectPageStep(
     // Сколько новых откликов может пропасть при сбое: загрузка страницы выдачи занимает минуты
     private const int SaveEvery = 10;
 
-    // false — листать этот поиск дальше незачем: выдача кончилась или страница не сохранилась
-    public async Task<bool> RunAsync(CollectionPass pass, IVacancySource source, SearchProfile search, int page, CancellationToken ct)
+    // More = false — листать этот поиск дальше незачем: выдача кончилась или страница не сохранилась. Total — сколько всего нашлось
+    public async Task<(bool More, int? Total)> RunAsync(CollectionPass pass, IVacancySource source, SearchProfile search, int page, SearchPart? part,
+        CancellationToken ct)
     {
         try
         {
-            return await CollectAsync(pass, source, search, page, ct);
+            var result = await source.SearchAsync(search, page, part, ct);
+            return (await CollectAsync(pass, source, search, page, result.Vacancies, ct), result.Total);
         }
         catch (SourceBlockedException)
         {
@@ -40,11 +42,11 @@ public class CollectPageStep(
         }
     }
 
-    private async Task<bool> CollectAsync(CollectionPass pass, IVacancySource source, SearchProfile search, int page, CancellationToken ct)
+    private async Task<bool> CollectAsync(CollectionPass pass, IVacancySource source, SearchProfile search, int page, IReadOnlyList<Vacancy> found,
+        CancellationToken ct)
     {
         // Листаем до конца выдачи (пустая страница): hh.ru показывает часть новых вакансий с задержкой,
         // и они оказываются ниже уже известных — страница без новых не значит, что дальше их нет (#73)
-        var found = await source.SearchAsync(search, page, ct);
         if (found.Count == 0)
             return false;
 
@@ -56,8 +58,12 @@ public class CollectPageStep(
 
         // Запросов к источнику нет: карточка уже загружена. Отклик есть или нет — вакансия встретилась
         var seenAt = clock.GetUtcNow();
-        foreach (var vacancy in known.Values)
-            vacancy.MarkSeen(seenAt);
+        foreach (var card in found)
+            if (known.TryGetValue(card.Id, out var vacancy))
+            {
+                vacancy.MarkSeen(seenAt);
+                vacancy.RefreshResponses(card);
+            }
 
         await ConfirmImportedAsync(pass, source, found, known, ct);
 

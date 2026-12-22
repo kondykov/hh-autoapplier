@@ -39,6 +39,7 @@ public static class DependencyInjection
         services.AddScoped<CollectPageStep>();
         services.AddScoped<ConfirmWaitingStep>();
         services.AddScoped<SkipRepostsStep>();
+        services.AddScoped<SkipCrowdedStep>();
         services.AddScoped<CheckArchiveStep>();
 
         services.AddScoped<Notifier>();

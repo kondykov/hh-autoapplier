@@ -34,6 +34,82 @@ public class ApiTests(ApiFactory factory) : IAsyncLifetime
             .Select(item => item.DuplicateOfVacancyId).SingleAsync()));
         Assert.Equal(HttpStatusCode.Conflict, (await api.PostAsJsonAsync("/api/vacancies/502/status", new { status = "Queued" })).StatusCode);
     }
+    // #158: гибрид и смешанный формат в разных городах — один отклик; только офис и другой формат не склеиваются
+    [Fact]
+    public async Task Collect_HybridInSeveralCities_IsOneApplication()
+    {
+        var api = factory.CreateApiClient();
+        (await api.PutAsJsonAsync("/api/searches", new { name = "hybrid", query = "dotnet" })).EnsureSuccessStatusCode();
+        (string Id, string Region, string Format)[] cards =
+        [
+            ("511", "Москва", "Гибрид"), ("512", "Тверь", "Гибрид"), ("513", "Казань", "Удалённо"),
+            ("514", "Москва", "На месте работодателя, Удалённо"), ("515", "Тверь", "На месте работодателя, Удалённо"),
+            ("516", "Москва", "На месте работодателя"), ("517", "Тверь", "На месте работодателя"),
+        ];
+        foreach (var (id, region, format) in cards)
+        {
+            factory.Source.Add(id, "Backend C# разработчик", "Разработка на .NET и PostgreSQL");
+            factory.Source.RegionalCards[id] = (region, format);
+        }
+
+        (await api.PostAsync("/api/collect", null)).EnsureSuccessStatusCode();
+
+        var originals = await factory.WithDbAsync(db => db.JobApplications.ToDictionaryAsync(a => a.VacancyId, a => a.DuplicateOfVacancyId));
+        Assert.Equal(("511", "514"), (originals["512"], originals["515"]));
+        Assert.All(new[] { "511", "513", "514", "516", "517" }, id => Assert.Null(originals[id]));
+    }
+
+    // #97: правило «не больше N откликов» — новые отсеиваются, ждущие уходят из очереди, когда вакансия набрала больше; решение человека важнее
+    [Fact]
+    public async Task Collect_MaxResponses_SkipsCrowded_ButKeepsConfirmedByUser()
+    {
+        var api = factory.CreateApiClient();
+        (await api.PutAsJsonAsync("/api/searches", new { name = "crowd", query = "dotnet", rules = new { maxResponses = 100 } })).EnsureSuccessStatusCode();
+        foreach (var id in new[] { "521", "522", "523" })
+            factory.Source.Add(id, $"C# разработчик {id}", $"Разработка на .NET {id}");
+        (factory.Source.SearchResponses["521"], factory.Source.SearchResponses["522"]) = (100, 101);
+        async Task<JsonElement> Get(string id) => (await api.GetFromJsonAsync<JsonElement>("/api/vacancies"))
+            .EnumerateArray().Single(item => item.GetProperty("id").GetString() == id);
+
+        (await api.PostAsync("/api/collect", null)).EnsureSuccessStatusCode();
+        Assert.Equal("Queued", (await Get("521")).GetProperty("status").GetString());
+        Assert.Equal("Queued", (await Get("523")).GetProperty("status").GetString());
+        var crowded = await Get("522");
+        Assert.Equal(("Skipped", "откликов 101, больше 100"), (crowded.GetProperty("status").GetString(), crowded.GetProperty("statusReason").GetString()));
+
+        // Человек вернул 522 в очередь; 521 тем временем набрала больше предела
+        (await api.PostAsJsonAsync("/api/vacancies/522/status", new { status = "Queued" })).EnsureSuccessStatusCode();
+        (factory.Source.SearchResponses["521"], factory.Source.SearchResponses["522"]) = (600, 700);
+        (await api.PostAsync("/api/collect", null)).EnsureSuccessStatusCode();
+
+        var grown = await Get("521");
+        Assert.Equal(("Skipped", "откликов 600, больше 100"), (grown.GetProperty("status").GetString(), grown.GetProperty("statusReason").GetString()));
+        Assert.Equal((100, 600), (grown.GetProperty("responsesAtCollect").GetInt32(), grown.GetProperty("responsesNow").GetInt32()));
+        Assert.Equal("Queued", (await Get("522")).GetProperty("status").GetString());
+    }
+
+    // #161: выдача длиннее предела источника листается по частям, но не чаще раза в сутки
+    [Fact]
+    public async Task Collect_MoreThanSourceLimit_GoesByParts_OnceADay()
+    {
+        var api = factory.CreateApiClient();
+        (await api.PutAsJsonAsync("/api/searches", new { name = "long", query = "dotnet" })).EnsureSuccessStatusCode();
+        factory.Source.Add("531", "C# разработчик", "Первая страница");
+        factory.Source.Add("532", "Старший C# разработчик", "Видно только по частям");
+        factory.Source.OnlyInPart["532"] = "1";
+        factory.Source.Total = 2000;
+        (await api.PostAsync("/api/collect", null)).EnsureSuccessStatusCode();
+        Assert.Empty(factory.Source.PartsRequested);
+
+        factory.Source.Total = 2001;
+        (await api.PostAsync("/api/collect", null)).EnsureSuccessStatusCode();
+        Assert.Equal(["0:0", "0:1", "1:0", "1:1"], factory.Source.PartsRequested);
+        Assert.True(await factory.WithDbAsync(db => db.JobApplications.AnyAsync(a => a.VacancyId == "532")));
+
+        (await api.PostAsync("/api/collect", null)).EnsureSuccessStatusCode();
+        Assert.Equal(4, factory.Source.PartsRequested.Count);
+    }
+
     // #161: выдача листается блоками дальше 20 страниц, пока не кончится, но не дальше предела
     [Fact]
     public async Task Collect_PagesPastFirstBlock_UntilResultsEnd()

@@ -37,14 +37,32 @@ public class HhWebSource : IVacancySource
 
     public string Name => "hh.ru";
 
-    public async Task<IReadOnlyList<Vacancy>> SearchAsync(SearchProfile search, int page, CancellationToken ct)
+    // 40 страниц по 50 вакансий
+    public int ResultLimit => 2000;
+
+    // По требуемому опыту: он указан у каждой вакансии, и ровно один — части не пересекаются и вместе дают всю выдачу
+    private static readonly SearchPart[] ByExperience =
+    [
+        new("без опыта", "experience=noExperience"),
+        new("опыт 1–3 года", "experience=between1And3"),
+        new("опыт 3–6 лет", "experience=between3And6"),
+        new("опыт более 6 лет", "experience=moreThan6"),
+    ];
+
+    public IReadOnlyList<SearchPart> Parts(SearchProfile search) =>
+        search.ExtraParams?.Contains("experience=", StringComparison.OrdinalIgnoreCase) == true ? [] : ByExperience;
+
+    public async Task<SearchPage> SearchAsync(SearchProfile search, int page, SearchPart? part, CancellationToken ct)
     {
         var url = $"search/vacancy?text={Uri.EscapeDataString(search.Query)}&page={page}&order_by=publication_time";
         if (!string.IsNullOrWhiteSpace(search.Area)) url += $"&area={Uri.EscapeDataString(search.Area)}";
         if (!string.IsNullOrWhiteSpace(search.ExtraParams)) url += "&" + search.ExtraParams.TrimStart('&');
 
+        if (part is not null) url += "&" + part.Params;
+
         using var state = await LoadStateAsync(url, ct) ?? throw Blocked("на странице поиска нет данных");
-        return HhPageParser.ParseSearch(state.RootElement, search.Name, _clock.GetUtcNow()) ?? throw Blocked("на странице поиска нет выдачи");
+        var vacancies = HhPageParser.ParseSearch(state.RootElement, search.Name, _clock.GetUtcNow()) ?? throw Blocked("на странице поиска нет выдачи");
+        return new SearchPage(vacancies, HhPageParser.TotalResults(state.RootElement));
     }
 
     public async Task<VacancyPageState> LoadDetailsAsync(Vacancy vacancy, CancellationToken ct)

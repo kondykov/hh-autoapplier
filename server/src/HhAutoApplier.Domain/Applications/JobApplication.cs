@@ -130,6 +130,21 @@ public class JobApplication
         MoveTo(VacancyStatus.Skipped, $"{RepostReason} {sentVacancyId}", at);
     }
 
+    // Пока отклик ждал, вакансия набрала больше откликов, чем разрешает правило поиска (#97). «В очередь» вернёт вручную
+    public void SkipCrowded(string reason, DateTimeOffset at)
+    {
+        if (ConfirmedByUser)
+            throw new DomainException("Отклик поставлен в очередь человеком: правило его не убирает");
+
+        CloseWaiting(reason, at);
+    }
+
+    // Отклик одобрен на проверке или возвращён в очередь из отсева: решение человека важнее правил поиска
+    public bool ConfirmedByUser => History.Any(e => e.Reason == ApprovedManually
+        || (e.From is VacancyStatus.Skipped or VacancyStatus.Failed && e.To is VacancyStatus.Queued or VacancyStatus.Review));
+
+    private const string ApprovedManually = "одобрено вручную";
+
     public const string RepostReason = "повторная публикация: отклик уже отправлен на вакансию";
 
     private void EnsureNotRegionalDuplicate()
@@ -324,7 +339,7 @@ public class JobApplication
             Questions = answered;
         if (AwaitsClosingLetter)
             (LetterRequests, LetterRequestsState) = (LetterRequests.Select(r => r.WithClosed(true)).ToList(), LetterRequestsState.Closed);
-        MoveTo(VacancyStatus.Queued, "одобрено вручную", at);
+        MoveTo(VacancyStatus.Queued, ApprovedManually, at);
     }
 
     // Ручная проверка: отклонить — пропуск с причиной

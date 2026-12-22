@@ -8,12 +8,25 @@ public interface IVacancySource
 {
     string Name { get; }
 
-    Task<IReadOnlyList<Vacancy>> SearchAsync(SearchProfile search, int page, CancellationToken ct);
+    // Сколько вакансий источник отдаёт по одному запросу: дальше листать нечего, сколько бы ни нашлось
+    int ResultLimit { get; }
+
+    // part — часть выдачи из Parts; null — запрос целиком
+    Task<SearchPage> SearchAsync(SearchProfile search, int page, SearchPart? part, CancellationToken ct);
+
+    // На какие непересекающиеся части делится выдача длиннее ResultLimit (#161); пусто — поиск уже сужен, делить нечем
+    IReadOnlyList<SearchPart> Parts(SearchProfile search);
 
     // Дополняет вакансию описанием и навыками (и архивную: страница у неё та же).
     // Капча, отказы и страница без данных — SourceBlockedException: о вакансии это ничего не говорит
     Task<VacancyPageState> LoadDetailsAsync(Vacancy vacancy, CancellationToken ct);
 }
+
+// Total — сколько всего нашлось по запросу; null — источник не сказал
+public record SearchPage(IReadOnlyList<Vacancy> Vacancies, int? Total = null);
+
+// Params — параметры запроса источника, понятны только ему
+public record SearchPart(string Name, string Params);
 
 public enum VacancyPageState
 {

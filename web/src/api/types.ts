@@ -52,6 +52,8 @@ export interface Vacancy {
   // Число откликов на вакансию при сборе и перед своим откликом (#148); null — нет данных
   responsesAtCollect?: number | null;
   responsesAtApply?: number | null;
+  // Последнее известное число откликов (#97)
+  responsesNow?: number | null;
   collectedAt?: string | null;
   lastSeenAt?: string | null;
   updatedAt?: string | null;
@@ -111,6 +113,7 @@ export interface SearchRules {
   allowedFormats?: string[];
   minSalaryRub?: number | null;
   minScore?: number;
+  maxResponses?: number | null;
   requireSalary?: boolean;
   skipWithTest?: boolean;
   skipReview?: boolean;

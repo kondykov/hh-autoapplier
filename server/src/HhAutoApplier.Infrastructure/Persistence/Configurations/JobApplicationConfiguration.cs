@@ -34,6 +34,7 @@ public class JobApplicationConfiguration : IEntityTypeConfiguration<JobApplicati
         builder.Property<uint>("Version").IsRowVersion();
         builder.Ignore(x => x.Rules);
         builder.Ignore(x => x.Sent);
+        builder.Ignore(x => x.ConfirmedByUser);
         builder.Ignore(x => x.AwaitsClosingLetter);
         builder.Property(x => x.LetterRequestsState).HasConversion<string>().HasMaxLength(16);
 

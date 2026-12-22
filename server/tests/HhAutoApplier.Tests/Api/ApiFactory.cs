@@ -1,5 +1,6 @@
 using System.Net.Http.Json;
 using HhAutoApplier.Application.Abstractions;
+using HhAutoApplier.Application.Commands.Collecting;
 using HhAutoApplier.Application.Telegram;
 using HhAutoApplier.Domain.Applications;
 using HhAutoApplier.Domain.Searches;
@@ -101,6 +102,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         await IdentitySeeder.SeedAsync(scope.ServiceProvider);
         Source.Reset();
         Llm.Reset();
+        Services.GetRequiredService<DeepPasses>().Clear();
         Telegram.Configured = false;
         // Ограничение ответов незнакомцам (#118) живёт в памяти: тесты переиспользуют одни и те же чаты
         Services.GetRequiredService<BotStrangerThrottle>().Clear();
@@ -237,6 +239,9 @@ public sealed class FakeVacancySource : IVacancySource
         WorkExperience.Clear();
         RegionalCards.Clear();
         SearchResponses.Clear();
+        Total = null;
+        PartsRequested.Clear();
+        OnlyInPart.Clear();
         PageResponses.Clear();
         WhileLoadingDetails = null;
         Blocked = false;
@@ -246,21 +251,36 @@ public sealed class FakeVacancySource : IVacancySource
 
     public void ResetCounters() => DetailsLoaded = 0;
 
-    public async Task<IReadOnlyList<Vacancy>> SearchAsync(SearchProfile search, int page, CancellationToken ct)
+    public int ResultLimit => 2000;
+
+    // Сколько «нашлось» по запросу целиком и какие части выдачи запрашивались (#161)
+    public int? Total { get; set; }
+
+    public List<string> PartsRequested { get; } = [];
+
+    public IReadOnlyList<SearchPart> Parts(SearchProfile search) => [new("часть 1", "0"), new("часть 2", "1")];
+
+    // Карточка только в этой части выдачи: в запросе целиком её не видно
+    public Dictionary<string, string> OnlyInPart { get; } = [];
+
+    public async Task<SearchPage> SearchAsync(SearchProfile search, int page, SearchPart? part, CancellationToken ct)
     {
+        if (part is not null)
+            PartsRequested.Add($"{part.Params}:{page}");
+
         if (Hold is { } hold)
             await hold.Task.WaitAsync(ct);
 
         if (Blocked)
             throw new SourceBlockedException(Name, "капча");
 
-        return _cards.Where(c => c.Listed && c.Page == page)
+        return new SearchPage(_cards.Where(c => c.Listed && c.Page == page && (!OnlyInPart.TryGetValue(c.Id, out var only) || only == part?.Params))
             .Select(c =>
             {
                 var v = Vacancy.Create(c.Id, c.Title, $"https://hh.ru/vacancy/{c.Id}", search.Name, DateTimeOffset.UtcNow);
                 v.RecordResponses(SearchResponses.TryGetValue(c.Id, out var n) ? n : null, DateTimeOffset.UtcNow);
                 return v;
-            }).ToList();
+            }).ToList(), part is null ? Total : null);
     }
 
     // Как HhWebSource: страница вакансии даёт и название, и описание, и зарплату

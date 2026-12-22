@@ -65,6 +65,10 @@ public static partial class HhPageParser
             .ToList();
     }
 
+    // Сколько всего нашлось по запросу: больше 2000 hh.ru не пролистает (#161)
+    public static int? TotalResults(JsonElement state) =>
+        state.TryGetProperty("vacancySearchResult", out var result) ? Int(result, "totalResults") : null;
+
     // false — на странице нет вакансии
     public static bool ParseVacancy(JsonElement state, Vacancy vacancy, DateTimeOffset now)
     {

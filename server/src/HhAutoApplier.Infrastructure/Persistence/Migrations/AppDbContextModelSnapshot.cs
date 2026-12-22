@@ -793,6 +793,12 @@ namespace HhAutoApplier.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset?>("ResponsesAtCollectAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<int?>("ResponsesNow")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset?>("ResponsesNowAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("SalaryCurrency")
                         .HasColumnType("text");
 
@@ -1370,6 +1376,8 @@ namespace HhAutoApplier.Infrastructure.Persistence.Migrations
 
                             b1.PrimitiveCollection<string>("LevelKeywords")
                                 .IsRequired();
+
+                            b1.Property<int?>("MaxResponses");
 
                             b1.Property<int?>("MinSalaryRub");
 
