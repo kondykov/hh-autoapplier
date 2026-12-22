@@ -73,6 +73,48 @@ async function waitForSubmitResult(
   return captchaHit() ? "captcha" : "unclear";
 }
 
+async function waitFor<T>(find: () => T | null, timeoutMs: number): Promise<T | null> {
+  const start = Date.now();
+  do {
+    const found = find();
+    if (found) return found;
+    await wait(200);
+  } while (Date.now() - start < timeoutMs);
+  return null;
+}
+
+// Письмо вдогонку к отклику, который hh.ru отправил без формы (#201). Отклик уже ушёл: неудача — только запись в журнал.
+// allowed перечитывается перед каждым нажатием: остановленная очередь и пробный режим ничего не отправляют
+export async function attachLateLetter(letter: string, logger: Logger, allowed: () => boolean): Promise<boolean> {
+  const isSent = () => qs(SELECTORS.lateLetterSent) !== null;
+  const field = () => qs<HTMLTextAreaElement>(SELECTORS.lateLetterInput);
+  const failed = (why: string) => {
+    logger.log(`Отклик ушёл без письма: ${why}`, "warn");
+    return false;
+  };
+
+  if (isSent()) return true;
+  if (!letter.trim()) return failed("письма нет");
+  const place = await waitFor(() => field() ?? qs<HTMLElement>(SELECTORS.lateLetterOpen), 4000);
+  if (!place) return failed("hh.ru не предложил приложить письмо");
+  let textarea = field();
+  if (!textarea) {
+    if (!(await humanClick((place.closest("button, [role='button']") as HTMLElement | null) ?? place, allowed))) return failed("очередь остановлена");
+    textarea = await waitFor(field, 4000);
+  }
+  if (!textarea) return failed("поле письма не открылось");
+
+  fillTextarea(textarea, letter);
+  await pause(DELAYS.small);
+  const submit = await waitFor(() => qs<HTMLElement>(SELECTORS.lateLetterSubmit), 4000);
+  if (!submit) return failed("кнопка отправки письма не найдена");
+  if (isInactive(submit)) return failed("кнопка отправки письма неактивна");
+  if (!(await humanClick(submit, allowed))) return failed("очередь остановлена");
+  if (!(await waitFor(() => isSent() || !field() || null, 8000))) return failed("hh.ru не подтвердил письмо, проверьте отклик вручную");
+  logger.log("Сопроводительное письмо приложено к отправленному отклику", "success");
+  return true;
+}
+
 // Кнопка неактивна: hh.ru помечает это атрибутом disabled или aria-disabled
 const isInactive = (el: HTMLElement) => (el as HTMLButtonElement).disabled || el.getAttribute("aria-disabled") === "true";
 

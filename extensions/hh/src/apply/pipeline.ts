@@ -6,8 +6,8 @@ import type { Logger } from "../infra/logger";
 import type { ResumeSelector } from "../resume/selector";
 import type { LetterProvider } from "../letters/letter-provider";
 import { fillQuestionnaire } from "../questions/fill";
-import { isAlreadyRespondedOnPage, isChatAfterSubmit, isHhLimitReached, isOutlineDetected, waitForApplyOutcome, type ApplyOutcome } from "./outcome-detector";
-import { attachLetterAndSubmit } from "./submit";
+import { isAlreadyRespondedOnPage, isDelivered, isChatAfterSubmit, isHhLimitReached, isOutlineDetected, waitForApplyOutcome, type ApplyOutcome } from "./outcome-detector";
+import { attachLateLetter, attachLetterAndSubmit } from "./submit";
 import { humanClick } from "../dom/input";
 
 // stopped — очередь остановили (или перезапустили с другой вакансией), пока конвейер работал: ничего не отправлено.
@@ -15,8 +15,9 @@ import { humanClick } from "../dom/input";
 // archived — вакансия в архиве (#70): определяет очередь до конвейера, «Отправить» не нажимается
 // unavailable — вакансию закрыл hh.ru (#99), тоже до конвейера
 // external — отклик только на сайте работодателя (#94), тоже до конвейера
+// quick — hh.ru отправил бы резюме сразу, без выбора (#201), а какое — неизвестно: страница не открывается, тоже до конвейера
 // limit — дневной лимит откликов hh.ru (#96): отклик не ушёл, очередь останавливается
-export type ApplyResult = "limit" | "success" | "outline" | "skipped" | "disabled" | "unclear" | "failed" | "dry_run" | "stopped" | "captcha" | "archived" | "unavailable" | "external";
+export type ApplyResult = "limit" | "success" | "outline" | "skipped" | "disabled" | "unclear" | "failed" | "dry_run" | "stopped" | "captcha" | "archived" | "unavailable" | "external" | "quick";
 
 type Halt = "stopped" | "captcha";
 
@@ -54,6 +55,10 @@ export class ApplyPipeline {
     const questionnaire = outcome === "outline";
     if (questionnaire && !vacancy.answers?.length) return this.saveOutline(vacancy);
     if (outcome === "responded") {
+      if (isDelivered()) {
+        logger.log("hh.ru отправил резюме сам, без формы", "warn");
+        await this.addLateLetter(vacancy);
+      }
       await this.deps.onApplied(vacancy);
       return "success";
     }
@@ -113,6 +118,20 @@ export class ApplyPipeline {
         return "unclear";
       default:
         return "failed";
+    }
+  }
+
+  // Отклик ушёл без формы (#201): письмо — вдогонку, если hh.ru это предлагает. Ошибка здесь не отменяет отправленный отклик
+  async addLateLetter(vacancy: Vacancy): Promise<void> {
+    const allowed = () => !this.deps.dryRun() && this.deps.active(vacancy);
+    if (!allowed()) {
+      this.deps.logger.log("Письмо к отправленному отклику не приложено: пробный режим или очередь остановлена", "warn");
+      return;
+    }
+    try {
+      await attachLateLetter(await this.deps.letters.getLetter(vacancy), this.deps.logger, allowed);
+    } catch (e) {
+      this.deps.logger.log(`Письмо к отправленному отклику не приложено: ${(e as Error).message}`, "warn");
     }
   }
 

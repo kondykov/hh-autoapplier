@@ -400,7 +400,7 @@ public class JobApplication
 
     // Ответы LLM в порядке вопросов. Неполные или с несуществующим вариантом — DomainException, отклик остаётся ждать.
     // Решение владельца (#58, пересмотр решения 2026-10-25): текстовые ответы LLM пишет сама и они уходят работодателю
-    // от имени кандидата — на ручную проверку (Review), кроме поиска «без проверки» (reviewText = false); ответы только
+    // от имени кандидата (в том числе свой текст к варианту, #202) — на ручную проверку (Review), кроме поиска «без проверки» (reviewText = false); ответы только
     // вариантами — сразу в очередь. problems — цифры не из фактов после повторной попытки: на проверку всегда
     public void AnswerQuestions(IReadOnlyList<IReadOnlyCollection<string>> answers, DateTimeOffset at, bool reviewText,
         IReadOnlyCollection<string>? problems = null)
@@ -411,7 +411,7 @@ public class JobApplication
         Questions = Answered(answers);
         if (problems is { Count: > 0 })
             MoveTo(VacancyStatus.Review, $"анкета: проверить — {string.Join("; ", problems)}", at);
-        else if (reviewText && Questions.Any(q => q.Type == QuestionType.Text))
+        else if (reviewText && Questions.Any(q => q.Type == QuestionType.Text || q.HasOwnText))
             MoveTo(VacancyStatus.Review, "анкета: проверить ответы LLM", at);
         else
             MoveTo(VacancyStatus.Queued, "анкета: ответы LLM", at);

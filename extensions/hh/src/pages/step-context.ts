@@ -1,6 +1,7 @@
 import type { BackendClient } from "../api/client";
 import type { ArchiveChecker } from "../apply/archive-check";
 import type { ApplyPipeline } from "../apply/pipeline";
+import type { ResponseProber } from "../apply/response-probe";
 import type { CaptchaGuard } from "../captcha/guard";
 import type { AppConfig } from "../core/config";
 import type { DailyLimit } from "../core/daily-limit";
@@ -36,9 +37,11 @@ export interface StepContext {
   logger: Logger;
   limit: DailyLimit;
   backend: Pick<BackendClient, "getServerVersion" | "getQueue" |"getResumes" | "reportStatus" | "submitQuestionnaire" | "reportEvent" | "importVacancies" | "importDialogs" | "reportAutoReply">;
-  pipeline: Pick<ApplyPipeline, "applyOnPage">;
+  pipeline: Pick<ApplyPipeline, "applyOnPage" | "addLateLetter">;
   // Вакансия в архиве: форма этого не показывает (#70)
   archive: ArchiveChecker;
+  // Не отправит ли hh.ru отклик сам при открытии страницы (#201)
+  probe: ResponseProber;
   captcha: Pick<CaptchaGuard, "waitUntilClear" | "consumeHit">;
   nav: Navigator;
   // Своя вкладка: очередь ведёт только вкладка-владелец (#51)
@@ -61,6 +64,14 @@ export function stopQueue(ctx: StepContext, message: string): void {
   ctx.panel.setQueueActive(false);
   ctx.panel.setStep(message);
   ctx.logger.log(message, "warn");
+}
+
+// Отклик сейчас уйдёт (#52): отметка и лимиты — до клика или перехода, после них hh.ru может сразу загрузить новую страницу
+export async function markSubmitted(ctx: Pick<StepContext, "state" | "limit" | "persist">): Promise<void> {
+  ctx.state.queueSubmitted = ctx.state.queueCurrent?.id ?? null;
+  ctx.state.queueRunApplied++;
+  await ctx.limit.increment();
+  await ctx.persist();
 }
 
 // Шаг страницы: продолжает работу после загрузки страницы, если его режим включён

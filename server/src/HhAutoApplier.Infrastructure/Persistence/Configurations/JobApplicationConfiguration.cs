@@ -43,6 +43,9 @@ public class JobApplicationConfiguration : IEntityTypeConfiguration<JobApplicati
         {
             o.ToJson();
             o.Property(q => q.Type).HasConversion<string>();
+            o.Ignore(q => q.OwnOption);
+            o.Ignore(q => q.Choices);
+            o.Ignore(q => q.HasOwnText);
         });
         builder.OwnsMany(x => x.LetterRequests, o =>
         {

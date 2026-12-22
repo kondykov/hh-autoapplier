@@ -40,6 +40,8 @@ function transferCardState(previous: HTMLElement, next: HTMLElement): boolean {
     const draft = valueOf(field);
     const server = valueOf(updated);
     setValue(updated, draft);
+    // Поле своего текста показывается по выбору варианта (#202)
+    updated.dispatchEvent(new Event("change"));
     // Версия сервера — только если письмо на сервере изменилось, а не любое другое поле вакансии (#186)
     if (field.dataset.liveField === "letter" && typeof server === "string" && server && server !== initialValues.get(field) && server !== draft) {
       const preview = Disclosure("Письмо с сервера", [
