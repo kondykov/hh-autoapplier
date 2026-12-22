@@ -2,6 +2,7 @@ import type { BackendClient } from "../api/client";
 import { pageArchiveChecker, type ArchiveChecker } from "../apply/archive-check";
 import { ApplyPipeline } from "../apply/pipeline";
 import { pageResponseProber, type ResponseProber } from "../apply/response-probe";
+import type { FailureRecorder } from "../failures/recorder";
 import { CaptchaGuard } from "../captcha/guard";
 import type { KeyValueStorage } from "../infra/storage";
 import type { TabInfo } from "../infra/tab";
@@ -38,10 +39,13 @@ interface ControllerDeps {
   tab?: TabInfo;
   archive?: ArchiveChecker;
   probe?: ResponseProber;
+  failures?: FailureRecorder;
 }
 
 // Без service worker (тесты, старый фон): очередь не привязана к вкладке
 const ANY_TAB: TabInfo = { self: null, isOpen: async () => true };
+
+const NO_SNAPSHOTS: FailureRecorder = { save: async () => {}, keepSteps: async () => {} };
 
 // Сборка: общий контекст, шаги страниц, настройки и отчёты. После загрузки страницы управление получает подходящий шаг
 export class Controller {
@@ -85,6 +89,7 @@ export class Controller {
       // Тот же поддомен, что у формы: запрос same-origin
       archive: d.archive ?? pageArchiveChecker(() => (d.nav ?? browserNavigator).url()),
       probe: d.probe ?? pageResponseProber(() => (d.nav ?? browserNavigator).url()),
+      failures: d.failures ?? NO_SNAPSHOTS,
       persist: () => this.persist(),
     };
     this.search = new SearchStep(ctx);

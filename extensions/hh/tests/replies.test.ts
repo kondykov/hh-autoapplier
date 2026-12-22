@@ -58,6 +58,19 @@ describe("deliverReply — подтверждённый ответ в откры
     expect(d.send).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["чат не открылся", chat(undefined, { url: () => "https://hh.ru/chat/55" }), 1],
+    ["поле не появилось", chat(undefined, { ready: vi.fn(async () => ({ ok: false as const, error: "поле сообщения не найдено", closed: false })) as never }), 1],
+    ["сообщения не видно", chat(undefined, { send: vi.fn(async () => ({ ok: true as const })) }), 1],
+    ["переписка закрыта", chat(undefined, { ready: vi.fn(async () => ({ ok: false as const, error: "переписка недоступна", closed: true })) as never }), 0],
+    ["работодатель написал ещё", chat([question, message(102, "Уже не нужно", true)]), 0],
+    ["ушло", chat(), 0],
+  ])("%s — снимков страницы: %i (#206)", async (_name, d, count) => {
+    const snapshot = vi.fn(async () => {});
+    await run(deliverReply(JOB, { ...d, snapshot }));
+    expect(snapshot).toHaveBeenCalledTimes(count);
+  });
+
   it("отменили в последний момент — не пишется", async () => {
     const d = chat(undefined, { claim: vi.fn(async () => ({ error: "Ответ не ждёт отправки" })) });
     expect(await run(deliverReply(JOB, d))).toEqual({ ok: false, error: "Ответ не ждёт отправки" });

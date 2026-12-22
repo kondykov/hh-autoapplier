@@ -7,6 +7,8 @@ import { isChatFetchRequest } from "../background/chat-collector";
 import { pageFetch } from "../dialogs/chats";
 import { runDelivery } from "../dialogs/delivery";
 import { detectPageType } from "../dom/page-type";
+import { PageFailureRecorder } from "../failures/recorder";
+import { FAILURES_KEY, FailureStore } from "../failures/store";
 import { ConsoleSink, Logger } from "../infra/logger";
 import { ChromeStorage } from "../infra/storage";
 import { chromeTab } from "../infra/tab";
@@ -41,9 +43,15 @@ async function bootstrap() {
   const panel = new PanelStore(VERSION);
   logger.addSink(panel);
 
+  // Снимки страниц при сбоях (#206): пишет эта вкладка, доставка ответов или страница настроек (удаление) — счётчик в панели общий
+  const failures = new PageFailureRecorder(storage, undefined, undefined, (count) => panel.setFailures(count));
+  logger.addSink(failures);
+  storage.watch(FAILURES_KEY, (value) => panel.setFailures(Array.isArray(value) ? value.length : 0));
+  panel.setFailures((await new FailureStore(storage).list()).length);
+
   const backend = new BackendClient(runtimeSender);
   const tab = await chromeTab();
-  const controller = new Controller({ storage, config, state, repo, limit, logger, panel, letters, resumes, backend, tab });
+  const controller = new Controller({ storage, config, state, repo, limit, logger, panel, letters, resumes, backend, tab, failures });
 
   const toBackground = (action: PanelBackgroundRequest["action"]) =>
     chrome.runtime.sendMessage<PanelBackgroundRequest>({ type: "panel-bg", action }).catch(() => undefined);
