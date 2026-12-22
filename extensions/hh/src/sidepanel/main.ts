@@ -6,12 +6,17 @@ import { chatsPageUrl, requestChatSync } from "../pages/chat-sync";
 import { HH_HOME, HH_VIEW } from "../pages/hh-view";
 import { VERSION } from "../shared/build-info";
 import { appendLog, emptyState, type LogLine, type PanelCommand, type PanelMode, type PanelState, type ServerLink, type ServerQueue } from "../shared/panel/model";
-import { isPanelState, type PanelRequest } from "../shared/panel/protocol";
+import { currentState, isPanelState, type PanelRequest } from "../shared/panel/protocol";
 import { PanelView } from "../shared/panel/view";
 
 // Боковая панель браузера (#123): показывает состояние активной вкладки hh.ru и отправляет в неё команды.
 // Логика остаётся в content script вкладки — режим панели меняет только вид. Связь с сервером панель проверяет сама:
 // индикатор нужен и тогда, когда hh.ru не открыт
+
+// Версия, которую выполняет Chrome. Страницы расширения он читает с диска при каждом открытии, а код для сайта и фон — при запуске
+// расширения: после замены файлов без перезапуска они остаются прежними (#226)
+const manifest = chrome.runtime.getManifest();
+const LOADED = manifest.version_name ?? manifest.version;
 
 const storage = new ChromeStorage();
 const backend = new BackendClient(runtimeSender);
@@ -38,6 +43,7 @@ function render() {
   view.update({
     ...base,
     version: VERSION,
+    outdated: [tabState?.version, LOADED].find((v) => v !== undefined && v !== VERSION),
     mode,
     server: link?.link ?? base.server,
     serverQueue: link?.queue ?? base.serverQueue,
@@ -49,7 +55,7 @@ async function ask(command?: PanelCommand): Promise<PanelState | null> {
   if (tabId === null) return null;
   try {
     const state = await chrome.tabs.sendMessage<PanelRequest, PanelState | undefined>(tabId, { type: "panel-request", command });
-    return state ?? null;
+    return state ? currentState(state) : null;
   } catch {
     // Нет content script: другой сайт, служебная страница или вкладка открыта до установки расширения
     return null;
@@ -77,6 +83,9 @@ async function handle(command: PanelCommand) {
   switch (command.kind) {
     case "options.open":
       await chrome.runtime.openOptionsPage();
+      return;
+    case "extension.reload":
+      chrome.runtime.reload();
       return;
     case "site.open":
       await chrome.tabs.create({ url: HH_HOME });
@@ -115,7 +124,7 @@ async function handle(command: PanelCommand) {
 chrome.runtime.onMessage.addListener((message: unknown, sender) => {
   if (sender.id !== chrome.runtime.id || !isPanelState(message)) return false;
   if (sender.tab?.id !== undefined && sender.tab.id === tabId) {
-    tabState = message.state;
+    tabState = currentState(message.state);
     render();
   }
   return false;
@@ -143,8 +152,9 @@ async function start() {
     } else render();
   });
 
-  await refreshTab();
+  // Связь с сервером — не после вкладки: сбой её состояния не должен оставить панель без сервера и журнала (#226)
   void refreshServer(true);
+  void refreshTab();
   // Сводка очереди меняется на сервере: обновлять, пока панель открыта
   setInterval(() => void refreshServer(true), 60_000);
 }

@@ -86,6 +86,10 @@ export class PanelView {
     captcha.classList.add("ap-banner");
     captcha.hidden = true;
 
+    const outdated = tag(el("div", { className: "card tight ap-confirm", hidden: true },
+      el("div", ap("outdated-text")),
+      el("div", { className: "actions" }, tag(Button("Перезапустить расширение", { kind: "primary" }), "reload"))), "outdated");
+
     return [
       el("div", { className: "ap-hd" },
         el("span", { className: "ap-mark" }, mark, el("b", { textContent: accent })),
@@ -96,6 +100,7 @@ export class PanelView {
         tag(Button("Настройки расширения", { kind: "ghost", icon: "admin", iconOnly: true }), "options"),
         collapse),
       el("div", { className: "ap-modes", ...ap("modes") }, modes),
+      outdated,
       captcha,
       el("div", { className: "card tight ap-confirm", hidden: true, ...ap("confirm") },
         el("div", ap("confirm-text")),
@@ -152,6 +157,7 @@ export class PanelView {
     collapse.hidden = !this.options.onCollapse;
     collapse.onclick = () => this.options.onCollapse?.();
 
+    click("reload", () => ({ kind: "extension.reload" }));
     click("waiting-skip", () => ({ kind: "queue.skip" }));
     click("waiting-open", () => ({ kind: "queue.reopen" }));
 
@@ -213,6 +219,9 @@ export class PanelView {
       button.setAttribute("aria-pressed", String(on));
     }
 
+    this.$("outdated").hidden = !state.outdated;
+    text("outdated-text", state.outdated ? `Файлы расширения обновлены до ${state.version}, но Chrome ещё выполняет ${state.outdated}. Перезапустите расширение, затем обновите вкладки ${this.options.site}.` : "");
+
     this.$("captcha").hidden = !state.captcha;
     text("step", state.step);
 
@@ -241,8 +250,10 @@ export class PanelView {
       const on = button.dataset.apSubmit === q.submitMode;
       button.classList.toggle("on", on);
       button.setAttribute("aria-pressed", String(on));
+      // Прежняя версия команду смены режима может не знать
+      button.disabled = !!state.outdated;
     }
-    text("submit-hint", SUBMIT_MODES.find((m) => m.mode === q.submitMode)!.title);
+    text("submit-hint", SUBMIT_MODES.find((m) => m.mode === q.submitMode)?.title ?? "");
     this.$("waiting").hidden = !q.waiting;
     text("waiting-text", q.waiting === "away"
       ? "Отклик не отправлен. Откройте форму снова или пропустите вакансию"
