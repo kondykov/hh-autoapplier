@@ -156,26 +156,14 @@ public static class QuestionnaireAnswering
 
     // Ответы по порядку вопросов; null — ответ не разобран (не JSON, нет массива answers).
     // Соответствие вариантам проверяет агрегат
-    public static IReadOnlyList<IReadOnlyCollection<string>>? Parse(string content)
-    {
-        var start = content.IndexOf('{');
-        var end = content.LastIndexOf('}');
-        if (start < 0 || end <= start)
-            return null;
-
-        try
+    public static IReadOnlyList<IReadOnlyCollection<string>>? Parse(string content) =>
+        LlmJson.Read(content, root =>
         {
-            using var json = JsonDocument.Parse(content[start..(end + 1)]);
-            if (!json.RootElement.TryGetProperty("answers", out var answers) || answers.ValueKind != JsonValueKind.Array)
+            if (!root.TryGetProperty("answers", out var answers) || answers.ValueKind != JsonValueKind.Array)
                 return null;
 
             return answers.EnumerateArray().Select(Values).ToList();
-        }
-        catch (JsonException)
-        {
-            return null;
-        }
-    }
+        });
 
     private static IReadOnlyCollection<string> Values(JsonElement answer) => answer.ValueKind switch
     {

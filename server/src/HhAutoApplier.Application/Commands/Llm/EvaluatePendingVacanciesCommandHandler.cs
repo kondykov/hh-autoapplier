@@ -53,29 +53,25 @@ public class EvaluatePendingVacanciesCommandHandler(
             var resumes = resumesByOwner[application.UserId].ToList();
             var request = VacancyAssessment.BuildRequest(application.Vacancy, resumes, rules,
                 profiles.FirstOrDefault(p => p.UserId == application.UserId));
-            var prompt = VacancyAssessment.Serialize(request);
+            var attempt = new LlmAttempt(VacancyAssessment.Purpose, application.VacancyId, application.UserId, request);
 
             LlmResult result;
             try
             {
-                result = await llm.CompleteAsync(request with { Purpose = VacancyAssessment.Purpose, Provider = choices.For(application.UserId, VacancyAssessment.Purpose) }, ct);
+                result = await attempt.SendAsync(llm, choices, ct);
             }
             catch (LlmUnavailableException e)
             {
                 // Лимит или провайдер недоступен: остальные остаются Pending до следующего запуска
-                if (!e.NotSent)
-                    db.LlmCalls.Add(LlmCall.Failed(VacancyAssessment.Purpose, application.VacancyId, "", prompt, e.Message, clock.GetUtcNow()).For(application.UserId));
+                if (attempt.Failure(e, clock.GetUtcNow()) is { } failure)
+                    db.LlmCalls.Add(failure);
                 await db.SaveChangesAsync(ct);
                 stoppedBy = e.Message;
                 break;
             }
 
             var parsed = VacancyAssessment.Parse(result.Content, resumes);
-            db.LlmCalls.Add((parsed is null
-                ? LlmCall.Rejected(VacancyAssessment.Purpose, application.VacancyId, result.Model, prompt, result.Content,
-                    LlmCall.Unparsed, result.PromptTokens, result.CompletionTokens, clock.GetUtcNow())
-                : LlmCall.Succeeded(VacancyAssessment.Purpose, application.VacancyId, result.Model, prompt, result.Content,
-                    result.PromptTokens, result.CompletionTokens, clock.GetUtcNow())).For(application.UserId).Via(result.Connection));
+            db.LlmCalls.Add(attempt.Answer(result, parsed is null ? LlmCall.Unparsed : null, clock.GetUtcNow()));
 
             // Неразобранный ответ — на ручную проверку, чтобы вакансия не застряла в Pending
             var assessment = parsed
@@ -139,8 +135,7 @@ public class EvaluatePendingVacanciesCommandHandler(
         var since = clock.GetUtcNow().AddDays(-1);
         var used = await db.LlmCalls.CountAsync(c => c.Purpose == LetterRequestExtraction.Purpose && c.Model != "" && c.CreatedAt > since
                                                      && c.VacancyId == application.VacancyId && c.UserId == application.UserId, ct);
-        var request = LetterRequestExtraction.BuildRequest(application.Vacancy);
-        var prompt = VacancyAssessment.Serialize(request);
+        var ask = new LlmAttempt(LetterRequestExtraction.Purpose, application.VacancyId, application.UserId, LetterRequestExtraction.BuildRequest(application.Vacancy));
         for (var attempt = used; attempt < LetterRequestExtraction.MaxRequestsPerDay; attempt++)
         {
             if (!usage.TryTake(application.UserId))
@@ -149,21 +144,17 @@ public class EvaluatePendingVacanciesCommandHandler(
             LlmResult result;
             try
             {
-                result = await llm.CompleteAsync(request with { Purpose = LetterRequestExtraction.Purpose, Provider = choices.For(application.UserId, LetterRequestExtraction.Purpose) }, ct);
+                result = await ask.SendAsync(llm, choices, ct);
             }
             catch (LlmUnavailableException e)
             {
-                if (!e.NotSent)
-                    db.LlmCalls.Add(LlmCall.Failed(LetterRequestExtraction.Purpose, application.VacancyId, "", prompt, e.Message, clock.GetUtcNow()).For(application.UserId));
+                if (ask.Failure(e, clock.GetUtcNow()) is { } failure)
+                    db.LlmCalls.Add(failure);
                 return (false, e.Message);
             }
 
             var requests = LetterRequestExtraction.Parse(result.Content, application.Vacancy);
-            db.LlmCalls.Add((requests is null
-                ? LlmCall.Rejected(LetterRequestExtraction.Purpose, application.VacancyId, result.Model, prompt, result.Content,
-                    LlmCall.Unparsed, result.PromptTokens, result.CompletionTokens, clock.GetUtcNow())
-                : LlmCall.Succeeded(LetterRequestExtraction.Purpose, application.VacancyId, result.Model, prompt, result.Content,
-                    result.PromptTokens, result.CompletionTokens, clock.GetUtcNow())).For(application.UserId).Via(result.Connection));
+            db.LlmCalls.Add(ask.Answer(result, requests is null ? LlmCall.Unparsed : null, clock.GetUtcNow()));
             if (requests is not null)
             {
                 application.RecordLetterRequests(requests, profile);
