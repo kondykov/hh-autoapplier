@@ -125,7 +125,7 @@ public class LlmTabApiTests(ApiFactory factory) : IAsyncLifetime
         var ofB = await Json(await b.GetAsync("/api/llm/overview"));
         Assert.Equal(JsonValueKind.Null, ofB.GetProperty("requests").GetProperty("byUser").ValueKind);
         Assert.Equal(0, ofB.GetProperty("rejects").GetProperty("rejected").GetInt32());
-        Assert.Equal(4, ofB.GetProperty("routes").GetArrayLength());
+        Assert.Equal(LlmTasks.All.Count, ofB.GetProperty("routes").GetArrayLength());
 
         var adminId = await factory.WithDbAsync(async db => (await db.Users.SingleAsync(u => u.Email == ApiFactory.AdminEmail)).Id);
         Assert.Equal(HttpStatusCode.Forbidden, (await b.GetAsync($"/api/llm/overview?userId={adminId}")).StatusCode);
@@ -218,7 +218,7 @@ public class LlmTabApiTests(ApiFactory factory) : IAsyncLifetime
         var kinds = data.GetProperty("connections").EnumerateArray()
             .Select(c => (c.GetProperty("kind").GetString(), c.GetProperty("connection").GetProperty("name").GetString())).ToList();
         Assert.Equal([("main", "main"), ("named", FakeLlmConnections.Fast), ("named", FakeLlmConnections.Giga)], kinds);
-        Assert.Equal(4, data.GetProperty("defaults").GetArrayLength());
+        Assert.Equal(LlmTasks.All.Count, data.GetProperty("defaults").GetArrayLength());
         Assert.DoesNotContain("apiKey", data.GetRawText(), StringComparison.OrdinalIgnoreCase);
 
         Assert.Equal(HttpStatusCode.BadRequest, (await _admin.PostAsync("/api/llm/check?connection=nope", null)).StatusCode);

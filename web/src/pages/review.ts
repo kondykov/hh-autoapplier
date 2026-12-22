@@ -4,6 +4,7 @@ import { api, post, Unauthorized } from "../api/http";
 import type { Question, Vacancy } from "../api/types";
 import { isManual, responsesPill, salary, sourceName, vacancyRegions } from "../format";
 import type { WatchView } from "../live-refresh";
+import { companyLink } from "./organizations";
 import type { Route } from "../router";
 import { act, app, readOnly, scoped, setStatus } from "../state";
 import { ActionGroups, Actions, Button, Callout, Card, CardHead, Disclosure, el, Field, KeyHints, Meta, nodes, PageHead, Pre, Result, safeUrl, Strong, type Child } from "@hh-autoapplier/ui";
@@ -122,6 +123,7 @@ function reviewCard(v: Vacancy): HTMLElement {
     meta: [sourceName(v), v.company, vacancyRegions(v), salary(v) ? Strong(salary(v)!) : "зарплата не указана", v.workFormat, v.workExperience && `опыт: ${v.workExperience}`, Strong(`балл ${v.score}`), v.resumeProfile && `резюме ${v.resumeProfile}`, v.hasTest && "есть тест"] },
   Callout(v.statusReason ?? v.llmReason ?? "LLM сомневается"),
   v.stack?.length ? Meta(`Стек: ${v.stack.join(", ")}`) : null,
+  companyLink(v.company),
   rejectionsBlock(v),
   Disclosure("Описание вакансии", Pre(v.description || "описания нет", { scroll: true })),
   questions.length ? Disclosure(`Анкета (${questions.length})`,

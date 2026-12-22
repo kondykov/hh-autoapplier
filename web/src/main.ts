@@ -13,6 +13,7 @@ import { dashboard } from "./pages/dashboard";
 import { dialogs, openDialogs } from "./pages/dialogs";
 import { kit } from "./pages/kit";
 import { llm } from "./pages/llm";
+import { organizations } from "./pages/organizations";
 import { overview } from "./pages/overview";
 import { review } from "./pages/review";
 import { searches } from "./pages/searches";
@@ -35,7 +36,7 @@ const nav = byId<HTMLElement>("nav");
 const tabbar = byId<HTMLElement>("tabbar");
 const viewAs = byId<HTMLSelectElement>("view-as");
 
-const routes: Record<RouteName, (route: Route, watch: WatchView) => Promise<Child>> = { dashboard, overview, vacancies, review, dialogs, searches, candidate, account, system, llm, kit };
+const routes: Record<RouteName, (route: Route, watch: WatchView) => Promise<Child>> = { dashboard, overview, vacancies, organizations, review, dialogs, searches, candidate, account, system, llm, kit };
 
 const counts = { review: 0, dialogs: 0 };
 // «!» у LLM (#128) — по «Требует внимания» обзора LLM
