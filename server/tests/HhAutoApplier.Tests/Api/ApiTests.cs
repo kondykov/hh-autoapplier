@@ -50,6 +50,28 @@ public class ApiTests(ApiFactory factory) : IAsyncLifetime
         Assert.DoesNotContain("840", ids);
     }
 
+    // #176: у каждой страницы выдачи свой контекст — резюме, добавленное во время прохода, участвует в оценке со следующей страницы
+    [Fact]
+    public async Task Collect_ResumeSavedDuringPass_IsUsedOnNextPage()
+    {
+        var api = factory.CreateApiClient();
+        (await api.PutAsJsonAsync("/api/searches", new { name = "steps", query = "cobol" })).EnsureSuccessStatusCode();
+        factory.Source.Add("901", "Cobol разработчик", "Банк");
+        factory.Source.Add("902", "Cobol программист", "Страхование", page: 1);
+        factory.Source.WhileLoadingDetails = async id =>
+        {
+            if (id == "901")
+                (await api.PutAsJsonAsync("/api/resumes", new { name = "Cobol", match = "Cobol", keywords = new[] { "cobol" } })).EnsureSuccessStatusCode();
+        };
+
+        (await api.PostAsync("/api/collect", null)).EnsureSuccessStatusCode();
+
+        var list = (await api.GetFromJsonAsync<JsonElement>("/api/vacancies?take=200")).EnumerateArray().ToList();
+        string? Resume(string id) => list.Single(v => v.GetProperty("id").GetString() == id).GetProperty("resumeProfile").GetString();
+        Assert.NotEqual("Cobol", Resume("901"));
+        Assert.Equal("Cobol", Resume("902"));
+    }
+
     [Theory]
     [InlineData(0, 20, false)]
     [InlineData(19, 20, false)]
