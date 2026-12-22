@@ -57,6 +57,12 @@
             <small>Уходит только туда, где hh.ru разрешает писать; в пробном режиме не отправляется.</small></div>
         </div>
         <div class="field">
+          <label for="autoChatSync">Сообщения из чатов</label>
+          <div><label class="check"><input id="autoChatSync" type="checkbox"> Забирать новые сообщения автоматически</label>
+            <small>Примерно раз в полчаса, пока открыт Chrome. Чаты только читаются и не помечаются прочитанными; «спасибо» на отказы уходит лишь по кнопке «Синхронизировать чаты».</small>
+            <small id="collect"></small></div>
+        </div>
+        <div class="field">
           <label for="sendApprovedReplies">Ответы работодателям</label>
           <div><label class="check"><input id="sendApprovedReplies" type="checkbox"> Отправлять в чат ответы, которые вы подтвердили</label>
             <small>Подтверждение — в веб-интерфейсе («Ответы работодателей») или в Telegram. Расширение само откроет чат в фоновой вкладке, отправит текст и закроет её. В пробном режиме не отправляется.</small></div>

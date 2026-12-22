@@ -3,6 +3,8 @@ import { loadConfig } from "../core/config";
 import { Controller } from "../core/controller";
 import { DailyLimit } from "../core/daily-limit";
 import { StateRepository } from "../core/state";
+import { isChatFetchRequest } from "../background/chat-collector";
+import { pageFetch } from "../dialogs/chats";
 import { runDelivery } from "../dialogs/delivery";
 import { detectPageType } from "../dom/page-type";
 import { ConsoleSink, Logger } from "../infra/logger";
@@ -63,7 +65,13 @@ async function bootstrap() {
 
   // Команды боковой панели: только от своего расширения. Ответ — состояние сразу, не дожидаясь долгих действий (очередь)
   chrome.runtime.onMessage.addListener((message: unknown, sender, sendResponse) => {
-    if (sender.id !== chrome.runtime.id || !isPanelRequest(message)) return false;
+    if (sender.id !== chrome.runtime.id) return false;
+    // Автосбор чатов: hh.ru не принял запрос из фона — делаем его отсюда
+    if (isChatFetchRequest(message)) {
+      void pageFetch(message.url).then((json) => sendResponse({ json }), () => sendResponse({}));
+      return true;
+    }
+    if (!isPanelRequest(message)) return false;
     if (message.command) void controller.dispatch(message.command);
     sendResponse(panel.snapshot);
     return false;
