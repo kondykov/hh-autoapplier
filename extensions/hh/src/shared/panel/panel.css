@@ -57,10 +57,9 @@
 .ap-step { padding: var(--sp-2) var(--sp-3); color: var(--muted); font-size: var(--fs-xs); white-space: pre-line; border-bottom: 1px solid var(--border); }
 .ap-step:empty { display: none; }
 
-/* Старые инструменты и журнал — раскрывающиеся блоки */
+/* Журнал — раскрывающийся блок */
 .ap-root details { margin: 0; }
 .ap-root summary { font: 600 var(--fs-2xs) var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
-.ap-old[open] summary { margin-bottom: var(--sp-2); }
 .ap-log { background: var(--card); padding: var(--sp-2) var(--sp-3); border-top: 1px solid var(--border); }
 .ap-log summary { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ap-log-last { font: var(--fs-xs) var(--mono); text-transform: none; letter-spacing: 0; margin-left: 6px; }

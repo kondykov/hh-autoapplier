@@ -4,6 +4,8 @@ dist/
 # Скачанные снимки страниц hh.ru (#206)
 hh-snapshot-*.html
 .profile/
+# Профиль браузера и отчёты регулярного прогона (#182)
+.site-check/
 letter.local.txt
 
 server/.tools/
