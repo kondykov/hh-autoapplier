@@ -16,6 +16,7 @@ Workflow — [`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml), 
 - проверяет CI именно этого коммита: нет прогона, идёт, красный — отказ, сервер не меняется;
 - проверяет, что файлы из `COMPOSE_FILE` в `server/.env` есть в выкатываемом коммите, иначе отказ до бэкапа;
 - делает `pg_dump` в `/var/backups/hh-autoapplier/hhapplier-deploy-<дата>-<коммит>.dump`;
+- сохраняет логи API до выката в `/var/backups/hh-autoapplier/api-logs-<дата>-<коммит>.log.gz` (#184; хранятся 30 дней, `KEEP_API_LOGS_DAYS`);
 - выполняет checkout в `/opt/hh-autoapplier`, `docker compose up -d --build` с `GIT_COMMIT` выкатываемого коммита (его показывает `GET /api/version`) и ждёт `/health` (до 3 минут); затем сверяет `commit` из `GET /api/version` с выкатываемым коммитом (#116): другой коммит — сбой и откат, 401 — сборка до #116, версия в Summary «нет»;
 - при сбое сохраняет логи API в `/var/backups/hh-autoapplier/deploy-failed-*.log`, возвращает предыдущий коммит, задача становится красной. GitHub присылает письмо о сбое; уведомление в Telegram — после #28.
 
@@ -123,6 +124,41 @@ Relay зависит от Happ: после перезагрузки Happ сам 
 **Откат на polling:** `TELEGRAM_MODE=Polling` и `docker compose up -d`. API сам снимет webhook и заберёт накопившиеся сообщения (Telegram хранит их сутки). При откате на версию без #145 webhook надо снять до выката этим же переключением: старая версия его не снимает и получает 409.
 
 По желанию путь можно ограничить в Caddyfile подсетями Telegram `149.154.160.0/20` и `91.108.4.0/22`; если Telegram сменит адреса, бот замолчит.
+
+### Журнал запросов (#184)
+
+API пишет в лог строку на каждый запрос к `/api`: метод, путь, статус, время и чем вошли (`токен` — расширение, `вход по паролю` — веб). `/health` и удачная раздача страниц не пишутся, неудачные запросы (4xx, 5xx) — всегда. Строки запроса (`?…`), адресов, email, заголовков, cookie, токенов и тел в журнале нет. 499 — клиент ушёл, не дождавшись ответа.
+
+```bash
+cd /opt/hh-autoapplier/server
+docker compose logs -t --since 1h api | grep 'Запрос '            # время — UTC
+docker compose logs -t api | grep -E 'Запрос .* → (4|5)[0-9]{2}'  # только неудачные
+zcat /var/backups/hh-autoapplier/api-logs-*.log.gz | grep 'Запрос '  # до последних выкатов
+```
+
+Ротация — в `docker-compose.yml`: у `api` и `db` до 5 файлов по 20 МБ. Действует после пересоздания контейнера, то есть с ближайшего выката. Убрать журнал — `Logging__LogLevel__HhAutoApplier.Http: None` в окружении `api`.
+
+**Caddy (на сервере не применено).** Журнал API не покажет запрос, который до API не дошёл: API лежит или перезапускается (502). Для этого — журнал Caddy, в блок сайта в Caddyfile. Без `format filter` в файл попали бы токен `X-Api-Key` и строка запроса:
+
+```caddyfile
+log {
+	output file /var/log/caddy/hh-autoapplier.log {
+		roll_size 20MiB
+		roll_keep 5
+		roll_keep_for 720h
+	}
+	format filter {
+		wrap json
+		fields {
+			request>headers delete
+			resp_headers delete
+			request>uri regexp "\?.*" ""
+		}
+	}
+}
+```
+
+Копию Caddyfile сохранить, затем `caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile` и `systemctl reload caddy`. Адрес клиента в этом журнале есть. Если `validate` запускался от root, проверить, что файл журнала принадлежит `caddy`, иначе reload не пройдёт.
 
 ### Runner (сервер, root)
 
