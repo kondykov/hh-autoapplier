@@ -63,30 +63,25 @@ public class AnalyzeDialogsCommandHandler(
                 : null;
             var request = DialogAnalysis.BuildRequest(message, resume, profiles.FirstOrDefault(p => p.UserId == message.UserId),
                 await HistoryAsync(message, ct));
-            var prompt = VacancyAssessment.Serialize(request);
-            var subject = message.VacancyId ?? $"chat:{message.ChatId}";
+            var attempt = new LlmAttempt(DialogAnalysis.Purpose, message.VacancyId ?? $"chat:{message.ChatId}", message.UserId, request);
 
             LlmResult result;
             try
             {
-                result = await llm.CompleteAsync(request with { Purpose = DialogAnalysis.Purpose, Provider = choices.For(message.UserId, DialogAnalysis.Purpose) }, ct);
+                result = await attempt.SendAsync(llm, choices, ct);
             }
             catch (LlmUnavailableException e)
             {
                 // Лимит или провайдер недоступен: остальные ждут следующего прохода
-                if (!e.NotSent)
-                    db.LlmCalls.Add(LlmCall.Failed(DialogAnalysis.Purpose, subject, "", prompt, e.Message, clock.GetUtcNow()).For(message.UserId));
+                if (attempt.Failure(e, clock.GetUtcNow()) is { } failure)
+                    db.LlmCalls.Add(failure);
                 await db.SaveChangesAsync(ct);
                 stoppedBy = e.Message;
                 break;
             }
 
             var parsed = DialogAnalysis.Parse(result.Content);
-            db.LlmCalls.Add((parsed is null
-                ? LlmCall.Rejected(DialogAnalysis.Purpose, subject, result.Model, prompt, result.Content,
-                    LlmCall.Unparsed, result.PromptTokens, result.CompletionTokens, clock.GetUtcNow())
-                : LlmCall.Succeeded(DialogAnalysis.Purpose, subject, result.Model, prompt, result.Content,
-                    result.PromptTokens, result.CompletionTokens, clock.GetUtcNow())).For(message.UserId).Via(result.Connection));
+            db.LlmCalls.Add(attempt.Answer(result, parsed is null ? LlmCall.Unparsed : null, clock.GetUtcNow()));
 
             // Не разобрано — «прочее» без черновика: иначе сообщение разбиралось бы каждый проход и тратило лимит
             if (parsed is { } analysis)

@@ -81,17 +81,17 @@ public class WriteCoverLettersCommandHandler(
                 if (!usage.TryTake(application.UserId))
                     break;
 
-                var prompt = VacancyAssessment.Serialize(request);
+                var ask = new LlmAttempt(CoverLetterWriting.Purpose, application.VacancyId, application.UserId, request);
                 LlmResult result;
                 try
                 {
-                    result = await llm.CompleteAsync(request with { Purpose = CoverLetterWriting.Purpose, Provider = choices.For(application.UserId, CoverLetterWriting.Purpose) }, ct);
+                    result = await ask.SendAsync(llm, choices, ct);
                 }
                 catch (LlmUnavailableException e)
                 {
                     // Лимит или провайдер недоступен: остальные остаются без письма до следующего запуска
-                    if (!e.NotSent)
-                        db.LlmCalls.Add(LlmCall.Failed(CoverLetterWriting.Purpose, application.VacancyId, "", prompt, e.Message, clock.GetUtcNow()).For(application.UserId));
+                    if (ask.Failure(e, clock.GetUtcNow()) is { } failure)
+                        db.LlmCalls.Add(failure);
                     await db.SaveChangesAsync(ct);
                     stoppedBy = e.Message;
                     break;
@@ -100,8 +100,7 @@ public class WriteCoverLettersCommandHandler(
                 // Не письмо — вакансия остаётся без письма: расширение возьмёт свой шаблон, если откликнется раньше
                 if (CoverLetterWriting.Parse(result.Content) is not { } letter)
                 {
-                    db.LlmCalls.Add(LlmCall.Rejected(CoverLetterWriting.Purpose, application.VacancyId, result.Model, prompt, result.Content,
-                        LlmCall.Unparsed, result.PromptTokens, result.CompletionTokens, clock.GetUtcNow()).For(application.UserId).Via(result.Connection));
+                    db.LlmCalls.Add(ask.Answer(result, LlmCall.Unparsed, clock.GetUtcNow()));
                     // С открытыми просьбами шаблон расширения не подходит: письмо пишет человек, иначе отклик завис бы вне очереди
                     if (application.AwaitsClosingLetter)
                         rejected = LlmCall.Unparsed;
@@ -116,8 +115,7 @@ public class WriteCoverLettersCommandHandler(
                 if (figures.Count > 0 || placeholders.Count > 0 || promises.Count > 0 || technologies.Count > 0)
                 {
                     rejected = CoverLetterWriting.Problem(figures, placeholders, promises, technologies);
-                    db.LlmCalls.Add(LlmCall.Rejected(CoverLetterWriting.Purpose, application.VacancyId, result.Model, prompt, result.Content,
-                        rejected, result.PromptTokens, result.CompletionTokens, clock.GetUtcNow()).For(application.UserId).Via(result.Connection));
+                    db.LlmCalls.Add(ask.Answer(result, rejected, clock.GetUtcNow()));
                     request = CoverLetterWriting.Retry(first, letter, figures, placeholders, promises, technologies);
                     continue;
                 }
@@ -131,15 +129,13 @@ public class WriteCoverLettersCommandHandler(
                     rejected = check.Claims is { } claims
                         ? CoverLetterWriting.Problem([], [], claims: claims)
                         : $"{CoverLetterWriting.ClaimsError}: проверка не разобрана";
-                    db.LlmCalls.Add(LlmCall.Rejected(CoverLetterWriting.Purpose, application.VacancyId, result.Model, prompt, result.Content,
-                        rejected, result.PromptTokens, result.CompletionTokens, clock.GetUtcNow()).For(application.UserId).Via(result.Connection));
+                    db.LlmCalls.Add(ask.Answer(result, rejected, clock.GetUtcNow()));
                     // Неразобранная проверка — не замечание к письму: письмо пишется заново без подсказок
                     request = check.Claims is null ? first : CoverLetterWriting.Retry(first, letter, [], claims: check.Claims);
                     continue;
                 }
 
-                db.LlmCalls.Add(LlmCall.Succeeded(CoverLetterWriting.Purpose, application.VacancyId, result.Model, prompt, result.Content,
-                    result.PromptTokens, result.CompletionTokens, clock.GetUtcNow()).For(application.UserId).Via(result.Connection));
+                db.LlmCalls.Add(ask.Answer(result, null, clock.GetUtcNow()));
                 application.SetCoverLetter(letter, result.Model, clock.GetUtcNow());
                 // Просьбы к письму (#72): проверки выше видели письмо модели, значения дописывает сервер
                 application.CloseLetterRequests(profile, resume?.LetterTemplate, clock.GetUtcNow());
@@ -183,26 +179,21 @@ public class WriteCoverLettersCommandHandler(
         if (!usage.TryTake(application.UserId))
             return new LetterCheck([], "исчерпана доля запросов к LLM", null);
 
-        var request = CoverLetterCheck.BuildRequest(letter, facts);
-        var prompt = VacancyAssessment.Serialize(request);
+        var ask = new LlmAttempt(CoverLetterCheck.Purpose, application.VacancyId, application.UserId, CoverLetterCheck.BuildRequest(letter, facts));
         LlmResult result;
         try
         {
-            result = await llm.CompleteAsync(request with { Purpose = CoverLetterCheck.Purpose, Provider = choices.For(application.UserId, CoverLetterCheck.Purpose) }, ct);
+            result = await ask.SendAsync(llm, choices, ct);
         }
         catch (LlmUnavailableException e)
         {
-            if (!e.NotSent)
-                db.LlmCalls.Add(LlmCall.Failed(CoverLetterCheck.Purpose, application.VacancyId, "", prompt, e.Message, clock.GetUtcNow()).For(application.UserId));
+            if (ask.Failure(e, clock.GetUtcNow()) is { } failure)
+                db.LlmCalls.Add(failure);
             return new LetterCheck([], e.Message, e.Message);
         }
 
         var claims = CoverLetterCheck.Parse(result.Content, letter, facts);
-        db.LlmCalls.Add((claims is null
-            ? LlmCall.Rejected(CoverLetterCheck.Purpose, application.VacancyId, result.Model, prompt, result.Content,
-                LlmCall.Unparsed, result.PromptTokens, result.CompletionTokens, clock.GetUtcNow())
-            : LlmCall.Succeeded(CoverLetterCheck.Purpose, application.VacancyId, result.Model, prompt, result.Content,
-                result.PromptTokens, result.CompletionTokens, clock.GetUtcNow())).For(application.UserId).Via(result.Connection));
+        db.LlmCalls.Add(ask.Answer(result, claims is null ? LlmCall.Unparsed : null, clock.GetUtcNow()));
         return new LetterCheck(claims, null, null);
     }
 }
