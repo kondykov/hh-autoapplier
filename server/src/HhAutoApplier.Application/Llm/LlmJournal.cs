@@ -3,8 +3,9 @@ using HhAutoApplier.Domain.Vacancies;
 namespace HhAutoApplier.Application.Llm;
 
 // Журнал вызовов LLM для вкладки «LLM → Журнал» (#127): одинаковые ошибки подряд сворачиваются в одну строку
-// («лимит исчерпан ×1968» с диапазоном времени) — на копии прода из ~4,4 тыс. вызовов ~3 тыс. таких повторов
-public static partial class LlmJournal
+// («лимит исчерпан ×1968» с диапазоном времени) — на копии прода из ~4,4 тыс. вызовов ~3 тыс. таких повторов.
+// Сворачивает база (ILlmJournalPages): журнал растёт, а странице нужны десятки строк (#178)
+public static class LlmJournal
 {
     public const string Ok = "ok";
 
@@ -25,45 +26,6 @@ public static partial class LlmJournal
     }
 
     public static string OutcomeOf(Row row) => row.Error is null ? Ok : row.HasResponse ? Rejected : Error;
-
-    // rows — от новых к старым. Сворачиваются ошибки без ответа внутри одной серии ошибок (её прерывает любой ответ модели):
-    // одинаковые по тексту без цифр («пауза до 14:44» и «до 14:49» — одно), модели и пользователю. Ошибки разных задач
-    // идут вперемешку («сеть» у писем, «токен» у оценки) — каждая сворачивается в свою строку.
-    // Отклонённые проверкой ответы и удачные вызовы — каждый своей строкой
-    public static List<Entry> Collapse(IEnumerable<Row> rows)
-    {
-        var entries = new List<Entry>();
-        var run = new Dictionary<(string, string, Guid?), int>();
-        foreach (var row in rows)
-        {
-            if (OutcomeOf(row) != Error)
-            {
-                run.Clear();
-                entries.Add(new Entry(row, row.At, 1, [row.Purpose]));
-                continue;
-            }
-
-            var key = (Signature(row.Error!), row.Model, row.UserId);
-            if (run.TryGetValue(key, out var at))
-            {
-                var e = entries[at];
-                var purposes = e.Purposes.Contains(row.Purpose) ? e.Purposes : [.. e.Purposes, row.Purpose];
-                entries[at] = e with { Since = row.At, Count = e.Count + 1, Purposes = purposes };
-                continue;
-            }
-
-            run[key] = entries.Count;
-            entries.Add(new Entry(row, row.At, 1, [row.Purpose]));
-        }
-
-        return entries;
-    }
-
-    // Текст ошибки без чисел: время паузы, порты и счётчики не делают ошибку другой
-    public static string Signature(string error) => Digits().Replace(error, "#");
-
-    [System.Text.RegularExpressions.GeneratedRegex(@"\d+")]
-    private static partial System.Text.RegularExpressions.Regex Digits();
 
     // Итог удачной оценки одной строкой: «подходит 82», «сомнительно 55», «не подходит 30»; остальные задачи — без итога
     public static string? Verdict(string purpose, string? response)

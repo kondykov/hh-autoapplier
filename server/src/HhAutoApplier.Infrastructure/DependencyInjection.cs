@@ -31,6 +31,7 @@ public static class DependencyInjection
         services.Configure<StageOptions>(config.GetSection(StageOptions.Section));
         services.AddDbContext<AppDbContext>(o => o.UseNpgsql(config.GetConnectionString("Default")));
         services.AddScoped<IAppDbContext>(sp => sp.GetRequiredService<AppDbContext>());
+        services.AddScoped<ILlmJournalPages, LlmJournalPages>();
 
         // Пользователи и роли: ASP.NET Core Identity поверх той же базы. Схемы входа (cookie, ключ API) — в Api
         services.Configure<AdminOptions>(config.GetSection(AdminOptions.Section));

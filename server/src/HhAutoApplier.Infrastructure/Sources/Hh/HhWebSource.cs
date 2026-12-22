@@ -15,7 +15,7 @@ public class HhOptions
 
     // Обычный браузерный User-Agent: публичные страницы hh.ru отдаются без входа
     public string UserAgent { get; set; } =
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36";
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36";
 }
 
 // Источник hh.ru без токена и аккаунта: публичная выдача и страницы вакансий.
