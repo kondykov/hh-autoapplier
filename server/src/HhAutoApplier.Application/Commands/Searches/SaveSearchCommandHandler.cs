@@ -20,12 +20,13 @@ public class SaveSearchCommandHandler(
         {
             if (search is null)
             {
-                search = SearchProfile.Create(command.Name, command.Query, command.Area, command.ExtraParams, command.Rules, command.Enabled, current.Id);
+                search = SearchProfile.Create(command.Name, command.Query, command.Area, command.ExtraParams, command.Rules, command.Enabled, current.Id,
+                    command.Sources);
                 db.Searches.Add(search);
             }
             else
             {
-                search.Update(command.Query, command.Area, command.ExtraParams, command.Rules, command.Enabled);
+                search.Update(command.Query, command.Area, command.ExtraParams, command.Rules, command.Enabled, command.Sources);
             }
         }
         catch (DomainException e)

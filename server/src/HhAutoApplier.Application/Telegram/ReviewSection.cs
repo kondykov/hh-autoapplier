@@ -176,7 +176,7 @@ public class ReviewSection(
 
         var links = new List<BotButton> { new("❌ С причиной", $"{DeclineWithReason}:{v.Id}"), new("📄 Описание", $"{VacanciesSection.Description}:{v.Id}:r") };
         if (SafeUrl(v.Url) is { } url)
-            links.Add(BotButton.Link("🔗 hh.ru", url));
+            links.Add(BotButton.Link($"🔗 {VacancySites.Get(v.Source).Title}", url));
         rows.Add(links);
         rows.Add(waiting.Count > 1 ? [new BotButton("Следующая →", $"{Card}:{index + 1}"), menu] : [menu]);
 

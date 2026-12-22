@@ -35,6 +35,9 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 
     public FakeVacancySource Source { get; } = new();
 
+    // Второй сайт (#32): по умолчанию поиски его не выбирают
+    public FakeVacancySource Habr { get; } = new(VacancySites.Habr, "fake-habr");
+
     public FakeLlmClient Llm { get; } = new();
 
     public FakeTelegramBot Telegram { get; } = new();
@@ -72,6 +75,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         {
             services.RemoveAll<IVacancySource>();
             services.AddSingleton<IVacancySource>(Source);
+            services.AddSingleton<IVacancySource>(Habr);
             // Подключения сервера для выбора пользователем (#107): два выдуманных, ключей нет
             services.RemoveAll<ILlmConnections>();
             services.AddSingleton<ILlmConnections>(new FakeLlmConnections());
@@ -109,6 +113,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         await DbSeeder.SeedAsync(db);
         await IdentitySeeder.SeedAsync(scope.ServiceProvider);
         Source.Reset();
+        Habr.Reset();
         Llm.Reset();
         CheckLetters = false;
         Services.GetRequiredService<DeepPasses>().Clear();
@@ -184,7 +189,7 @@ public sealed class TokenHandler(HttpClient issuer) : DelegatingHandler
 }
 
 // Источник вакансий для тестов сбора: отдаёт заданные карточки или «блокируется», как hh.ru при капче
-public sealed class FakeVacancySource : IVacancySource
+public sealed class FakeVacancySource(string key = VacancySites.Hh, string name = "fake") : IVacancySource
 {
     private readonly List<(string Id, string Title, string Description, bool Listed, int Page, int? SalaryFrom)> _cards = [];
 
@@ -228,7 +233,11 @@ public sealed class FakeVacancySource : IVacancySource
 
     public int DetailsLoaded { get; private set; }
 
-    public string Name => "fake";
+    public string Key => key;
+
+    public string Name => name;
+
+    public int Searches { get; private set; }
 
     public void Add(string id, string title, string description, int page = 0) => _cards.Add((id, title, description, true, page, null));
 
@@ -264,6 +273,7 @@ public sealed class FakeVacancySource : IVacancySource
         Blocked = false;
         Hold = null;
         DetailsLoaded = 0;
+        Searches = 0;
     }
 
     public void ResetCounters() => DetailsLoaded = 0;
@@ -282,6 +292,7 @@ public sealed class FakeVacancySource : IVacancySource
 
     public async Task<SearchPage> SearchAsync(SearchProfile search, int page, SearchPart? part, CancellationToken ct)
     {
+        Searches++;
         if (part is not null)
             PartsRequested.Add($"{part.Params}:{page}");
 
@@ -294,7 +305,7 @@ public sealed class FakeVacancySource : IVacancySource
         return new SearchPage(_cards.Where(c => c.Listed && c.Page == page && (!OnlyInPart.TryGetValue(c.Id, out var only) || only == part?.Params))
             .Select(c =>
             {
-                var v = Vacancy.Create(c.Id, c.Title, $"https://hh.ru/vacancy/{c.Id}", search.Name, DateTimeOffset.UtcNow);
+                var v = Vacancy.Create(c.Id, c.Title, "", search.Name, DateTimeOffset.UtcNow, source: Key);
                 v.RecordResponses(SearchResponses.TryGetValue(c.Id, out var n) ? n : null, DateTimeOffset.UtcNow);
                 return v;
             }).ToList(), part is null ? Total : null, ExternalCards);

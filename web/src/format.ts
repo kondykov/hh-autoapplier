@@ -30,8 +30,14 @@ export function ago(value: string | number, now = Date.now()): string {
   return hours < 24 ? `${hours} ч назад` : `${Math.floor(hours / 24)} дн назад`;
 }
 
-// Источник вакансии (задел под другие агрегаторы, #32): пока все вакансии — с hh.ru
-const SOURCES: Record<string, { name: string; color: string }> = { hh: { name: "hh.ru", color: "var(--src-hh)" } };
+// Сайты вакансий (#32), ключи — как на сервере (VacancySites)
+export const SOURCES: Record<string, { name: string; color: string }> = {
+  hh: { name: "hh.ru", color: "var(--src-hh)" },
+  habr: { name: "Хабр Карьера", color: "var(--src-habr)" },
+};
+export const sourceName = (v: Pick<Vacancy, "source">) => SOURCES[v.source ?? "hh"]?.name ?? v.source ?? "";
+// Откликается человек: расширение работает только на hh.ru
+export const isManual = (v: Pick<Vacancy, "source">) => (v.source ?? "hh") !== "hh";
 export const sourcePill = (v: Pick<Vacancy, "source">) => {
   const s = SOURCES[v.source ?? "hh"] ?? { name: v.source ?? "", color: "var(--src-other)" };
   return Pill(s.name, { dot: s.color, title: "Источник вакансии" });

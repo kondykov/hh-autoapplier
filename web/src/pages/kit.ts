@@ -79,7 +79,7 @@ function kitGallery(): HTMLElement {
       row("состояния", Button("Выключена", { disabled: true }), Button("Primary выкл.", { kind: "primary", disabled: true }), busyButton,
         Button("Нажмите — занята 1,5 с", { kind: "primary", onClick: wait() }))),
     sec("Pill, Badge, Count",
-      row("Pill", Pill("в очереди"), Pill("приглашение", { tone: "ok" }), Pill("ошибка", { tone: "bad" }), Pill("на проверке", { tone: "accent" }), Pill("hh.ru", { dot: "var(--src-hh)" }), Pill("hirify", { dot: "var(--src-hirify)" })),
+      row("Pill", Pill("в очереди"), Pill("приглашение", { tone: "ok" }), Pill("ошибка", { tone: "bad" }), Pill("на проверке", { tone: "accent" }), Pill("hh.ru", { dot: "var(--src-hh)" }), Pill("Хабр Карьера", { dot: "var(--src-habr)" })),
       row("Badge", Badge("Приглашение", { tone: "ok" }), Badge("Вопрос", { tone: "accent" }), Badge("Отказ", { tone: "bad" }), Badge("Прочее")),
       row("Count", el("span", {}, "Проверка", Count(7)), el("span", {}, "Ответы", Count(120)))),
     sec("Card",

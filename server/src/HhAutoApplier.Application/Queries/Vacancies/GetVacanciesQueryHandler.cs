@@ -1,6 +1,7 @@
 using HhAutoApplier.Application.Abstractions;
 using HhAutoApplier.Application.Cqrs;
 using HhAutoApplier.Application.Dtos;
+using HhAutoApplier.Domain.Vacancies;
 using Microsoft.EntityFrameworkCore;
 
 namespace HhAutoApplier.Application.Queries.Vacancies;
@@ -23,6 +24,12 @@ public class GetVacanciesQueryHandler(
         var q = db.Applications(scope.AsT0).AsNoTracking().Where(application => application.DuplicateOfVacancyId == null);
         if (query.Status is not null)
             q = q.Where(a => a.Status == query.Status);
+
+        if (!string.IsNullOrWhiteSpace(query.Source))
+            q = q.Where(a => a.Vacancy.Source == query.Source);
+
+        if (query.Manual is { } manual)
+            q = q.Where(a => a.Vacancy.Source != VacancySites.Hh == manual);
 
         if (!query.IncludeHidden)
             q = q.Where(a => a.HiddenAt == null);

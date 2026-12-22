@@ -8,6 +8,22 @@ public sealed class CollectionPass(IReadOnlyList<IVacancySource> sources, IReadO
     // Одни и те же источники на весь проход: у клиента hh.ru общие cookie
     public IReadOnlyList<IVacancySource> Sources { get; } = sources;
 
+    // Источники, которые остановили сбор в этом проходе (капча, отказ), и что они сообщили: остальные работают дальше (#32)
+    private readonly Dictionary<string, string> _stopped = [];
+
+    public IReadOnlyCollection<string> Stopped => _stopped.Values;
+
+    public void Stop(SourceBlockedException e)
+    {
+        foreach (var source in Sources.Where(s => s.Name == e.SourceName))
+            _stopped[source.Key] = e.Message;
+    }
+
+    public IReadOnlyList<IVacancySource> Working => Sources.Where(s => !_stopped.ContainsKey(s.Key)).ToList();
+
+    // Источник сайта вакансии; null — его нет или он остановлен: о вакансии это ничего не говорит, отклики ждут
+    public IVacancySource? SourceOf(string key) => Working.FirstOrDefault(s => s.Key == key);
+
     // Заблокированные пользователи: ни запросов к источнику, ни LLM за их счёт
     public IReadOnlyList<Guid> Blocked { get; } = blocked;
 

@@ -99,6 +99,29 @@ public class TelegramSectionsTests(ApiFactory factory) : IAsyncLifetime
         await Json(await _admin.PostAsJsonAsync("/api/llm/evaluate", new { limit = 10 }));
     }
 
+    // Вакансия не с hh.ru (#32): отдельный список, ссылка на свой сайт, «Я откликнулся»
+    [Fact]
+    public async Task ManualVacancy_OwnList_MarkedApplied()
+    {
+        await Link(_admin, OwnerChat);
+        factory.Habr.Add("habr-1000169343", "C# инженер", "ASP.NET Core");
+        await Json(await _admin.PutAsJsonAsync("/api/searches", new { name = "dotnet", query = "C#", sources = new[] { "habr" } }));
+        await Json(await _admin.PostAsync("/api/collect", null));
+
+        var menu = (await Press(OwnerChat, $"{VacanciesSection.Menu}:")).Screen!;
+        Assert.DoesNotContain(menu.Buttons, b => b.Text.StartsWith("в очереди"));
+        var list = (await Press(OwnerChat, Assert.Single(menu.Buttons, b => b.Text == "✋ Откликнуться самому: 1").Data)).Screen!;
+        var card = (await Press(OwnerChat, Assert.Single(list.Buttons, b => b.Text.Contains("C# инженер")).Data)).Screen!;
+        Assert.Contains("Хабр Карьера", card.Text);
+        Assert.Contains(card.Buttons, b => b.Url == "https://career.habr.com/vacancies/1000169343");
+
+        var done = await Press(OwnerChat, Assert.Single(card.Buttons, b => b.Text == "✅ Я откликнулся").Data);
+
+        Assert.Equal("Отмечена отправленной", done.Notice);
+        Assert.Equal(VacancyStatus.Applied, (await Application("habr-1000169343")).Status);
+        Assert.DoesNotContain(done.Screen!.Buttons, b => b.Text == "✅ Я откликнулся");
+    }
+
     private Task<JobApplication> Application(string id) =>
         factory.WithDbAsync(db => db.JobApplications.AsNoTracking().SingleAsync(a => a.VacancyId == id));
 

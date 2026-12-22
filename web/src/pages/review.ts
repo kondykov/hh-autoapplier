@@ -2,7 +2,7 @@
 // «Одобрить» — в очередь с письмом и ответами из полей, «Отклонить» — пропуск с причиной
 import { api, post, Unauthorized } from "../api/http";
 import type { Question, Vacancy } from "../api/types";
-import { responsesPill, salary, vacancyRegions } from "../format";
+import { isManual, responsesPill, salary, sourceName, vacancyRegions } from "../format";
 import type { WatchView } from "../live-refresh";
 import type { Route } from "../router";
 import { act, app, readOnly, scoped, setStatus } from "../state";
@@ -53,7 +53,8 @@ const sameAnswer = (value: string[], q: Question) => q.type === "Text"
 function reviewCard(v: Vacancy): HTMLElement {
   const awaitsLetter = v.letterRequestsState === "Found" || v.letterRequestsState === "Failed";
   const letter = el("textarea", { value: v.coverLetter ?? "", disabled: readOnly(),
-    placeholder: awaitsLetter ? "LLM ещё не написала письмо. Без письма одобрить нельзя: шаблон расширения не ответит на просьбы работодателя." : "LLM ещё не написала письмо. Напишите своё или одобрите без письма — расширение возьмёт шаблон." });
+    placeholder: awaitsLetter ? "LLM ещё не написала письмо. Без письма одобрить нельзя: шаблон расширения не ответит на просьбы работодателя." : "LLM ещё не написала письмо. Напишите своё или одобрите без письма — "
+      + (isManual(v) ? "LLM допишет его к вашему отклику." : "расширение возьмёт шаблон.") });
   letter.id = `letter-${v.id}`;
   letter.dataset.key = "letter";
   liveField(letter, "letter");
@@ -109,7 +110,7 @@ function reviewCard(v: Vacancy): HTMLElement {
     const text = letter.value.trim();
     const edited = answerFields.some((f, i) => f && !sameAnswer(f.value(), questions[i]));
     const answers = edited ? questions.map((q, i) => answerFields[i]?.value() ?? q.answer) : null;
-    void decide({ approve: true, coverLetter: text && text !== (v.coverLetter ?? "").trim() ? text : null, answers }, "одобрено, в очереди");
+    void decide({ approve: true, coverLetter: text && text !== (v.coverLetter ?? "").trim() ? text : null, answers }, isManual(v) ? "одобрено, ждёт вашего отклика" : "одобрено, в очереди");
   } });
   const decline = Button("Отклонить", { kind: "danger", onClick: () => { void decide({ approve: false, reason: reason.value.trim() || null }, "отклонено"); } });
 
@@ -118,7 +119,7 @@ function reviewCard(v: Vacancy): HTMLElement {
   // tabIndex -1 — карточку можно сделать текущей клавишами J/K и кликом
   const node = Card({ as: "article", tabIndex: -1,
     head: el("h2", {}, el("a", { href: safeUrl(v.url), target: "_blank", rel: "noopener", textContent: v.title }), responsesPill(v) ? [" ", responsesPill(v)] : null, v.employerRejections ? [" ", rejectionsPill(v)] : null),
-    meta: [v.company, vacancyRegions(v), salary(v) ?? "зарплата не указана", v.workFormat, v.workExperience && `опыт: ${v.workExperience}`, `балл ${v.score}`, v.resumeProfile && `резюме ${v.resumeProfile}`, v.hasTest && "есть тест"],
+    meta: [sourceName(v), v.company, vacancyRegions(v), salary(v) ?? "зарплата не указана", v.workFormat, v.workExperience && `опыт: ${v.workExperience}`, `балл ${v.score}`, v.resumeProfile && `резюме ${v.resumeProfile}`, v.hasTest && "есть тест"],
     actions: readOnly() ? null : [approve, reason, decline, result] },
   Callout(v.statusReason ?? v.llmReason ?? "LLM сомневается"),
   v.stack?.length ? Meta(`Стек: ${v.stack.join(", ")}`) : null,

@@ -45,16 +45,22 @@ public class VacanciesSection(
 
     public const string Description = "vd";
 
+    // Человек сам откликнулся на сайте, где расширение не работает (#32)
+    public const string Applied = "va";
+
     public const int PageSize = 8;
 
     private const int All = -1;
+
+    // Псевдостатус списка: в очереди, но откликается человек (#32); «в очереди» — только то, что отправит расширение
+    public const int Manual = -2;
 
     // Решения вне проверки: пропущенную или упавшую — в очередь, ожидающую — пропустить (как REQUEUE и SKIPPABLE в вебе)
     private static readonly VacancyStatus[] Requeueable = [VacancyStatus.Skipped, VacancyStatus.Failed];
 
     private static readonly VacancyStatus[] Skippable = [VacancyStatus.Queued, VacancyStatus.Pending, VacancyStatus.Questionnaire, VacancyStatus.New];
 
-    public IReadOnlyCollection<string> Actions => [Menu, List, Filter, Card, Requeue, Reevaluate, Hide, Unhide, Skip, SkipWithReason, Description];
+    public IReadOnlyCollection<string> Actions => [Menu, List, Filter, Card, Requeue, Reevaluate, Hide, Unhide, Skip, SkipWithReason, Description, Applied];
 
     public static string Context(int status, int skip, int search) => $"{status}.{skip}.{search}";
 
@@ -94,6 +100,7 @@ public class VacanciesSection(
         {
             Requeue => Outcome((await setStatus.Handle(new SetVacancyStatusCommand { VacancyId = id, Status = VacancyStatus.Queued }, ct)).Value),
             Skip => Outcome((await setStatus.Handle(new SetVacancyStatusCommand { VacancyId = id, Status = VacancyStatus.Skipped, Reason = SkipReason(null) }, ct)).Value),
+            Applied => Outcome((await setStatus.Handle(new SetVacancyStatusCommand { VacancyId = id, Status = VacancyStatus.Applied }, ct)).Value),
             Hide => Outcome((await setHidden.Handle(new SetVacancyHiddenCommand { VacancyId = id, Hidden = true }, ct)).Value),
             Unhide => Outcome((await setHidden.Handle(new SetVacancyHiddenCommand { VacancyId = id, Hidden = false }, ct)).Value),
             Reevaluate => Outcome((await reevaluate.Handle(new ReevaluateVacancyCommand { VacancyId = id }, ct)).Value),
@@ -104,8 +111,9 @@ public class VacanciesSection(
 
         var notice = press.Action switch
         {
-            Requeue => done.Status == VacancyStatus.Review ? "На проверке: есть просьбы к письму" : "В очереди",
+            Requeue => done.Status == VacancyStatus.Review ? "На проверке: есть просьбы к письму" : done.Source == VacancySites.Hh ? "В очереди" : "Ждёт вашего отклика",
             Skip => "Пропущена",
+            Applied => "Отмечена отправленной",
             Hide => "Скрыта",
             Unhide => "Возвращена в список",
             _ => done.Status == VacancyStatus.Skipped ? "Снова отсеяна" : Status(done.Status),
@@ -125,19 +133,32 @@ public class VacanciesSection(
     public async Task<BotMessage> MenuAsync(CancellationToken ct)
     {
         var counts = (await stats.Handle(new GetStatsQuery(), ct)).Value is Dictionary<string, int> d ? d : [];
-        var buttons = Enum.GetValues<VacancyStatus>().Where(s => counts.GetValueOrDefault(s.ToString()) > 0)
-            .Select(s => new BotButton($"{Status(s)}: {counts[s.ToString()]}", $"{List}:{Context((int)s, 0, 0)}"));
+        var manual = await ManualAsync(stats, ct);
+        int Count(VacancyStatus s) => counts.GetValueOrDefault(s.ToString()) - (s == VacancyStatus.Queued ? manual : 0);
+        var buttons = Enum.GetValues<VacancyStatus>().Where(s => Count(s) > 0)
+            .Select(s => new BotButton($"{Status(s)}: {Count(s)}", $"{List}:{Context((int)s, 0, 0)}"));
         var rows = Rows(buttons, 2).ToList();
+        if (manual > 0)
+            rows.Insert(0, [ManualButton(manual)]);
         rows.Add([new BotButton($"Все: {counts.Values.Sum()}", $"{List}:{Context(All, 0, 0)}"), new BotButton("☰ Меню", $"{MenuSection.Show}:")]);
         return new BotMessage($"📋 {B("Вакансии")}: выберите статус") { Html = true, Rows = rows };
     }
+
+    // Сколько вакансий ждёт отклика человека
+    public static async Task<int> ManualAsync(GetStatsQueryHandler stats, CancellationToken ct) =>
+        (await stats.Handle(new GetStatsQuery(Manual: true), ct)).Value is Dictionary<string, int> d ? d.GetValueOrDefault(nameof(VacancyStatus.Queued)) : 0;
+
+    public static BotButton ManualButton(int count) => new($"✋ {ManualTitle}: {count}", $"{List}:{Context(Manual, 0, 0)}");
+
+    private const string ManualTitle = "Откликнуться самому";
 
     private async Task<BotMessage> ListAsync(ListContext context, CancellationToken ct)
     {
         var search = await SearchNameAsync(context.Search, ct);
         var query = new GetVacanciesQuery
         {
-            Status = context.Status == All ? null : (VacancyStatus)context.Status,
+            Status = context.Status switch { All => null, Manual => VacancyStatus.Queued, var status => (VacancyStatus)status },
+            Manual = context.Status switch { Manual => true, (int)VacancyStatus.Queued => false, _ => null },
             Search = search,
             Skip = context.Skip,
             Take = PageSize + 1,
@@ -145,7 +166,7 @@ public class VacanciesSection(
         var items = (await vacancies.Handle(query, ct)).Value is List<VacancyDto> list ? list : [];
         var page = items.Take(PageSize).ToList();
 
-        var title = context.Status == All ? "все статусы" : Status((VacancyStatus)context.Status);
+        var title = context.Status switch { All => "все статусы", Manual => ManualTitle.ToLowerInvariant(), var status => Status((VacancyStatus)status) };
         var text = new StringBuilder($"📋 {B("Вакансии")} · {E(title)} · поиск: {E(search ?? "все")}");
         if (page.Count == 0)
             text.Append("\n\nНичего нет.");
@@ -214,6 +235,8 @@ public class VacanciesSection(
         }
         else if (Skippable.Contains(v.Status))
         {
+            if (v.Status == VacancyStatus.Queued && v.Source != VacancySites.Hh)
+                actions.Add(new BotButton("✅ Я откликнулся", $"{Applied}:{v.Id}:{context}"));
             actions.Add(new BotButton("⏭ Пропустить", $"{Skip}:{v.Id}:{context}"));
             actions.Add(new BotButton("⏭ С причиной", $"{SkipWithReason}:{v.Id}:{context}"));
         }
@@ -221,7 +244,7 @@ public class VacanciesSection(
         rows.AddRange(Rows(actions, 3));
         var links = new List<BotButton> { new("📄 Описание", $"{Description}:{v.Id}:{context}") };
         if (SafeUrl(v.Url) is { } url)
-            links.Add(BotButton.Link("🔗 hh.ru", url));
+            links.Add(BotButton.Link($"🔗 {VacancySites.Get(v.Source).Title}", url));
         rows.Add(links);
         rows.Add([new BotButton("← К списку", $"{List}:{context}")]);
         return new BotMessage(CardText(v)) { Html = true, Rows = rows };
@@ -233,7 +256,7 @@ public class VacanciesSection(
         var pills = new[] { Status(v.Status), v.HiddenAt is null ? "" : "скрыта", v.VacancyArchived ? "в архиве" : "" };
         var meta = new[]
         {
-            v.Company, string.Join(", ", v.OtherRegions.Select(variant => variant.Region).Prepend(v.Area)
+            v.Source == VacancySites.Hh ? "" : VacancySites.Get(v.Source).Title, v.Company, string.Join(", ", v.OtherRegions.Select(variant => variant.Region).Prepend(v.Area)
                 .Where(region => !string.IsNullOrWhiteSpace(region)).Distinct()), Salary(v), v.WorkFormat,
             v.WorkExperience is { } exp ? $"опыт: {exp}" : "", $"балл {v.LlmScore ?? v.Score}",
             v.ResumeProfile is { } r ? $"резюме {r}" : "", v.SearchName is { Length: > 0 } s ? $"поиск {s}" : "", v.AppliedAt is { } at ? $"отклик {Date(at)}" : "",
@@ -261,7 +284,7 @@ public class VacanciesSection(
 
     private static string Join(IEnumerable<string?> parts) => string.Join(" · ", parts.Where(p => !string.IsNullOrWhiteSpace(p)));
 
-    // Описание вакансии — на экране вместо карточки, «← Назад» возвращает к ней (r — к карточке проверки). Длинное — обрезано, полностью — на hh.ru
+    // Описание вакансии — на экране вместо карточки, «← Назад» возвращает к ней (r — к карточке проверки). Длинное — обрезано, полностью — на сайте вакансии
     public async Task<BotResult> DescriptionAsync(string id, string back, CancellationToken ct)
     {
         if ((await vacancy.Handle(new GetVacancyQuery(id), ct)).Value is not VacancyDto v)
@@ -272,7 +295,7 @@ public class VacanciesSection(
             text.Append(E($"Стек: {string.Join(", ", v.Stack)}")).Append('\n');
         text.Append('\n').Append(E(Cut(string.IsNullOrWhiteSpace(v.Description) ? "описания нет" : v.Description, 3500)));
         if (v.Description.Length > 3500)
-            text.Append($"\n\nПолностью — {Link("на hh.ru", v.Url)}");
+            text.Append($"\n\nПолностью — {Link($"на {VacancySites.Get(v.Source).Title}", v.Url)}");
         var backData = back == "r" ? $"{BotTexts.ReviewCard}:{v.Id}" : $"{Card}:{v.Id}:{ListContext.Parse(back)}";
         return BotResults.Show(new BotMessage(text.ToString()) { Html = true, Rows = [[new BotButton("← Назад", backData)]] });
     }

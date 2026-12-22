@@ -130,6 +130,13 @@ public class JobApplication
         MoveTo(VacancyStatus.Skipped, $"{RepostReason} {sentVacancyId}", at);
     }
 
+    // Та же вакансия есть на hh.ru и ждёт отклика там: его отправит расширение (#32). «В очередь» вернёт вручную
+    public void SkipSameOnHh(string hhVacancyId, DateTimeOffset at)
+    {
+        EnsureNotRegionalDuplicate();
+        CloseWaiting($"эта же вакансия есть на hh.ru: {hhVacancyId}", at);
+    }
+
     // Пока отклик ждал, вакансия набрала больше откликов, чем разрешает правило поиска (#97). «В очередь» вернёт вручную
     public void SkipCrowded(string reason, DateTimeOffset at)
     {

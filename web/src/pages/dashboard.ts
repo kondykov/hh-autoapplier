@@ -12,7 +12,7 @@ import { COMPETITION_SLICES, competitionRows, delta, funnelRows, PERIODS, savedP
 export const AGGREGATORS: ChoiceOption<string>[] = [
   { value: "all", label: "Все" },
   { value: "hh", label: "hh.ru", color: "var(--src-hh)" },
-  { value: "hirify", label: "hirify", color: "var(--src-hirify)", disabled: true, title: "После подключения (#32)" },
+  { value: "habr", label: "Хабр Карьера", color: "var(--src-habr)" },
   { value: "getmatch", label: "getmatch", color: "var(--src-getmatch)", disabled: true, title: "После подключения (#32)" },
 ];
 const state: { period: number; source: string; competition: CompetitionSlice } = { period: savedPeriod(), source: "hh", competition: "atApply" };
@@ -23,13 +23,14 @@ const load = (period: number, source: string) => api<Dashboard>(scoped(`/api/das
 const showSystem = () => session.me?.role === "Admin" && !readOnly();
 
 export async function dashboard(): Promise<HTMLElement> {
-  const [first, system, searchList, chats, collect, stats, telegram] = await Promise.all([
+  const [first, system, searchList, chats, collect, stats, manual, telegram] = await Promise.all([
     load(state.period, state.source),
     showSystem() ? api<SystemDashboard>(`/api/dashboard/system?period=${state.period}`).catch(() => null) : null,
     api<Search[]>(scoped("/api/searches")).catch(() => [] as Search[]),
     api<Dialog[]>(scoped("/api/dialogs?take=200")).catch(() => [] as Dialog[]),
     api<CollectState>("/api/collect/status").catch(() => null),
     api<StatusStats>(scoped("/api/stats")).catch(() => ({} as StatusStats)),
+    api<StatusStats>(scoped("/api/stats?manual=true")).catch(() => ({} as StatusStats)),
     readOnly() ? null : api<Telegram>("/api/telegram").catch(() => null),
   ]);
   const root = el("div");
@@ -67,7 +68,7 @@ export async function dashboard(): Promise<HTMLElement> {
       PageHead("Дашборд", [synced, lastCollect, d.llm.limit ? `LLM сегодня ${d.llm.requests} из ${d.llm.limit}` : null].filter(Boolean).join(" · "),
         Segmented(PERIODS.map((p) => ({ value: p as number, label: `${p} дн` })), state.period, (p) => { state.period = p; savePeriod(p); void reload(); }, { label: "Период" })),
       Chips(AGGREGATORS, state.source, (s) => { state.source = s; void reload(); }, { label: "Агрегатор" }),
-      AttentionCard(attentionItems(stats, telegram, readOnly(), openDialogs, d.chats.externalLinksPending)),
+      AttentionCard(attentionItems(stats, telegram, readOnly(), openDialogs, d.chats.externalLinksPending, manual.Queued)),
       el("div", { className: "dash-body" },
         Stats([
           Stat({ value: t.collected, label: "собрано вакансий", ...delta(t.collected, t.prevCollected, d.period) }),

@@ -11,6 +11,7 @@ using HhAutoApplier.Infrastructure.Identity;
 using HhAutoApplier.Infrastructure.Links;
 using HhAutoApplier.Infrastructure.Llm;
 using HhAutoApplier.Infrastructure.Persistence;
+using HhAutoApplier.Infrastructure.Sources.Habr;
 using HhAutoApplier.Infrastructure.Sources.Hh;
 using HhAutoApplier.Infrastructure.Telegram;
 using HhAutoApplier.Infrastructure.WebPush;
@@ -63,6 +64,15 @@ public static class DependencyInjection
             services.AddHttpClient<HhWebSource>()
                 .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AutomaticDecompression = DecompressionMethods.All });
             services.AddTransient<IVacancySource>(sp => sp.GetRequiredService<HhWebSource>());
+        }
+
+        var habr = config.GetSection(HabrOptions.Section);
+        services.Configure<HabrOptions>(habr);
+        if (habr.GetValue("Enabled", true))
+        {
+            services.AddHttpClient<HabrSource>()
+                .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AutomaticDecompression = DecompressionMethods.All });
+            services.AddTransient<IVacancySource>(sp => sp.GetRequiredService<HabrSource>());
         }
 
         // LLM: OpenAI-совместимый провайдер (по умолчанию Groq) или ГигаЧат; без ключа IsConfigured = false

@@ -680,6 +680,10 @@ namespace HhAutoApplier.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.PrimitiveCollection<string[]>("Sources")
+                        .IsRequired()
+                        .HasColumnType("text[]");
+
                     b.Property<Guid?>("UserId")
                         .HasColumnType("uuid");
 
@@ -876,6 +880,11 @@ namespace HhAutoApplier.Infrastructure.Persistence.Migrations
                     b.Property<string>("SearchName")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
 
                     b.PrimitiveCollection<string[]>("Stack")
                         .IsRequired()

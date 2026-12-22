@@ -24,6 +24,9 @@ internal static class RegionalVacancyDuplicates
         // У чисто удалённых ключ прежний — он уже сохранён в базе (#143)
         if (vacancy.WorkFormat != Vacancy.RemoteWorkFormat)
             key = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes($"{key}\n{vacancy.WorkFormat}")));
+        // Другой сайт — другая группа: иначе вакансия Хабра закрыла бы собой отклик, который расширение отправит само (#32)
+        if (vacancy.Source != VacancySites.Hh)
+            key = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes($"{key}\n{vacancy.Source}")));
         var original = db.ChangeTracker.Entries<JobApplication>()
             .Select(entry => entry.Entity)
             .FirstOrDefault(candidate => candidate.UserId == application.UserId && candidate.VacancyId != vacancy.Id
@@ -33,7 +36,7 @@ internal static class RegionalVacancyDuplicates
         original ??= await db.JobApplications.Include(candidate => candidate.Vacancy).Where(candidate => candidate.UserId == application.UserId
                 && candidate.VacancyId != vacancy.Id && candidate.RegionalGroupKey == null
                 && candidate.DuplicateOfVacancyId == null && candidate.Status != VacancyStatus.New
-                && !candidate.Vacancy.Imported && candidate.Vacancy.WorkFormat == vacancy.WorkFormat
+                && !candidate.Vacancy.Imported && candidate.Vacancy.Source == vacancy.Source && candidate.Vacancy.WorkFormat == vacancy.WorkFormat
                 && candidate.Vacancy.Area != "" && candidate.Vacancy.Area.Trim() != ""
                 && candidate.Vacancy.Company == vacancy.Company && candidate.Vacancy.Title == vacancy.Title
                 && candidate.Vacancy.Description == vacancy.Description && candidate.Vacancy.SalaryFrom == vacancy.SalaryFrom

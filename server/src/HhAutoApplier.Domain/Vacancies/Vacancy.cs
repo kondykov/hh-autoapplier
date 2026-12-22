@@ -12,7 +12,16 @@ public class Vacancy
     {
     }
 
+    // У hh.ru — номер вакансии, у других сайтов — с приставкой: habr-1000169343 (VacancySites.VacancyId)
     public string Id { get; private set; } = "";
+
+    // Сайт вакансии (#32): ключ из VacancySites
+    public string Source { get; private set; } = VacancySites.Hh;
+
+    public VacancySite Site => VacancySites.Get(Source);
+
+    // Номер вакансии на её сайте
+    public string ExternalId => Source == VacancySites.Hh ? Id : Id[(Source.Length + 1)..];
 
     public string Title { get; private set; } = "";
 
@@ -96,15 +105,22 @@ public class Vacancy
         var other => other,
     };
 
-    public static Vacancy Create(string id, string title, string url, string searchName, DateTimeOffset collectedAt, bool imported = false)
+    public static Vacancy Create(string id, string title, string url, string searchName, DateTimeOffset collectedAt, bool imported = false,
+        string source = VacancySites.Hh)
     {
         if (string.IsNullOrWhiteSpace(id)) throw new DomainException("У вакансии нет идентификатора");
+
+        var site = VacancySites.Get(source);
+        // Номера разных сайтов могут совпасть: приставка не даёт чужой карточке занять вакансию hh.ru
+        if (source != VacancySites.Hh && !(id.StartsWith(source + "-", StringComparison.Ordinal) && id.Length > source.Length + 1))
+            throw new DomainException($"Id вакансии {id} не от сайта {site.Title}");
 
         return new Vacancy
         {
             Id = id,
+            Source = source,
             Title = title.Trim(),
-            Url = SafeUrl(id, url),
+            Url = SafeUrl(site, source == VacancySites.Hh ? id : id[(source.Length + 1)..], url),
             SearchName = searchName,
             CollectedAt = collectedAt,
             LastSeenAt = collectedAt,
@@ -162,14 +178,10 @@ public class Vacancy
 
     public void MarkArchiveChecked(DateTimeOffset at) => ArchiveCheckedAt = at;
 
-    // Ссылка открывается на страницах backend и в расширении: только https на hh.ru, иначе — стандартная страница вакансии
+    // Ссылка открывается на страницах backend и в расширении: только https на сайт вакансии, иначе — стандартная страница вакансии
     // (javascript: и чужие сайты из импорта не проходят)
-    private static string SafeUrl(string id, string? url)
-    {
-        var hh = Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps
-                 && (uri.Host == "hh.ru" || uri.Host.EndsWith(".hh.ru", StringComparison.Ordinal));
-        return hh ? uri!.ToString() : $"https://hh.ru/vacancy/{Uri.EscapeDataString(id)}";
-    }
+    private static string SafeUrl(VacancySite site, string externalId, string? url) =>
+        Uri.TryCreate(url, UriKind.Absolute, out var uri) && site.Owns(uri) ? uri.ToString() : site.Page(externalId);
 
     // Данные карточки: с выдачи источника или из импорта
     public void UpdateCard(string? company, string? area, Salary? salary, string? workFormat, bool? hasTest, DateTimeOffset? publishedAt)

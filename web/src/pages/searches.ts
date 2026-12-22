@@ -1,7 +1,7 @@
 // Поиски: сервер собирает вакансии по включённым поискам и отбирает по правилам
 import { api, del, put } from "../api/http";
 import type { Search } from "../api/types";
-import { lines } from "../format";
+import { lines, SOURCES } from "../format";
 import { act, app, readOnly, scoped } from "../state";
 import { Button, Confirm, el, Field, Form, FormGrid, PageHead, Toolbar, type Child } from "@hh-autoapplier/ui";
 
@@ -34,6 +34,9 @@ function searchForm(s: Search | null): HTMLFormElement {
     skipWithTest: el("input", { type: "checkbox", checked: !!r.skipWithTest }),
     skipReview: el("input", { type: "checkbox", checked: !!r.skipReview }),
   };
+  // Сайты, где искать (#32). Новый поиск — только hh.ru
+  const sources = Object.entries(SOURCES).map(([key, { name }]) => ({ key, name,
+    input: el("input", { type: "checkbox", checked: (s?.sources ?? ["hh"]).includes(key), disabled: readOnly() }) }));
   if (readOnly()) Object.values(inputs).forEach((i) => (i.disabled = true));
 
   const save = Button(s ? "Сохранить" : "Добавить", { kind: "primary", type: "submit" });
@@ -45,6 +48,7 @@ function searchForm(s: Search | null): HTMLFormElement {
   return Form({ submit: save, onSubmit: () => act(() => put<Search>("/api/searches", {
     name: inputs.name.value.trim(), query: inputs.query.value.trim(), area: inputs.area.value.trim() || null,
     extraParams: inputs.extraParams.value.trim() || null, enabled: inputs.enabled.checked,
+    sources: sources.filter((x) => x.input.checked).map((x) => x.key),
     rules: {
       includeKeywords: lines(inputs.includeKeywords.value), excludeKeywords: lines(inputs.excludeKeywords.value), levelKeywords: lines(inputs.levelKeywords.value),
       allowedFormats: lines(inputs.allowedFormats.value), minSalaryRub: inputs.minSalaryRub.value ? Number(inputs.minSalaryRub.value) : null,
@@ -55,7 +59,8 @@ function searchForm(s: Search | null): HTMLFormElement {
   }), (saved) => { void app.render(); return `Поиск «${saved.name}» сохранён`; }) },
   el("h2", { textContent: s ? s.name : "Новый поиск" }),
   FormGrid(
-    Field("Название", inputs.name), Field("Запрос", inputs.query), Field("Регион (area)", inputs.area), Field("Доп. параметры", inputs.extraParams),
+    Field("Название", inputs.name), Field("Запрос", inputs.query), Field("Регион hh.ru (area)", inputs.area), Field("Доп. параметры hh.ru", inputs.extraParams),
+    sources.map((x) => Field(`Сайт: ${x.name}`, x.input)),
     Field("Включён", inputs.enabled), Field("Нужные слова", inputs.includeKeywords), Field("Исключить слова", inputs.excludeKeywords), Field("Слова уровня (в названии)", inputs.levelKeywords),
     Field("Форматы работы", inputs.allowedFormats), Field("Зарплата от, ₽", inputs.minSalaryRub), Field("Откликов не больше", inputs.maxResponses), Field("Мин. балл", inputs.minScore),
     Field("Только с зарплатой", inputs.requireSalary), Field("Пропускать с тестом", inputs.skipWithTest), Field("Без ручной проверки", inputs.skipReview)),

@@ -11,9 +11,6 @@ namespace HhAutoApplier.Application.Queries.Dashboard;
 public class GetDashboardQueryHandler(IAppDbContext db, ICurrentUser current, IOptions<LlmOptions> options, TimeProvider clock)
     : IQueryHandler<GetDashboardQuery, GetDashboardResult>
 {
-    // Агрегатор вакансии (#32): пока поля источника нет, все отклики — с hh. Со вторым источником — поле вакансии в выборке
-    public const string HhSource = "hh";
-
     public async Task<GetDashboardResult> Handle(GetDashboardQuery query, CancellationToken ct = default)
     {
         if (!DashboardMath.Periods.Contains(query.Period))
@@ -30,7 +27,7 @@ public class GetDashboardQueryHandler(IAppDbContext db, ICurrentUser current, IO
         var rows = await db.JobApplications.AsNoTracking()
             .Where(a => a.UserId == owner && a.DuplicateOfVacancyId == null && (a.CreatedAt >= prevFrom || a.AppliedAt != null))
             .Select(a => new DashboardRow(a.CreatedAt, a.Status, a.StatusReason, a.LlmScore, a.AppliedAt,
-                a.Search != null ? a.Search.Name : a.Vacancy.SearchName, HhSource, a.History,
+                a.Search != null ? a.Search.Name : a.Vacancy.SearchName, a.Vacancy.Source, a.History,
                 a.Vacancy.ResponsesAtCollect, a.ResponsesAtApply))
             .ToListAsync(ct);
 
