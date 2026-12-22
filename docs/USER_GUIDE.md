@@ -55,7 +55,7 @@ npm install          # в корне репозитория
 npm run build        # extensions/hh/dist
 ```
 
-Без сборки: скачайте `hh-autoapplier-<версия>.zip` из [релиза «Расширение …»](https://github.com/kondykov/hh-autoapplier/releases?q=ext-v&expanded=true) (Latest на GitHub — это сервер, zip там нет) и распакуйте — это та же папка `dist` (`extensions/hh/dist`) с письмом по умолчанию. При обновлении распакуйте новую версию в ту же папку и нажмите «Обновить» на `chrome://extensions`.
+Без сборки: скачайте `hh-autoapplier-<версия>.zip` из [релиза «Расширение …»](https://github.com/kondykov/hh-autoapplier/releases?q=ext-v&expanded=true) (Latest на GitHub — это сервер, zip там нет) и распакуйте — это та же папка `dist` (`extensions/hh/dist`) с письмом по умолчанию. При обновлении распакуйте новую версию в ту же папку и нажмите «Обновить» на `chrome://extensions`, затем обновите вкладки hh.ru. Если забыли, боковая панель сама скажет, что Chrome выполняет прежнюю версию, и предложит «Перезапустить расширение».
 
 Загрузите папку `extensions/hh/dist` в Chrome: `chrome://extensions` → «Режим разработчика» → «Загрузить распакованное». Или запустите тестовый браузер с расширением: `node extensions/hh/scripts/dev-browser.mjs`. Войдите в hh.ru в этом браузере.
 

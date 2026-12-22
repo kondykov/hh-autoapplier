@@ -60,6 +60,8 @@ export interface ServerQueue {
 
 export interface PanelState {
   version: string;
+  // Версия, которую ещё выполняет Chrome, если файлы расширения уже заменили на другую (#226)
+  outdated?: string;
   mode: PanelMode;
   page: PageKind;
   // Короткое имя страницы для шапки: «Выдача», «Вакансия», «Чаты»
@@ -118,6 +120,8 @@ export type PanelCommand =
   | { kind: "rejects.auto" }
   | { kind: "mode"; mode: PanelMode }
   | { kind: "options.open" }
+  // Перезапустить расширение: файлы новее того, что выполняет Chrome
+  | { kind: "extension.reload" }
   | { kind: "site.open" };
 
 // Разделы панели в порядке показа
