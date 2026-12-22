@@ -1,8 +1,31 @@
 import { wait } from "../core/delays";
-import { SELECTORS } from "../core/selectors";
+import { visibleText } from "../apply/response-scope";
+import { SELECTORS, TEXT_MARKERS } from "../core/selectors";
+import { qs, qsa } from "../dom/query";
 
-export const isCaptchaVisible = (root: ParentNode = document): boolean =>
-  root.querySelector(SELECTORS.captcha) !== null;
+const isDrawn = (el: Element) => {
+  for (let node: Element | null = el; node; node = node.parentElement) {
+    const { display, visibility } = getComputedStyle(node);
+    if (display === "none" || visibility === "hidden" || node.hasAttribute("hidden")) return false;
+  }
+  return true;
+};
+
+// Окно с заданием занимает место на экране; невидимая проверка (значок reCAPTCHA) человека не ждёт
+function isTaskFrame(frame: Element): boolean {
+  if (frame.closest(SELECTORS.captchaBadge) || !isDrawn(frame)) return false;
+  if (frame.closest(SELECTORS.dialog)) return true;
+  const { width, height, bottom } = frame.getBoundingClientRect();
+  return width >= 200 && height >= 60 && bottom > 0;
+}
+
+// Капча, которую должен решить человек (#203): поле hh.ru, страница /captcha, окно «Пройдите капчу», SmartCaptcha или reCAPTCHA в iframe.
+// Текст ищется только в открытом окне: те же слова есть в словаре внутри страниц hh.ru и бывают в описаниях
+export const isCaptchaVisible = (): boolean =>
+  qs(SELECTORS.captcha) !== null ||
+  /\/(?:show)?captcha(?:\/|$)/i.test(location.pathname) ||
+  qsa(SELECTORS.captchaFrame).some(isTaskFrame) ||
+  qsa(SELECTORS.dialog).some((dialog) => isDrawn(dialog) && TEXT_MARKERS.captcha.test(visibleText(dialog)));
 
 // Следит за капчей, пока она на странице; останавливает очередь до её решения человеком
 export class CaptchaGuard {

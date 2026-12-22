@@ -4,13 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>hh-autoapplier</title>
+  <!-- Полоса окна приложения (PWA) — цвет фона темы, --bg в tokens.css; выбранную вручную тему ставит theme.ts -->
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f6f8fa">
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0d1117">
   <link rel="manifest" href="/manifest.webmanifest">
   <!-- Логотип (вариант A логотипа бота, #120): «hh=#» -->
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230d1117'/%3E%3Ctext x='16' y='21' font-family='Consolas,monospace' font-size='12' font-weight='700' text-anchor='middle' fill='%23e6edf3'%3Ehh%3Ctspan fill='%23f0a3a8'%3E=%23%3C/tspan%3E%3C/text%3E%3C/svg%3E">
-  <script>
-    // Тема (#120): system | dark | light, выбор в localStorage; до отрисовки, чтобы не мигало
-    try { const t = localStorage.getItem("theme"); if (t === "dark" || t === "light") document.documentElement.dataset.theme = t; } catch {}
-  </script>
+  <!-- До стилей и отрисовки; не встроен в страницу из-за CSP (#172) -->
+  <script src="/theme.js"></script>
   <!-- Шаблон (#130): web/scripts/build.mjs подставляет файлы сборки с отпечатком в имени (app.[hash].css / .js) — новая сборка
        меняет имена, и браузер берёт новые файлы без сброса кэша. Стили — UI kit (packages/ui) и каркас (app.css) одним файлом -->
   <link rel="stylesheet" href="{{css}}">
@@ -41,6 +42,7 @@
   </form>
 
   <div class="bar" id="statusbar"><span id="status" role="status"></span></div>
+  <div id="stale" role="status"></div>
   <section id="view"></section>
 </main>
 

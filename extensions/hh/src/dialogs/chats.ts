@@ -14,6 +14,15 @@ export interface DialogChat {
   text: string;
   at: string;
   fromEmployer: boolean;
+  // Переписка чата от старых к новым (#187); нет — не запрашивалась или не получена
+  history?: ChatHistoryMessage[];
+}
+
+export interface ChatHistoryMessage {
+  messageId: number;
+  text: string;
+  at: string;
+  fromEmployer: boolean;
 }
 
 export interface ChatsPage {
@@ -31,11 +40,19 @@ export interface WritePossibility {
   reason: string | null;
 }
 
+export interface ChatState {
+  write: WritePossibility;
+  history: ChatHistoryMessage[];
+}
+
 interface RawMessage {
   id?: number;
   creationTime?: string;
   text?: string;
   participantId?: string;
+  // SIMPLE, WIDGET, ADDRESS…; служебные — SYSTEM, PARTICIPANT_JOINED, PARTICIPANT_LEFT
+  type?: string;
+  hidden?: boolean;
   workflowTransition?: { applicantState?: string | null } | null;
 }
 
@@ -91,6 +108,24 @@ export function parseWritePossibility(json: unknown): WritePossibility {
   return { canWrite: false, reason: wp?.writeDisabledReasons?.[0] ?? (name || "нет данных о переписке") };
 }
 
+// Сервер хранит столько же (EmployerMessage.MaxText)
+const MAX_HISTORY_TEXT = 4000;
+
+const SERVICE_MESSAGES = new Set(["SYSTEM", "PARTICIPANT_JOINED", "PARTICIPANT_LEFT"]);
+
+// Сообщения из chat_data (проверено вживую 2026-12-22): отдельного запроса переписки у hh.ru нет, в ответе — последние 20.
+// Автор — по participantId: сообщения бота работодателя тоже от работодателя
+export function parseHistory(json: unknown): ChatHistoryMessage[] {
+  const chat = (json as { chat?: { currentParticipantId?: string; messages?: { items?: RawMessage[] } } } | null)?.chat;
+  const me = chat?.currentParticipantId;
+  // Без своего id не отличить свои сообщения от чужих
+  if (!me) return [];
+  return (chat.messages?.items ?? []).flatMap((m) =>
+    typeof m.id === "number" && m.creationTime && m.text?.trim() && !m.hidden && !SERVICE_MESSAGES.has(m.type ?? "")
+      ? [{ messageId: m.id, text: m.text.slice(0, MAX_HISTORY_TEXT), at: m.creationTime, fromEmployer: m.participantId !== me }]
+      : []);
+}
+
 const REASONS: Record<string, string> = {
   WITHOUT_INVITATION: "работодатель отклонил отклик — переписка только после приглашения",
   DISABLED_BY_EMPLOYER: "работодатель закрыл переписку",
@@ -98,11 +133,17 @@ const REASONS: Record<string, string> = {
 
 export const describeWriteReason = (reason: string | null): string => (reason && REASONS[reason]) || reason || "писать нельзя";
 
+// Переписка запрашивается отдельно для каждого чата: не больше стольких за синхронизацию, начиная с новых
+export const MAX_HISTORIES = 20;
+
+// Нужна для черновика ответа (#187): последним написал работодатель и это не отказ
+export const needsHistory = (chat: DialogChat) => chat.fromEmployer && chat.state !== "DISCARD";
+
 export type JsonFetch = (url: string) => Promise<unknown>;
 
 // В расширении — fetch со страницы hh.ru с её cookie
 export const pageFetch: JsonFetch = async (url) => {
-  const res = await fetch(url, { credentials: "include" });
+  const res = await fetch(url, { credentials: "include", headers: { Accept: "application/json" } });
   if (!res.ok) throw new Error(`hh.ru ответил ${res.status}`);
   return res.json();
 };
@@ -132,7 +173,23 @@ export class ChatSource {
   }
 
   async writePossibility(chatId: number): Promise<WritePossibility> {
+    return parseWritePossibility(await this.chatData(chatId));
+  }
+
+  // Последние сообщения чата; GET не помечает их прочитанными
+  async history(chatId: number): Promise<ChatHistoryMessage[]> {
+    return parseHistory(await this.chatData(chatId));
+  }
+
+  // Можно ли писать и последние сообщения — перед отправкой ответа и после неё (#48). Вкладка новая: id соискателя — из списка чатов
+  async state(chatId: number): Promise<ChatState> {
+    this.applicantId ??= parseChats(await this.get(`${CHATIK}/chats?do_not_track_session_events=true`)).applicantId;
+    const data = await this.chatData(chatId);
+    return { write: parseWritePossibility(data), history: parseHistory(data) };
+  }
+
+  private chatData(chatId: number): Promise<unknown> {
     const applicant = this.applicantId ? `&applicantId=${encodeURIComponent(this.applicantId)}` : "";
-    return parseWritePossibility(await this.get(`${CHATIK}/chat_data?chatId=${chatId}${applicant}&do_not_track_session_events=true`));
+    return this.get(`${CHATIK}/chat_data?chatId=${chatId}${applicant}&do_not_track_session_events=true`);
   }
 }

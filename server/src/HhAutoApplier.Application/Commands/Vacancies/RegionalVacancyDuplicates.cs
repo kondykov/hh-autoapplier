@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using HhAutoApplier.Application.Abstractions;
 using HhAutoApplier.Domain.Applications;
@@ -7,17 +8,22 @@ using Microsoft.EntityFrameworkCore;
 
 namespace HhAutoApplier.Application.Commands.Vacancies;
 
-// Группируем только подтверждённые удалённые карточки: снэпшот выдачи расширения не содержит полного описания.
+// Одна вакансия в разных городах — один отклик: первый найденный, остальные города видны в карточке (#143, #158).
+// Группируем только подтверждённые карточки с удалёнкой или гибридом: снэпшот выдачи расширения не содержит полного описания.
 internal static class RegionalVacancyDuplicates
 {
     public static async Task<bool> GroupAsync(IAppDbContext db, JobApplication application, DateTimeOffset now, CancellationToken ct)
     {
         var vacancy = application.Vacancy;
-        if (!vacancy.CanGroupRemote())
+        if (!vacancy.CanGroupRegions())
             return false;
 
         var key = Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(
             new { vacancy.Company, vacancy.Title, vacancy.Description, vacancy.SalaryFrom, vacancy.SalaryTo, vacancy.SalaryCurrency })));
+        // Формат — часть ключа: гибрид, отсеянный правилом формата, не должен закрыть собой удалённую вакансию.
+        // У чисто удалённых ключ прежний — он уже сохранён в базе (#143)
+        if (vacancy.WorkFormat != Vacancy.RemoteWorkFormat)
+            key = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes($"{key}\n{vacancy.WorkFormat}")));
         var original = db.ChangeTracker.Entries<JobApplication>()
             .Select(entry => entry.Entity)
             .FirstOrDefault(candidate => candidate.UserId == application.UserId && candidate.VacancyId != vacancy.Id
@@ -27,7 +33,7 @@ internal static class RegionalVacancyDuplicates
         original ??= await db.JobApplications.Include(candidate => candidate.Vacancy).Where(candidate => candidate.UserId == application.UserId
                 && candidate.VacancyId != vacancy.Id && candidate.RegionalGroupKey == null
                 && candidate.DuplicateOfVacancyId == null && candidate.Status != VacancyStatus.New
-                && !candidate.Vacancy.Imported && candidate.Vacancy.WorkFormat == Vacancy.RemoteWorkFormat
+                && !candidate.Vacancy.Imported && candidate.Vacancy.WorkFormat == vacancy.WorkFormat
                 && candidate.Vacancy.Area != "" && candidate.Vacancy.Area.Trim() != ""
                 && candidate.Vacancy.Company == vacancy.Company && candidate.Vacancy.Title == vacancy.Title
                 && candidate.Vacancy.Description == vacancy.Description && candidate.Vacancy.SalaryFrom == vacancy.SalaryFrom

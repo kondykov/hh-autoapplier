@@ -39,6 +39,22 @@ public record DialogChat
 
     // Последнее сообщение — от работодателя (false — от пользователя)
     public bool FromEmployer { get; init; }
+
+    // Переписка чата, известная расширению (#187). Необязательное поле: прежние расширения шлют только последнее сообщение
+    [MaxLength(100)]
+    public IReadOnlyList<DialogChatMessage>? History { get; init; }
+}
+
+public record DialogChatMessage
+{
+    public long MessageId { get; init; }
+
+    [MaxLength(10000)]
+    public string Text { get; init; } = "";
+
+    public DateTimeOffset At { get; init; }
+
+    public bool FromEmployer { get; init; }
 }
 
 // На .NET 11: public union ImportDialogsResult(ImportDialogsResultDto, ConflictError);

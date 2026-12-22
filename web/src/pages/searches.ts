@@ -28,6 +28,7 @@ function searchForm(s: Search | null): HTMLFormElement {
     levelKeywords: el("input", { value: (r.levelKeywords ?? []).join(", "), placeholder: "junior, младший", title: "Ищутся только в названии. Отсев — только без опыта или при стажировке, иначе решает LLM" }),
     allowedFormats: el("input", { value: (r.allowedFormats ?? []).join(", "), placeholder: "Удалённо, Гибрид" }),
     minSalaryRub: el("input", { type: "number", value: r.minSalaryRub ?? "" }),
+    maxResponses: el("input", { type: "number", min: "1", value: r.maxResponses ?? "", placeholder: "без ограничения", title: "Вакансии, набравшие больше откликов, отсеиваются и уходят из очереди; одобренные вами остаются" }),
     minScore: el("input", { type: "number", value: r.minScore ?? 0 }),
     requireSalary: el("input", { type: "checkbox", checked: !!r.requireSalary }),
     skipWithTest: el("input", { type: "checkbox", checked: !!r.skipWithTest }),
@@ -38,7 +39,7 @@ function searchForm(s: Search | null): HTMLFormElement {
   const save = Button(s ? "Сохранить" : "Добавить", { kind: "primary", type: "submit" });
   const remove = s ? Button("Удалить", { kind: "danger", onClick: async () => {
     if (await Confirm({ title: `Удалить поиск «${s.name}»?`, text: "Сбор по нему прекратится, правила пропадут. Собранные вакансии останутся. Вернуть нельзя.", confirm: "Удалить", kind: "danger" }))
-      return act(() => del(`/api/searches/${s.id}`), () => { app.render(); return `Поиск «${s.name}» удалён`; });
+      return act(() => del(`/api/searches/${s.id}`), () => { void app.render(); return `Поиск «${s.name}» удалён`; });
   } }) : null;
 
   return Form({ submit: save, onSubmit: () => act(() => put<Search>("/api/searches", {
@@ -47,15 +48,16 @@ function searchForm(s: Search | null): HTMLFormElement {
     rules: {
       includeKeywords: lines(inputs.includeKeywords.value), excludeKeywords: lines(inputs.excludeKeywords.value), levelKeywords: lines(inputs.levelKeywords.value),
       allowedFormats: lines(inputs.allowedFormats.value), minSalaryRub: inputs.minSalaryRub.value ? Number(inputs.minSalaryRub.value) : null,
+      maxResponses: inputs.maxResponses.value ? Number(inputs.maxResponses.value) : null,
       minScore: Number(inputs.minScore.value || 0), requireSalary: inputs.requireSalary.checked,
       skipWithTest: inputs.skipWithTest.checked, skipReview: inputs.skipReview.checked,
     },
-  }), (saved) => { app.render(); return `Поиск «${saved.name}» сохранён`; }) },
+  }), (saved) => { void app.render(); return `Поиск «${saved.name}» сохранён`; }) },
   el("h2", { textContent: s ? s.name : "Новый поиск" }),
   FormGrid(
     Field("Название", inputs.name), Field("Запрос", inputs.query), Field("Регион (area)", inputs.area), Field("Доп. параметры", inputs.extraParams),
     Field("Включён", inputs.enabled), Field("Нужные слова", inputs.includeKeywords), Field("Исключить слова", inputs.excludeKeywords), Field("Слова уровня (в названии)", inputs.levelKeywords),
-    Field("Форматы работы", inputs.allowedFormats), Field("Зарплата от, ₽", inputs.minSalaryRub), Field("Мин. балл", inputs.minScore),
+    Field("Форматы работы", inputs.allowedFormats), Field("Зарплата от, ₽", inputs.minSalaryRub), Field("Откликов не больше", inputs.maxResponses), Field("Мин. балл", inputs.minScore),
     Field("Только с зарплатой", inputs.requireSalary), Field("Пропускать с тестом", inputs.skipWithTest), Field("Без ручной проверки", inputs.skipReview)),
   readOnly() ? null : Toolbar([save, remove], { after: true }));
 }

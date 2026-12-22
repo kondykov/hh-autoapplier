@@ -8,6 +8,8 @@ export interface ApiRequest {
   body?: unknown;
   // Фоновая проверка (индикатор связи в панели, #123): без разрешения на адрес не открывать страницу настроек
   quiet?: boolean;
+  // Проверка связи на странице настроек (#193): введённые, но не сохранённые адрес и токен. От страниц hh.ru не принимается
+  server?: ServerSettings;
 }
 
 // status 0 — сервер не ответил (недоступен, таймаут, неверный адрес).
@@ -33,6 +35,10 @@ export function serverOriginPattern(url: string): string | null {
 export const isApiRequest = (message: unknown): message is ApiRequest =>
   typeof message === "object" && message !== null && (message as ApiRequest).type === "hh-api"
   && typeof (message as ApiRequest).path === "string" && (message as ApiRequest).path.startsWith("/");
+
+// Куда идёт запрос: свой адрес может передать только страница самого расширения, content script работает с сохранённым
+export const serverFor = (request: ApiRequest, saved: ServerSettings, fromExtensionPage: boolean): ServerSettings =>
+  fromExtensionPage && request.server ? request.server : saved;
 
 const TIMEOUT_MS = 15000;
 

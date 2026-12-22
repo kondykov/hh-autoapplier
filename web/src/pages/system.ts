@@ -47,9 +47,9 @@ function collectionCard(): HTMLElement {
 
   const button = Button("Собрать вакансии", { kind: "primary", disabled: true, onClick: async () => {
     await act(() => post("/api/collect/start"), "Сбор запущен");
-    refresh();
+    void refresh();
   } });
-  refresh();
+  void refresh();
 
   return Card({ title: "Сбор вакансий" },
     el("p", { className: "muted", textContent: "Идёт сам раз в час. Запущенный сбор продолжается на сервере, страницу можно обновлять и закрывать." }),
@@ -81,9 +81,9 @@ export async function system(): Promise<Child> {
     // Блокировка обратима — сразу, с «Отменить» в тосте
     const block = Button(u.blocked ? "Разблокировать" : "Заблокировать", { kind: u.blocked ? null : "danger", disabled: self,
       onClick: () => undoable(() => put(`/api/users/${u.id}/blocked`, { blocked: !u.blocked }), {
-        done: () => { app.render(); return `${u.email}: ${u.blocked ? "разблокирован" : "заблокирован"}`; },
+        done: () => { void app.render(); return `${u.email}: ${u.blocked ? "разблокирован" : "заблокирован"}`; },
         undo: () => put(`/api/users/${u.id}/blocked`, { blocked: u.blocked }),
-        undone: `${u.email}: ${u.blocked ? "снова заблокирован" : "снова разблокирован"}`, onUndone: () => { app.render(); } }) });
+        undone: `${u.email}: ${u.blocked ? "снова заблокирован" : "снова разблокирован"}`, onUndone: () => { void app.render(); } }) });
     const reset = Button("Задать пароль", { onClick: async () => {
       const field = el("input", { type: "password", required: true, minLength: 10, autocomplete: "new-password", "aria-label": "Новый пароль (не короче 10 символов)" });
       if (await Confirm({ title: `Пароль для ${u.email}`, text: "Старый пароль перестанет работать.", confirm: "Задать", field }))
@@ -97,7 +97,7 @@ export async function system(): Promise<Child> {
   const newRole = el("select", { "aria-label": "Роль" }, options(ROLES));
   const create = Button("Создать", { kind: "primary", type: "submit" });
   const createForm = Form({ className: "bar", submit: create, onSubmit: () => act(() => post("/api/users", { email: email.value.trim(), password: password.value, role: newRole.value }),
-    () => { app.render(); app.loadUsers(); return `Пользователь ${email.value.trim()} создан`; }) }, email, password, newRole, create);
+    () => { void app.render(); void app.loadUsers(); return `Пользователь ${email.value.trim()} создан`; }) }, email, password, newRole, create);
 
   return [
     el("h1", { textContent: "Система" }),

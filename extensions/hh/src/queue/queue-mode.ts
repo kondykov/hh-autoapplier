@@ -13,6 +13,13 @@ export interface QueueItem {
   letter?: string;
   // Ответы LLM на анкету работодателя; есть — конвейер заполнит анкету вместо пропуска
   answers?: QuestionAnswer[];
+  // Откликов на вакансию перед своим (#148): прочитано до «Отправить» и хранится с вакансией — hh.ru после отправки
+  // загружает новую страницу, и исход сообщает уже она (#169)
+  responses?: number;
+  // На сервере несколько резюме: какое отправит hh.ru без формы, неизвестно (#201)
+  resumeChoice?: boolean;
+  // Открытие страницы само отправляет отклик (#201): письмо прикладывается вдогонку
+  quick?: boolean;
 }
 
 export type VacancyStatus = "Applied" | "Skipped" | "Failed";
@@ -65,6 +72,19 @@ export const VACANCY_ARCHIVED = "вакансия в архиве";
 // И для закрытой hh.ru вакансии (JobApplication.VacancyUnavailable), #99
 export const VACANCY_UNAVAILABLE = "вакансия недоступна";
 
+// Отклик ведёт на сайт работодателя (JobApplication.ExternalResponse), #94
+export const EXTERNAL_RESPONSE = "отклик только на сайте работодателя";
+
+// hh.ru отправляет отклик сразу при открытии и сам выбирает резюме (#201)
+export const QUICK_RESPONSE = "hh.ru отправляет отклик без формы и сам выбирает резюме — откликнуться вручную";
+
+// Страница работодателя вместо вакансии или формы: лидогенерация на hh.ru (/article/…, /vrsurvey/…; проверено 2026-12-22) или чужой сайт.
+// Вход, капча и блокировка сюда не входят. То же правило на сервере — HhPageParser.IsEmployerPage
+export function isEmployerPage(url: string): boolean {
+  const { hostname, pathname } = new URL(url);
+  return !(hostname === "hh.ru" || hostname.endsWith(".hh.ru")) || /^\/(article|vrsurvey)\//.test(pathname);
+}
+
 // Исход конвейера → статус на сервере. null — серверу ничего не сообщаем (пробный прогон, ручное вмешательство)
 export function toStatusReport(result: ApplyResult): StatusReport | null {
   switch (result) {
@@ -83,6 +103,10 @@ export function toStatusReport(result: ApplyResult): StatusReport | null {
       return { status: "Skipped", reason: VACANCY_ARCHIVED };
     case "unavailable":
       return { status: "Skipped", reason: VACANCY_UNAVAILABLE };
+    case "external":
+      return { status: "Skipped", reason: EXTERNAL_RESPONSE };
+    case "quick":
+      return { status: "Skipped", reason: QUICK_RESPONSE };
     case "limit":
     case "disabled":
     case "dry_run":

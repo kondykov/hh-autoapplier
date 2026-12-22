@@ -53,6 +53,21 @@ interface AnswerField {
   value: () => string[];
 }
 
+// Поле своего текста к варианту (#202): видно, пока вариант выбран
+function ownTextField(q: Question, id: string) {
+  const prefix = `${q.ownOption}: `;
+  const written = q.ownOption ? q.answer.find((a) => !q.options.includes(a) && a.startsWith(prefix)) : undefined;
+  const input = el("textarea", { id: `${id}-own`, value: written?.slice(prefix.length) ?? "", disabled: readOnly(),
+    placeholder: "Свой текст: без него ответ не примется", "aria-label": `${q.question}: ${q.ownOption}` });
+  return {
+    input,
+    chosen: written !== undefined,
+    show: (on: boolean) => { input.hidden = !on; },
+    // Без текста уходит один вариант — сервер отклонит его с объяснением
+    answer: () => (input.value.trim() ? prefix + input.value.trim().replace(/\s+/g, " ") : q.ownOption!),
+  };
+}
+
 // Поле ответа на вопрос анкеты
 function answerField(v: Vacancy, q: Question, i: number): AnswerField | null {
   const id = `answer-${v.id}-${i}`;
@@ -64,12 +79,31 @@ function answerField(v: Vacancy, q: Question, i: number): AnswerField | null {
   if (q.type === "Radio") {
     const select = el("select", { id, disabled: readOnly(), "aria-label": q.question }, options([["", "— не выбрано —"], ...q.options.map((o): [string, string] => [o, o])]));
     select.value = q.options.includes(q.answer[0]) ? q.answer[0] : "";
+    if (q.ownOption) {
+      const own = ownTextField(q, id);
+      if (own.chosen) select.value = q.ownOption;
+      const isOwn = () => select.value === q.ownOption;
+      own.show(isOwn());
+      select.addEventListener("change", () => own.show(isOwn()));
+      return { label, node: el("div", {}, select, own.input), inputs: [select, own.input],
+        value: () => (isOwn() ? [own.answer()] : select.value ? [select.value] : []) };
+    }
     return { label, node: select, inputs: [select], value: () => (select.value ? [select.value] : []) };
   }
   if (q.type === "Checkbox") {
     const boxes = q.options.map((o, k) => el("input", { type: "checkbox", id: `${id}-${k}`, value: o, checked: q.answer.includes(o), disabled: readOnly() }));
     const node = el("div", { role: "group", "aria-label": q.question },
       boxes.map((b) => el("div", {}, b, " ", el("label", { for: b.id, textContent: b.value }))));
+    const ownBox = q.ownOption ? boxes.find((b) => b.value === q.ownOption) : undefined;
+    if (ownBox) {
+      const own = ownTextField(q, id);
+      if (own.chosen) ownBox.checked = true;
+      own.show(ownBox.checked);
+      ownBox.addEventListener("change", () => own.show(ownBox.checked));
+      node.append(own.input);
+      return { label: el("b", { textContent: q.question }), node, inputs: [...boxes, own.input],
+        value: () => boxes.filter((b) => b.checked).map((b) => (b === ownBox ? own.answer() : b.value)) };
+    }
     return { label: el("b", { textContent: q.question }), node, inputs: boxes, value: () => boxes.filter((b) => b.checked).map((b) => b.value) };
   }
   return null;
@@ -98,7 +132,7 @@ function reviewCard(v: Vacancy): HTMLElement {
     const field = answered ? answerField(v, q, i) : null;
     const matching = questions.slice(0, i).filter((other) => other.type === q.type && other.question === q.question).length;
     field?.inputs.forEach((input) => liveField(input, JSON.stringify([q.type, q.question, matching,
-      input instanceof HTMLInputElement && input.type === "checkbox" ? input.value : q.options])));
+      input instanceof HTMLInputElement && input.type === "checkbox" ? input.value : q.options, input.id.endsWith("-own")])));
     return field;
   });
   const fields = () => [letter, ...answerFields.flatMap((f) => f?.inputs ?? [])];
@@ -139,9 +173,9 @@ function reviewCard(v: Vacancy): HTMLElement {
     const text = letter.value.trim();
     const edited = answerFields.some((f, i) => f && !sameAnswer(f.value(), questions[i]));
     const answers = edited ? questions.map((q, i) => answerFields[i]?.value() ?? q.answer) : null;
-    decide({ approve: true, coverLetter: text && text !== (v.coverLetter ?? "").trim() ? text : null, answers }, "одобрено, в очереди");
+    void decide({ approve: true, coverLetter: text && text !== (v.coverLetter ?? "").trim() ? text : null, answers }, "одобрено, в очереди");
   } });
-  const decline = Button("Отклонить", { kind: "danger", onClick: () => { decide({ approve: false, reason: reason.value.trim() || null }, "отклонено"); } });
+  const decline = Button("Отклонить", { kind: "danger", onClick: () => { void decide({ approve: false, reason: reason.value.trim() || null }, "отклонено"); } });
 
   approve.dataset.key = "approve";
   decline.dataset.key = "decline";

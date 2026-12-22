@@ -4,6 +4,8 @@ import { Icon, type IconName } from "@hh-autoapplier/ui";
 
 export type Theme = "system" | "dark" | "light";
 const THEMES: [Theme, IconName, string][] = [["system", "theme", "Тема: как в системе"], ["dark", "moon", "Тема: тёмная"], ["light", "sun", "Тема: светлая"]];
+// Полоса окна приложения: --bg темы (tokens.css); те же значения — в meta theme-color index.html
+const BAR_COLORS = { light: "#f6f8fa", dark: "#0d1117" };
 let button: HTMLButtonElement | null = null;
 
 export const currentTheme = (): Theme => (document.documentElement.dataset.theme as Theme | undefined) ?? "system";
@@ -11,6 +13,8 @@ export const currentTheme = (): Theme => (document.documentElement.dataset.theme
 function applyTheme(name: Theme): void {
   if (name === "system") delete document.documentElement.dataset.theme;
   else document.documentElement.dataset.theme = name;
+  for (const meta of document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]'))
+    meta.content = BAR_COLORS[name === "system" ? (meta.getAttribute("media")?.includes("dark") ? "dark" : "light") : name];
   const [, icon, title] = THEMES.find(([n]) => n === name) ?? THEMES[0];
   if (!button) return;
   button.replaceChildren(Icon(icon));

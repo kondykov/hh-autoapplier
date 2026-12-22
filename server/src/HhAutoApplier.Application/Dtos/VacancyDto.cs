@@ -64,6 +64,11 @@ public record VacancyDto
 
     public int? ResponsesAtApply { get; init; }
 
+    // Последнее известное число откликов (#97): обновляется сбором
+    public int? ResponsesNow { get; init; }
+
+    public DateTimeOffset? ResponsesNowAt { get; init; }
+
     public LlmVerdict? LlmVerdict { get; init; }
 
     public int? LlmScore { get; init; }

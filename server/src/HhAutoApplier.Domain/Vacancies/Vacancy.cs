@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using HhAutoApplier.Domain.Services;
 
 namespace HhAutoApplier.Domain.Vacancies;
@@ -21,6 +23,10 @@ public class Vacancy
     public string Area { get; private set; } = "";
 
     public string Description { get; private set; } = "";
+
+    // SHA-256 описания без учёта регистра и пробелов (#177): по нему ищутся повторные публикации (RepostedVacancies).
+    // null — описания нет или строка старше #177 и ещё не дозаполнена при старте (DatabaseInitializer)
+    public string? DescriptionHash { get; private set; }
 
     public int? SalaryFrom { get; private set; }
 
@@ -55,6 +61,12 @@ public class Vacancy
     public int? ResponsesAtCollect { get; private set; }
 
     public DateTimeOffset? ResponsesAtCollectAt { get; private set; }
+
+    // Последнее известное число откликов (#97): обновляется при каждой встрече в выдаче, по нему работает правило «не больше N».
+    // null — вакансия не встречалась после #97 или источник числа не дал
+    public int? ResponsesNow { get; private set; }
+
+    public DateTimeOffset? ResponsesNowAt { get; private set; }
 
     public string SearchName { get; private set; } = "";
 
@@ -112,20 +124,33 @@ public class Vacancy
             (card.Title, card.Url, card.Company, card.Area, card.WorkFormat, card.HasTest, card.PublishedAt);
         (SalaryFrom, SalaryTo, SalaryCurrency) = (card.SalaryFrom, card.SalaryTo, card.SalaryCurrency);
         (Description, Stack, WorkExperience) = (card.Description, card.Stack, card.WorkExperience);
+        RefreshDescriptionHash();
         Imported = false;
         // Число при сборе — первое известное: у импортной его не было, у собранной оно уже есть и не переписывается
         if (ResponsesAtCollect is null && card.ResponsesAtCollect is not null)
             (ResponsesAtCollect, ResponsesAtCollectAt) = (card.ResponsesAtCollect, card.ResponsesAtCollectAt);
+        RefreshResponses(card);
     }
 
+    // Число откликов известной вакансии — со свежей карточки источника (#97); число при первом сборе не меняется
+    public void RefreshResponses(Vacancy card)
+    {
+        if (card.ResponsesNow is not null && (ResponsesNowAt is null || card.ResponsesNowAt >= ResponsesNowAt))
+            (ResponsesNow, ResponsesNowAt) = (card.ResponsesNow, card.ResponsesNowAt);
+    }
+
+    // Последнее известное число откликов; у собранных до #97 — число при сборе
+    public int? Responses => ResponsesNow ?? ResponsesAtCollect;
+
     // Число откликов со страницы источника (#148): карточка выдачи, затем страница вакансии — запоминается последнее.
-    // Известную вакансию сбор заново не разбирает, так что это число на момент первого сбора
+    // Известную вакансию сбор заново не разбирает: число при сборе остаётся первым, текущее обновляет RefreshResponses
     public void RecordResponses(int? count, DateTimeOffset at)
     {
         if (count is not { } n || n < 0)
             return;
 
         (ResponsesAtCollect, ResponsesAtCollectAt) = (n, at);
+        (ResponsesNow, ResponsesNowAt) = (n, at);
     }
 
     // Дата не откатывается: сбор и импорт могут идти одновременно
@@ -176,7 +201,14 @@ public class Vacancy
 
         WorkExperience = string.IsNullOrWhiteSpace(workExperience) ? null : workExperience.Trim();
         Description = description.Length > MaxDescriptionLength ? description[..MaxDescriptionLength] : description;
+        RefreshDescriptionHash();
         Stack = StackExtractor.Extract($"{Title} {Description}", skills);
+    }
+
+    public void RefreshDescriptionHash()
+    {
+        var text = TextNormalizer.Normalize(Description);
+        DescriptionHash = text.Length == 0 ? null : Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
     }
 
     // Просьба работодателя часто в самом конце описания (#72); промпты всё равно берут только начало
@@ -184,7 +216,12 @@ public class Vacancy
 
     public const string RemoteWorkFormat = "Удалённо";
 
-    public bool CanGroupRemote() => !Imported && WorkFormat == RemoteWorkFormat
+    public const string HybridWorkFormat = "Гибрид";
+
+    // Одна вакансия, выложенная в нескольких городах: удалённая (#143), гибридная и смешанная — офис с удалёнкой (#158).
+    // Только офис или разъезды — разные рабочие места, такие не склеиваются
+    public bool CanGroupRegions() => !Imported
+        && (WorkFormat.Contains(RemoteWorkFormat, StringComparison.Ordinal) || WorkFormat.Contains(HybridWorkFormat, StringComparison.Ordinal))
         && !string.IsNullOrWhiteSpace(Company) && !string.IsNullOrWhiteSpace(Title)
         && !string.IsNullOrWhiteSpace(Area) && !string.IsNullOrWhiteSpace(Description) && Description.Length < MaxDescriptionLength;
 }

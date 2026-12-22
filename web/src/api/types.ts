@@ -25,6 +25,8 @@ export interface Question {
   type: "Text" | "Radio" | "Checkbox" | "Unknown" | string;
   options: string[];
   answer: string[];
+  // Вариант из options, к которому нужен свой текст (#202): ответ на него — «Свой вариант: текст»
+  ownOption?: string | null;
 }
 
 export interface Vacancy {
@@ -52,6 +54,8 @@ export interface Vacancy {
   // Число откликов на вакансию при сборе и перед своим откликом (#148); null — нет данных
   responsesAtCollect?: number | null;
   responsesAtApply?: number | null;
+  // Последнее известное число откликов (#97)
+  responsesNow?: number | null;
   collectedAt?: string | null;
   lastSeenAt?: string | null;
   updatedAt?: string | null;
@@ -101,6 +105,11 @@ export interface Dialog {
   hhState?: string | null;
   autoReply?: "Pending" | "Sent" | "Unavailable" | null;
   autoReplyError?: string | null;
+  // Сообщение, на которое отвечают, и подтверждённый ответ (#48)
+  messageId: number;
+  reply?: string | null;
+  replyState?: "None" | "Approved" | "Sending" | "Sent" | "Failed";
+  replyError?: string | null;
   handledAt?: string | null;
 }
 
@@ -111,6 +120,7 @@ export interface SearchRules {
   allowedFormats?: string[];
   minSalaryRub?: number | null;
   minScore?: number;
+  maxResponses?: number | null;
   requireSalary?: boolean;
   skipWithTest?: boolean;
   skipReview?: boolean;

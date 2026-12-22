@@ -23,7 +23,7 @@ public class VacancyArchiveCheck(
 
     private string? _blocked;
 
-    // Available, Archived или Unavailable; источник не ответил или блокирует — ошибка: переоценивать вслепую нельзя.
+    // Available, Archived, External или Unavailable; источник не ответил или блокирует — ошибка: переоценивать вслепую нельзя.
     // Отметку ArchiveCheckedAt ставит в вакансию, сохраняет вызывающий
     public async Task<(VacancyPageState State, SourceUnavailableError? Error)> CheckAsync(Vacancy vacancy, CancellationToken ct)
     {
@@ -32,6 +32,10 @@ public class VacancyArchiveCheck(
             return (VacancyPageState.Available, null);
 
         var due = clock.GetUtcNow() - CollectVacanciesCommandHandler.ArchiveCheckAfter;
+        // Внешний отклик по выдаче не виден: недавняя встреча в ней его не отменяет (#94)
+        if (vacancy.LastSeenAt >= due && await KnownStateAsync(vacancy.Id, ct) == VacancyPageState.External)
+            return (VacancyPageState.External, null);
+
         // Встречалась в выдаче недавно — в архиве её нет: выдача архивных не показывает (так же рассуждает сбор, #70)
         if (vacancy.LastSeenAt >= due)
             return (VacancyPageState.Available, null);
@@ -54,7 +58,7 @@ public class VacancyArchiveCheck(
                 _requested = true;
                 var card = Vacancy.Create(vacancy.Id, "", "", vacancy.SearchName, clock.GetUtcNow());
                 var found = await source.LoadDetailsAsync(card, ct);
-                if (found is VacancyPageState.Available or VacancyPageState.Archived)
+                if (found is VacancyPageState.Available or VacancyPageState.Archived or VacancyPageState.External)
                 {
                     state = found;
                     break;
@@ -81,9 +85,11 @@ public class VacancyArchiveCheck(
     {
         var reasons = await db.JobApplications.AsNoTracking()
             .Where(a => a.VacancyId == vacancyId && a.Status == VacancyStatus.Skipped
-                && (a.StatusReason == JobApplication.VacancyArchived || a.StatusReason == JobApplication.VacancyUnavailable))
+                && (a.StatusReason == JobApplication.VacancyArchived || a.StatusReason == JobApplication.VacancyUnavailable
+                    || a.StatusReason == JobApplication.ExternalResponse))
             .Select(a => a.StatusReason).ToListAsync(ct);
         return reasons.Contains(JobApplication.VacancyArchived) ? VacancyPageState.Archived
+            : reasons.Contains(JobApplication.ExternalResponse) ? VacancyPageState.External
             : reasons.Count > 0 ? VacancyPageState.Unavailable
             : VacancyPageState.Available;
     }

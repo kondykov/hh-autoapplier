@@ -14,6 +14,7 @@ public class UserService(
     AppDbContext db,
     UserManager<AppUser> users,
     SignInManager<AppUser> signIn,
+    LoginThrottle throttle,
     TimeProvider clock
 ) : IUserService
 {
@@ -105,6 +106,7 @@ public class UserService(
         user.AccessFailedCount = 0;
         user.LockoutEnd = null;
         Ensure(await users.UpdateSecurityStampAsync(user));
+        throttle.Forget(user.Email ?? "");
         return new Success();
     }
 
@@ -134,6 +136,11 @@ public class UserService(
 
     public async Task<OneOf<UserDto, UnauthorizedError>> SignInAsync(string email, string password, CancellationToken ct = default)
     {
+        const string TooMany = "Слишком много неудачных попыток входа, попробуйте позже";
+        var address = signIn.Context.Connection.RemoteIpAddress;
+        if (!throttle.TryBegin(email, address))
+            return new UnauthorizedError(TooMany);
+
         var user = await users.FindByEmailAsync(email);
         if (user is null)
         {
@@ -142,28 +149,21 @@ public class UserService(
             return new UnauthorizedError(WrongCredentials);
         }
 
-        var check = await signIn.CheckPasswordSignInAsync(user, password, lockoutOnFailure: true);
+        // Неудачи входа считает LoginThrottle по адресу (#173), на учётной записи — нет: иначе её мог бы запереть кто угодно.
+        // LockoutEnd ставит только подбор текущего пароля при его смене — для этого нужна сессия
+        var check = await signIn.CheckPasswordSignInAsync(user, password, lockoutOnFailure: false);
         if (check.IsLockedOut)
-            return new UnauthorizedError("Слишком много неудачных попыток входа, попробуйте позже");
+            return new UnauthorizedError(TooMany);
 
-        // Заблокированному Identity отказывает до проверки пароля и до проверки временной блокировки, неудачи не считает.
-        // О блокировке — только при верном пароле, чтобы не подсказывать, какие email заведены; неверный пароль считается
-        // неудачей и закрывает вход, иначе ответ «заблокирован» позволил бы подбирать пароль без ограничений
+        // Заблокированному Identity отказывает до проверки пароля. О блокировке — только при верном пароле,
+        // чтобы не подсказывать, какие email заведены
         if (check.IsNotAllowed)
-        {
-            if (await users.IsLockedOutAsync(user))
-                return new UnauthorizedError("Слишком много неудачных попыток входа, попробуйте позже");
-
-            if (await users.CheckPasswordAsync(user, password))
-                return new UnauthorizedError("Пользователь заблокирован");
-
-            await users.AccessFailedAsync(user);
-            return new UnauthorizedError(WrongCredentials);
-        }
+            return new UnauthorizedError(await users.CheckPasswordAsync(user, password) ? "Пользователь заблокирован" : WrongCredentials);
 
         if (!check.Succeeded)
             return new UnauthorizedError(WrongCredentials);
 
+        throttle.Succeeded(email, address);
         await signIn.SignInAsync(user, isPersistent: true);
         return await ToDtoAsync(user);
     }

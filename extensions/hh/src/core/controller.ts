@@ -1,6 +1,7 @@
 import type { BackendClient } from "../api/client";
 import { pageArchiveChecker, type ArchiveChecker } from "../apply/archive-check";
 import { ApplyPipeline } from "../apply/pipeline";
+import { pageResponseProber, type ResponseProber } from "../apply/response-probe";
 import { CaptchaGuard } from "../captcha/guard";
 import type { KeyValueStorage } from "../infra/storage";
 import type { TabInfo } from "../infra/tab";
@@ -10,7 +11,7 @@ import { DialogStep } from "../pages/dialog-step";
 import { QueueStep } from "../pages/queue-step";
 import { RejectStep } from "../pages/reject-step";
 import { SearchStep } from "../pages/search-step";
-import { browserNavigator, pageOf, pickStep, stopQueue, type Navigator, type StepContext } from "../pages/step-context";
+import { browserNavigator, markSubmitted, pageOf, pickStep, stopQueue, type Navigator, type StepContext } from "../pages/step-context";
 import { isDryRun, isQueueOn } from "../queue/queue-mode";
 import type { ResumeSelector } from "../resume/selector";
 import { chatsPageUrl, requestChatSync, takeChatSync } from "../pages/chat-sync";
@@ -36,6 +37,7 @@ interface ControllerDeps {
   nav?: Navigator;
   tab?: TabInfo;
   archive?: ArchiveChecker;
+  probe?: ResponseProber;
 }
 
 // Без service worker (тесты, старый фон): очередь не привязана к вкладке
@@ -82,6 +84,7 @@ export class Controller {
       pipeline: this.createPipeline(),
       // Тот же поддомен, что у формы: запрос same-origin
       archive: d.archive ?? pageArchiveChecker(() => (d.nav ?? browserNavigator).url()),
+      probe: d.probe ?? pageResponseProber(() => (d.nav ?? browserNavigator).url()),
       persist: () => this.persist(),
     };
     this.search = new SearchStep(ctx);
@@ -176,13 +179,8 @@ export class Controller {
         d.state.applied++;
         d.logger.log(`Отклик зарегистрирован: "${vacancy.title}"`, "success");
       },
-      // Отметка и лимиты — до клика (#52): после него hh.ru может сразу загрузить новую страницу, а «Непонятное» тоже ушло
-      onSubmit: async () => {
-        d.state.queueSubmitted = d.state.queueCurrent?.id ?? null;
-        d.state.queueRunApplied++;
-        await d.limit.increment();
-        await this.persist();
-      },
+      // «Непонятное» тоже ушло, поэтому учёт — до клика (#52)
+      onSubmit: () => markSubmitted(this.ctx),
       captchaHit: () => this.captcha.consumeHit(),
       onChange: () => this.persist(),
       dryRun: () => isDryRun(d.state.queueRunning, d.config.queueDryRun),

@@ -66,7 +66,10 @@ public class LlmChoiceTests
         main.Providers["groq-small"] = new LlmRouteOptions { Model = "llama-3.1-8b" };
         main.Providers["gigachat"] = new LlmRouteOptions
         {
-            Provider = LlmOptions.GigaChatProvider, BaseUrl = "https://gigachat.devices.sberbank.ru/api/v1", ApiKey = "giga-key", Model = "GigaChat-2-Max",
+            Provider = LlmOptions.GigaChatProvider,
+            BaseUrl = "https://gigachat.devices.sberbank.ru/api/v1",
+            ApiKey = "giga-key",
+            Model = "GigaChat-2-Max",
         };
 
         var connections = LlmConnections.Resolve(main);

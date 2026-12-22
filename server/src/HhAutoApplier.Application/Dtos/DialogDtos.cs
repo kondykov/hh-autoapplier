@@ -10,6 +10,11 @@ public record AutoReplyDto(long ChatId, string? VacancyId, string Title, string 
 public record ImportDialogsResultDto(int Received, int NewMessages, int Rejected, int Invited, int Recovered, IReadOnlyList<AutoReplyDto> AutoReplies,
     int Interviews = 0, int ExternalLinks = 0);
 
+// Подтверждённый ответ, который ждёт расширения. Текста здесь нет: его отдаёт только «забрать» (claim) — один раз
+public record PendingReplyDto(long ChatId, long MessageId, string Title, string Company);
+
+public record ClaimedReplyDto(long ChatId, long MessageId, string Text);
+
 public record DialogsAnalysisResultDto(int Analyzed, int Failed, int Remaining, string? StoppedBy);
 
 public record EmployerMessageDto
@@ -17,6 +22,9 @@ public record EmployerMessageDto
     public long ChatId { get; init; }
 
     public string? VacancyId { get; init; }
+
+    // Сообщение, на которое отвечают: подтверждение ответа действует только на него
+    public long MessageId { get; init; }
 
     public string Title { get; init; } = "";
 
@@ -41,4 +49,13 @@ public record EmployerMessageDto
     public AutoReplyState AutoReply { get; init; }
 
     public string? AutoReplyError { get; init; }
+
+    // Подтверждённый ответ (#48) и что с ним
+    public string? Reply { get; init; }
+
+    public ReplyState ReplyState { get; init; }
+
+    public DateTimeOffset? ReplyAt { get; init; }
+
+    public string? ReplyError { get; init; }
 }

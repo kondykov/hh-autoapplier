@@ -73,6 +73,10 @@ rm -rf /root/hh-units
 
 **Бэкапы:** `systemctl enable --now hh-backup.timer`, проверить сразу — `systemctl start hh-backup.service && ls -lt /var/backups/hh-autoapplier | head -3`. Журнал: `journalctl -u hh-backup.service -n 20`.
 
+**Сколько хранятся** (#183): ежедневные дампы — 7 дней; дампы перед выкатом — 30 дней, но последние 10 не удаляются никогда. Старые убирает `deploy.sh` после успешного выката (`KEEP_DEPLOY_DAYS`, `KEEP_DEPLOY_DUMPS`). Дампы `pre-deploy-*`, сделанные руками, скрипты не трогают.
+
+**Проверить, что бэкап восстанавливается** (#183): `/usr/local/lib/hh-autoapplier/restore-check.sh` — самый свежий дамп, или путь к файлу первым параметром. Скрипт разворачивает дамп в одноразовый Postgres без сети, печатает последнюю миграцию и число пользователей, вакансий и откликов и удаляет контейнер; боевая база не участвует. На сервер он попадает вместе с остальными файлами `install-host-units.sh`. Запускать после смены версии Postgres и раз в несколько месяцев.
+
 **Выкат вручную**, пока `deploy.yml` нет в `master` и кнопки ещё нет. `ТЕГ` — например `backend-v0.2.0-rc.4`:
 
 ```bash
@@ -82,6 +86,8 @@ git -C /opt/hh-autoapplier checkout --detach ТЕГ
 cd /opt/hh-autoapplier/server && GIT_COMMIT=$(git rev-parse --short HEAD) docker compose up -d --build
 curl -s http://127.0.0.1:8080/health
 ```
+
+**HTTPS за прокси** (#172). Caddy на хосте передаёт API схему и адрес клиента в `X-Forwarded-Proto` и `X-Forwarded-For`; доверенные адреса — `TRUSTED_PROXIES` в `server/.env`, по умолчанию `172.16.0.0/12` (шлюз сети Docker, с него контейнер видит хост). После выката проверить снаружи: в ответе на вход у cookie `hh_auth` есть `secure`, в `curl -sI https://<адрес>/` — `Strict-Transport-Security` и `Content-Security-Policy`. Нет `secure` — шлюз вне доверенной сети (`docker network inspect`): тогда и ограничение частоты входа считает всех клиентов одним адресом. HSTS действует на имя хоста целиком: после первого захода браузер 30 дней открывает по HTTPS и другие порты этого имени.
 
 **Доступ из домашней сети** (#100): `API_BIND=0.0.0.0` в `server/.env`, затем `docker compose up -d`. Сайт и API — `http://<адрес сервера>:8080` (на home-server — `http://192.168.0.104:8080`), без SSH-туннеля. Правило ufw не нужно и не поможет: Docker публикует порты в обход цепочки INPUT, поэтому снаружи сервер закрыт только роутером — порт 8080 на нём не пробрасывать. Трафик — открытый HTTP: пароль и токены идут по домашней сети без шифрования; TLS — #6. Расширение к такому адресу пока не ходит: в `host_permissions` только `127.0.0.1` и `localhost`.
 

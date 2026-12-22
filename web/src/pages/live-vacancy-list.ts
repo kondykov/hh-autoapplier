@@ -1,4 +1,4 @@
-import { Actions, Button, Callout, Disclosure, EmptyState, Pre } from "@hh-autoapplier/ui";
+import { Actions, Button, Callout, Disclosure, el, EmptyState, Pre } from "@hh-autoapplier/ui";
 import type { Vacancy } from "../api/types";
 
 type Field = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
@@ -21,6 +21,15 @@ const drafts = (node: HTMLElement) => fields(node).filter((field) => initialValu
 const vacancyKey = (node: Element) => (node as HTMLElement).dataset.liveVacancy;
 const busy = (node: HTMLElement) => node.getAttribute("aria-busy") === "true" || !!node.querySelector('[aria-busy="true"]');
 
+// Подпись без счётчика: «Просьбы к письму (2)» и «(3)» — один и тот же блок
+const withoutCount = (text: string | null | undefined) => (text ?? "").replace(/\s*\(\d+\)$/, "");
+const blockTitle = (detail: Element) => withoutCount(detail.querySelector("summary")?.textContent);
+
+// Та же кнопка, ссылка или заголовок блока в новой карточке — чтобы фокус не терялся после обновления
+const sameControl = (card: HTMLElement, control: HTMLElement) =>
+  [...card.querySelectorAll<HTMLElement>("button:not(:disabled), a[href], summary")].find((node) =>
+    node.tagName === control.tagName && withoutCount(node.textContent) === withoutCount(control.textContent));
+
 function transferCardState(previous: HTMLElement, next: HTMLElement): boolean {
   const newFields = new Map(fields(next).map((field) => [field.dataset.liveField, field]));
   const changes = drafts(previous);
@@ -31,6 +40,8 @@ function transferCardState(previous: HTMLElement, next: HTMLElement): boolean {
     const draft = valueOf(field);
     const server = valueOf(updated);
     setValue(updated, draft);
+    // Поле своего текста показывается по выбору варианта (#202)
+    updated.dispatchEvent(new Event("change"));
     // Версия сервера — только если письмо на сервере изменилось, а не любое другое поле вакансии (#186)
     if (field.dataset.liveField === "letter" && typeof server === "string" && server && server !== initialValues.get(field) && server !== draft) {
       const preview = Disclosure("Письмо с сервера", [
@@ -45,10 +56,9 @@ function transferCardState(previous: HTMLElement, next: HTMLElement): boolean {
     }
   }
 
-  const disclosures = new Map([...previous.querySelectorAll("details")].map((detail) =>
-    [detail.querySelector("summary")?.textContent, detail.open]));
+  const disclosures = new Map([...previous.querySelectorAll("details")].map((detail) => [blockTitle(detail), detail.open]));
   for (const detail of next.querySelectorAll("details")) {
-    const open = disclosures.get(detail.querySelector("summary")?.textContent);
+    const open = disclosures.get(blockTitle(detail));
     if (open !== undefined) detail.open = open;
   }
   if (previous.classList.contains("current")) next.classList.add("current");
@@ -60,18 +70,48 @@ interface ListOptions {
   keepDecided?: boolean;
 }
 
+// Правки карточки текстом: подпись поля и значение
+function draftText(node: HTMLElement): string {
+  return drafts(node).map((field) => {
+    const label = field.getAttribute("aria-label") ?? field.labels?.[0]?.textContent ?? "";
+    const value = valueOf(field);
+    return `${label}:\n${typeof value === "boolean" ? (value ? "да" : "нет") : value}`;
+  }).join("\n\n");
+}
+
+function copyDraftButton(node: HTMLElement): HTMLButtonElement {
+  const button = Button("Скопировать черновик", { kind: "primary", onClick: async () => {
+    const text = draftText(node);
+    try {
+      await navigator.clipboard.writeText(text);
+      button.textContent = "Скопировано";
+    } catch {
+      // Буфер обмена недоступен (http без localhost): текст выделен для Ctrl+C
+      const notice = button.closest<HTMLElement>("[data-live-draft]")!;
+      notice.querySelector("textarea")?.remove();
+      const field = el("textarea", { value: text, readOnly: true, "aria-label": "Черновик: скопируйте Ctrl+C" });
+      notice.append(field);
+      field.focus();
+      field.select();
+    }
+  } });
+  return button;
+}
+
 function keepDraft(node: HTMLElement, message: string, label: string, discard: () => void) {
   const previous = node.querySelector("[data-live-draft]");
   if (previous) {
     previous.firstChild!.textContent = message;
-    const button = previous.querySelector("button")!;
+    const button = previous.querySelector<HTMLButtonElement>("[data-live-discard]")!;
     button.textContent = label;
     button.onclick = discard;
     return;
   }
   const notice = Callout(message);
   notice.dataset.liveDraft = "";
-  notice.append(Actions([Button(label, { onClick: discard })]));
+  const close = Button(label, { onClick: discard });
+  close.dataset.liveDiscard = "";
+  notice.append(Actions([copyDraftButton(node), close]));
   node.prepend(notice);
   for (const button of node.querySelectorAll<HTMLButtonElement>("button"))
     if (!notice.contains(button)) button.disabled = true;
@@ -107,7 +147,7 @@ export function liveVacancyList(list: HTMLElement, render: (vacancy: Vacancy) =>
       if (old && (keepLocal(old) || versions.get(vacancy.id) === version && !old.querySelector("[data-live-draft]"))) return old;
       const replacement = card(vacancy);
       if (old && !transferCardState(old, replacement)) {
-        keepDraft(old, "Анкета на сервере изменилась. Скопируйте свой черновик перед обновлением карточки.",
+        keepDraft(old, "Анкета на сервере изменилась. Обновление карточки удалит ваш черновик — скопируйте его, если он нужен.",
           "Обновить карточку", () => {
             versions.set(vacancy.id, version);
             old.replaceWith(replacement);
@@ -150,7 +190,7 @@ export function liveVacancyList(list: HTMLElement, render: (vacancy: Vacancy) =>
     if (active && document.activeElement !== active) {
       const replacement = next.find((node) => vacancyKey(node) === activeCard?.dataset.liveVacancy);
       const focused = active.isConnected ? active : replacement && (fields(replacement).find((field) =>
-        field.dataset.liveField === active.dataset.liveField) ?? replacement);
+        field.dataset.liveField === active.dataset.liveField) ?? sameControl(replacement, active) ?? replacement);
       focused?.focus({ preventScroll: true });
       if (selection && (focused instanceof HTMLTextAreaElement || focused instanceof HTMLInputElement) &&
           selection[0] !== null && selection[1] !== null) focused.setSelectionRange(selection[0], selection[1], selection[2] ?? undefined);

@@ -130,6 +130,21 @@ public class JobApplication
         MoveTo(VacancyStatus.Skipped, $"{RepostReason} {sentVacancyId}", at);
     }
 
+    // Пока отклик ждал, вакансия набрала больше откликов, чем разрешает правило поиска (#97). «В очередь» вернёт вручную
+    public void SkipCrowded(string reason, DateTimeOffset at)
+    {
+        if (ConfirmedByUser)
+            throw new DomainException("Отклик поставлен в очередь человеком: правило его не убирает");
+
+        CloseWaiting(reason, at);
+    }
+
+    // Отклик одобрен на проверке или возвращён в очередь из отсева: решение человека важнее правил поиска
+    public bool ConfirmedByUser => History.Any(e => e.Reason == ApprovedManually
+        || (e.From is VacancyStatus.Skipped or VacancyStatus.Failed && e.To is VacancyStatus.Queued or VacancyStatus.Review));
+
+    private const string ApprovedManually = "одобрено вручную";
+
     public const string RepostReason = "повторная публикация: отклик уже отправлен на вакансию";
 
     private void EnsureNotRegionalDuplicate()
@@ -154,14 +169,18 @@ public class JobApplication
     // Страницы вакансии больше нет: шире MarkVacancyUnavailable, закрывает и уже оценённые отклики (#70)
     public void CloseVacancyUnavailable(DateTimeOffset at) => CloseWaiting(VacancyUnavailable, at);
 
+    // Откликнуться можно только на сайте работодателя (#94): формы hh.ru нет, в очереди отклик сломался бы
+    public void CloseExternalResponse(DateTimeOffset at) => CloseWaiting(ExternalResponse, at);
+
     // Переоценка не состоялась: вакансия в архиве или её страницы нет (#147). Отклик остаётся отсеянным,
     // причина — по вакансии, а не прежняя (LLM или правила): оценивать его больше незачем
-    public void KeepDismissedVacancyGone(bool archived, DateTimeOffset at)
+    // reason — VacancyArchived, VacancyUnavailable или ExternalResponse
+    public void KeepDismissedVacancyGone(string reason, DateTimeOffset at)
     {
         if (!Dismissed)
             throw new DomainException($"Из статуса {Status} оценить заново нельзя");
 
-        MoveTo(VacancyStatus.Skipped, archived ? VacancyArchived : VacancyUnavailable, at);
+        MoveTo(VacancyStatus.Skipped, reason, at);
     }
 
     // Только незавершённые: отправленные остаются как есть, а Skipped и Failed уже решены
@@ -324,7 +343,7 @@ public class JobApplication
             Questions = answered;
         if (AwaitsClosingLetter)
             (LetterRequests, LetterRequestsState) = (LetterRequests.Select(r => r.WithClosed(true)).ToList(), LetterRequestsState.Closed);
-        MoveTo(VacancyStatus.Queued, "одобрено вручную", at);
+        MoveTo(VacancyStatus.Queued, ApprovedManually, at);
     }
 
     // Ручная проверка: отклонить — пропуск с причиной
@@ -381,7 +400,7 @@ public class JobApplication
 
     // Ответы LLM в порядке вопросов. Неполные или с несуществующим вариантом — DomainException, отклик остаётся ждать.
     // Решение владельца (#58, пересмотр решения 2026-10-25): текстовые ответы LLM пишет сама и они уходят работодателю
-    // от имени кандидата — на ручную проверку (Review), кроме поиска «без проверки» (reviewText = false); ответы только
+    // от имени кандидата (в том числе свой текст к варианту, #202) — на ручную проверку (Review), кроме поиска «без проверки» (reviewText = false); ответы только
     // вариантами — сразу в очередь. problems — цифры не из фактов после повторной попытки: на проверку всегда
     public void AnswerQuestions(IReadOnlyList<IReadOnlyCollection<string>> answers, DateTimeOffset at, bool reviewText,
         IReadOnlyCollection<string>? problems = null)
@@ -392,7 +411,7 @@ public class JobApplication
         Questions = Answered(answers);
         if (problems is { Count: > 0 })
             MoveTo(VacancyStatus.Review, $"анкета: проверить — {string.Join("; ", problems)}", at);
-        else if (reviewText && Questions.Any(q => q.Type == QuestionType.Text))
+        else if (reviewText && Questions.Any(q => q.Type == QuestionType.Text || q.HasOwnText))
             MoveTo(VacancyStatus.Review, "анкета: проверить ответы LLM", at);
         else
             MoveTo(VacancyStatus.Queued, "анкета: ответы LLM", at);
@@ -581,6 +600,9 @@ public class JobApplication
 
     // Причина пропуска архивной вакансии: такую же шлёт расширение (extensions/hh/src/queue/queue-mode.ts)
     public const string VacancyArchived = "вакансия в архиве";
+
+    // Та же причина приходит от расширения (extensions/hh/src/queue/queue-mode.ts)
+    public const string ExternalResponse = "отклик только на сайте работодателя";
 
     // Причина в истории, когда человек вернул отклик на оценку
     public const string Reevaluation = "повторная оценка";

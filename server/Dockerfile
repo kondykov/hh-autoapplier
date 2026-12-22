@@ -32,6 +32,10 @@ RUN dotnet publish src/HhAutoApplier.Api/HhAutoApplier.Api.csproj -c Release -o 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0
 WORKDIR /app
 COPY --from=build /app .
+# Не root (#174): пользователь app (UID 1654) из базового образа. Каталог ключей cookie создаётся здесь, чтобы новый том
+# унаследовал владельца; у старого тома владельца меняет сервис dpkeys-owner в docker-compose.yml
+RUN install -d -o app -g app -m 700 /home/app/.aspnet /home/app/.aspnet/DataProtection-Keys
+USER app
 ENV ASPNETCORE_URLS=http://+:8080
 EXPOSE 8080
 ENTRYPOINT ["dotnet", "HhAutoApplier.Api.dll"]

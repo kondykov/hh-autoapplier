@@ -1,12 +1,12 @@
 import type { AutoReply } from "../api/client";
 import { DELAYS, pause } from "../core/delays";
 import type { AppState } from "../core/state";
-import { ChatSource, describeWriteReason, pageFetch } from "../dialogs/chats";
+import { ChatSource, describeWriteReason, MAX_HISTORIES, needsHistory, pageFetch, type DialogChat } from "../dialogs/chats";
 import { chatUrl, isChatPage, sendChatMessage, type SendResult } from "../dialogs/reply";
 import type { PageType } from "../dom/page-type";
 import { pageOf, type PageStep, type StepContext } from "./step-context";
 
-export type ChatReader = Pick<ChatSource, "recent" | "writePossibility">;
+export type ChatReader = Pick<ChatSource, "recent" | "writePossibility" | "history">;
 
 interface AutoReplyAttempt {
   outcome?: SendResult;
@@ -53,6 +53,7 @@ export class DialogStep implements PageStep {
         return;
       }
 
+      await this.loadHistories(chats);
       const res = await backend.importDialogs(chats);
       if (!res.ok) {
         logger.log(`Чаты не отправлены на сервер: ${res.error}`, "error");
@@ -108,6 +109,23 @@ export class DialogStep implements PageStep {
       this.ctx.nav.go(chatUrl(writable[0].chatId, new URL(this.ctx.nav.url()).origin));
     } finally {
       this.running = false;
+    }
+  }
+
+  // История нужна для черновика ответа (#187): только чаты, где последним написал работодатель и это не отказ.
+  // Не получена — не помеха: на сервер уйдёт последнее сообщение, как раньше
+  private async loadHistories(chats: DialogChat[]): Promise<void> {
+    const waiting = chats.filter(needsHistory).slice(0, MAX_HISTORIES);
+    if (waiting.length === 0) return;
+    this.ctx.panel.setStep(`Читаю переписку: ${waiting.length}…`);
+    for (const chat of waiting) {
+      try {
+        await pause(DELAYS.click);
+        chat.history = await this.chats.history(chat.chatId);
+      } catch (e) {
+        this.ctx.logger.log(`Переписка с работодателями получена не вся (${(e as Error).message}): черновики могут не учесть прежние сообщения`, "warn");
+        return;
+      }
     }
   }
 

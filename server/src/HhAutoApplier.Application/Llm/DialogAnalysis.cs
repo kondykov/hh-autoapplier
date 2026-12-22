@@ -31,8 +31,11 @@ public static class DialogAnalysis
         rejection — отказ; other — остальное (автоматическое уведомление, просмотр резюме).
         summary — что хочет работодатель и что от кандидата требуется (сроки, время, ссылка — если есть в сообщении).
         reply — короткий вежливый ответ по-русски, 1–4 предложения, без подписи и контактов.
-        Только факты из сообщения, резюме и профиля кандидата: не придумывай опыт, цифры, даты и время. Не приписывай кандидату роли, навыки и опыт,
+        Только факты из переписки, резюме и профиля кандидата: не придумывай опыт, цифры, даты и время. Не приписывай кандидату роли, навыки и опыт,
         которых нет в резюме дословно (например, управление проектами у разработчика); спрашивают про такой опыт — заглушка [ваш опыт …].
+        «Переписка до этого сообщения», если она есть, — контекст: kind и summary определяй по последнему сообщению работодателя,
+        а reply пиши как продолжение диалога. Не здоровайся повторно, не повторяй сказанное и не противоречь прежним ответам кандидата;
+        факты из его сообщений (сроки, зарплата, опыт) можно использовать. Если работодатель раньше задал вопрос и ответа не получил, ответь и на него.
         Где нужен ответ кандидата
         (удобное время, ожидания по зарплате), оставь заметную заглушку в квадратных скобках, например [удобное время].
         Для rejection и other reply — null, если отвечать по существу нечего.
@@ -44,10 +47,37 @@ public static class DialogAnalysis
 
     private const int MaxMessage = 3000;
 
-    public static LlmRequest BuildRequest(EmployerMessage message, ResumeProfile? resume, CandidateProfile? profile = null) =>
-        new([LlmMessage.System(System), LlmMessage.User(Describe(message, resume, profile))], Temperature: 0.2, MaxTokens: MaxTokens, Json: true);
+    // История диалога в промпте: не больше стольких последних сообщений и символов — лимиты бесплатных моделей
+    public const int MaxHistory = 20;
+    private const int MaxHistoryMessage = 1000;
+    private const int MaxHistoryTotal = 6000;
 
-    private static string Describe(EmployerMessage message, ResumeProfile? resume, CandidateProfile? profile)
+    // history — сообщения чата до разбираемого, от старых к новым
+    public static LlmRequest BuildRequest(EmployerMessage message, ResumeProfile? resume, CandidateProfile? profile = null,
+        IReadOnlyList<ChatMessage>? history = null) =>
+        new([LlmMessage.System(System), LlmMessage.User(Describe(message, resume, profile, history ?? []))], Temperature: 0.2, MaxTokens: MaxTokens, Json: true);
+
+    // Последние сообщения, что уместились в лимит. Каждое — одной строкой: текст работодателя не может подделать реплику кандидата
+    private static IReadOnlyList<string> Transcript(IReadOnlyList<ChatMessage> history)
+    {
+        var lines = new List<string>();
+        var total = 0;
+        foreach (var item in history.Reverse().Take(MaxHistory))
+        {
+            var body = string.Join(' ', item.Text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+            if (body.Length > MaxHistoryMessage)
+                body = body[..MaxHistoryMessage] + "…";
+            total += body.Length;
+            if (total > MaxHistoryTotal)
+                break;
+            lines.Add($"[{item.At:yyyy-MM-dd}] {(item.FromEmployer ? "Работодатель" : "Кандидат")}: {EmployerData.Escape(body)}");
+        }
+
+        lines.Reverse();
+        return lines;
+    }
+
+    private static string Describe(EmployerMessage message, ResumeProfile? resume, CandidateProfile? profile, IReadOnlyList<ChatMessage> history)
     {
         var text = new StringBuilder();
         if (resume is not null)
@@ -61,8 +91,16 @@ public static class DialogAnalysis
             .AppendLine(EmployerData.Start)
             .AppendLine($"Вакансия: {(message.Title == "" ? "не указана" : EmployerData.Escape(message.Title))}")
             .AppendLine($"Компания: {(message.Company == "" ? "не указана" : EmployerData.Escape(message.Company))}")
-            .AppendLine($"Состояние отклика на hh.ru: {(message.HhState is { } state ? EmployerData.Escape(state) : "не указано")}")
-            .AppendLine("Сообщение работодателя:")
+            .AppendLine($"Состояние отклика на hh.ru: {(message.HhState is { } state ? EmployerData.Escape(state) : "не указано")}");
+        var transcript = Transcript(history);
+        if (transcript.Count > 0)
+        {
+            text.AppendLine("Переписка до этого сообщения:");
+            foreach (var line in transcript)
+                text.AppendLine(line);
+        }
+
+        text.AppendLine(transcript.Count > 0 ? "Последнее сообщение работодателя:" : "Сообщение работодателя:")
             .AppendLine(EmployerData.Escape(body));
         foreach (var link in message.ExternalLinks.Where(link => link.MessageId == message.MessageId))
             text.AppendLine($"Анкета или тест {link.Key}: {EmployerData.Escape(link.Url)}");

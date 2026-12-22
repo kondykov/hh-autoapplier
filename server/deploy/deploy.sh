@@ -12,6 +12,9 @@ BACKUP_DIR="${BACKUP_DIR:-/var/backups/hh-autoapplier}"
 HEALTH_URL="${HEALTH_URL:-http://127.0.0.1:8080/health}"
 HEALTH_TIMEOUT="${HEALTH_TIMEOUT:-180}"
 VERSION_URL="${VERSION_URL:-http://127.0.0.1:8080/api/version}"
+# Дампы перед выкатом (#183): последние KEEP_DEPLOY_DUMPS остаются всегда, остальные — KEEP_DEPLOY_DAYS дней
+KEEP_DEPLOY_DUMPS="${KEEP_DEPLOY_DUMPS:-10}"
+KEEP_DEPLOY_DAYS="${KEEP_DEPLOY_DAYS:-30}"
 DEPLOY_REF="${DEPLOY_REF:-master}"
 DEPLOY_BACKUP="${DEPLOY_BACKUP:-true}"
 CI_WORKFLOW=".github/workflows/ci.yml"
@@ -103,6 +106,15 @@ backup_db() {
   mv "$file.tmp" "$file"
   backup_file="$file"
   echo "Бэкап БД: $file"
+}
+
+# Только свои файлы и только после успешного выката; дата в имени, поэтому порядок по имени — порядок по времени.
+# Ошибка уборки выкат не портит
+prune_deploy_dumps() {
+  find "$BACKUP_DIR" -maxdepth 1 -type f -name 'hhapplier-deploy-*.dump' -printf '%f\n' | sort -r | tail -n +"$((KEEP_DEPLOY_DUMPS + 1))" \
+    | while IFS= read -r name; do
+        find "$BACKUP_DIR" -maxdepth 1 -type f -name "$name" -mtime +"$KEEP_DEPLOY_DAYS" -printf 'Удалён старый дамп: %f\n' -delete
+      done || echo "::warning::Старые дампы не убраны" >&2
 }
 
 # COMPOSE_FILE в server/.env (читается только эта строка) должен ссылаться на файлы, которые есть в выкатываемом
@@ -200,6 +212,7 @@ if [[ "$DEPLOY_BACKUP" == true ]]; then backup_db; else backup_file="отклю�
 
 if roll_out "$target"; then
   outcome="Успех"
+  prune_deploy_dumps
   exit 0
 fi
 

@@ -22,6 +22,9 @@ public class EmployerMessageConfiguration : IEntityTypeConfiguration<EmployerMes
         builder.Property(x => x.MessageId).IsConcurrencyToken();
         builder.Property(x => x.AutoReply).HasConversion<string>().HasMaxLength(16).IsConcurrencyToken();
         builder.Property(x => x.AutoReplyError).HasMaxLength(500);
+        builder.Property(x => x.Reply).HasMaxLength(EmployerMessage.MaxText);
+        builder.Property(x => x.ReplyState).HasConversion<string>().HasMaxLength(16).HasDefaultValue(ReplyState.None);
+        builder.Property(x => x.ReplyError).HasMaxLength(500);
         // Одна запись на чат пользователя
         builder.HasIndex(x => new { x.UserId, x.ChatId }).IsUnique();
         // Разбор LLM выбирает неразобранные

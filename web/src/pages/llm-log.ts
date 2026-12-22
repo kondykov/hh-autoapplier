@@ -11,7 +11,7 @@ const PAGE = 100;
 
 // Назначения вызовов (LlmCall.Purpose) — подписи как задачи
 export const PURPOSES: Record<string, string> = {
-  "vacancy-evaluation": "Оценка", "letter-requests": "Просьбы к письму", "cover-letter": "Письмо", questionnaire: "Анкета",
+  "vacancy-evaluation": "Оценка", "letter-requests": "Просьбы к письму", "cover-letter": "Письмо", "letter-check": "Проверка письма", questionnaire: "Анкета",
   "dialog-analysis": "Ответ работодателя", check: "Проверка связи",
 };
 const purposeTitle = (p: string) => PURPOSES[p] ?? p;
@@ -137,7 +137,7 @@ export async function letters(): Promise<Child> {
   const rewrite = (l: LlmLetter) => Button(l.rewritten ? "Переписать ещё раз" : "Написать заново", { icon: "llm", onClick: async () => {
     const r = await act(() => post<{ written: number; failed: number; stoppedBy: string | null }>(`/api/llm/letters/${encodeURIComponent(l.vacancyId)}/rewrite`),
       (r) => r.written ? `«${l.title}»: письмо переписано — одобрите его в «Проверке»` : `«${l.title}»: ${r.stoppedBy ?? "письмо снова не прошло проверку"}`);
-    if (r) app.render();
+    if (r) void app.render();
   } });
 
   const cards = items.map((l) => Card({

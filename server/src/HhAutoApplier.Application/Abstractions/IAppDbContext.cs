@@ -39,6 +39,8 @@ public interface IAppDbContext
 
     DbSet<EmployerMessage> EmployerMessages { get; }
 
+    DbSet<ChatMessage> ChatMessages { get; }
+
     DbSet<LinkOutage> LinkOutages { get; }
 
     // Сброс отслеживания после неудачного сохранения (сбор продолжает со следующего поиска)

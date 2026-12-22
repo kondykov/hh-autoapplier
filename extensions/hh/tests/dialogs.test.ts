@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ChatSource, CHATIK, describeWriteReason, parseChats, parseWritePossibility } from "../src/dialogs/chats";
+import { ChatSource, CHATIK, describeWriteReason, parseChats, parseHistory, parseWritePossibility } from "../src/dialogs/chats";
 import { isChatPage, sendChatMessage } from "../src/dialogs/reply";
 import { detectPageType } from "../src/dom/page-type";
 
@@ -61,6 +61,28 @@ describe("parseWritePossibility", () => {
     expect(closed).toEqual({ canWrite: false, reason: "WITHOUT_INVITATION" });
     expect(describeWriteReason(closed.reason)).toContain("после приглашения");
     expect(parseWritePossibility({}).canWrite).toBe(false);
+  });
+});
+
+describe("parseHistory", () => {
+  it("тексты с автором; служебные, скрытые и пустые отброшены", () => {
+    const at = "2026-12-15T11:40:47.181026+03:00";
+    const message = (id: number, participantId: string, text: string, extra = {}) => ({ id, creationTime: at, text, type: "SIMPLE", participantId, hidden: false, ...extra });
+    const items = [
+      message(1, ME, "Сопроводительное письмо"),
+      message(2, "999", "", { type: "PARTICIPANT_JOINED" }),
+      message(3, "999", "Какая зарплата?"),
+      message(4, "999", "скрыто", { hidden: true }),
+      message(5, "999", "служебное", { type: "SYSTEM" }),
+    ];
+
+    expect(parseHistory({ chat: { currentParticipantId: ME, messages: { items, hasMore: false } } })).toEqual([
+      { messageId: 1, text: "Сопроводительное письмо", at, fromEmployer: false },
+      { messageId: 3, text: "Какая зарплата?", at, fromEmployer: true },
+    ]);
+    // Автор неизвестен — лучше без истории
+    expect(parseHistory({ chat: { messages: { items } } })).toEqual([]);
+    expect(parseHistory(null)).toEqual([]);
   });
 });
 
@@ -140,6 +162,25 @@ describe("sendChatMessage", () => {
     const typed = renderInput(true);
     expect(await run(sendChatMessage("Спасибо!"))).toEqual({ ok: true });
     expect(typed).toEqual(["Спасибо!"]);
+  });
+
+  // Кнопка hh.ru (data-qa из скрипта страницы, 2026-12-22) появляется после ввода текста; рядом — отправка голосового
+  it("кнопка отправки появилась после ввода — нажимается она, а не голосовое сообщение", async () => {
+    renderInput(false);
+    const input = document.querySelector("textarea")!;
+    const box = input.parentElement!;
+    const clicked: string[] = [];
+    const addButton = (qa: string, onClick: () => void) => {
+      const button = document.createElement("button");
+      button.dataset.qa = qa;
+      button.onclick = () => { clicked.push(qa); onClick(); };
+      box.append(button);
+    };
+    addButton("record-complete", () => {});
+    input.addEventListener("input", () => { if (input.value) setTimeout(() => addButton("chatik-do-send-message", () => { input.value = ""; }), 50); });
+
+    expect(await run(sendChatMessage("Спасибо!"))).toEqual({ ok: true });
+    expect(clicked).toEqual(["chatik-do-send-message"]);
   });
 
   it("поле не очистилось — не ушло", async () => {

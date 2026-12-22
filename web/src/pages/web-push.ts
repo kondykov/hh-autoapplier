@@ -25,19 +25,27 @@ async function fingerprint(address: string): Promise<string> {
   return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
 }
 
+// Сразу после первого открытия worker ещё регистрируется — ждём его, но недолго: при сбое регистрации ready не наступит
+async function workerRegistration(): Promise<ServiceWorkerRegistration | undefined> {
+  return await navigator.serviceWorker.getRegistration("/")
+    ?? await Promise.race([navigator.serviceWorker.ready, new Promise<undefined>((resolve) => { setTimeout(resolve, 3000); })]);
+}
+
 export async function browserNotifications(): Promise<HTMLElement> {
   const title = "Уведомления браузера";
   const info = (textContent: string) => Card({ title }, el("p", { className: "muted", textContent }));
-  if (!window.isSecureContext || !("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window))
-    return info("На этом устройстве уведомления недоступны. Откройте приложение по HTTPS в Chromium.");
+  if (!window.isSecureContext)
+    return info("Уведомления работают только по HTTPS — откройте приложение по защищённому адресу.");
+  if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window))
+    return info("Этот браузер не поддерживает уведомления приложения. Сейчас они работают в Chrome, Edge и других браузерах на Chromium.");
 
   try {
     const [settings, registration] = await Promise.all([
       api<Settings>(endpoint),
-      navigator.serviceWorker.getRegistration("/"),
+      workerRegistration(),
     ]);
     if (!registration)
-      return info("Подготовка уведомлений. Вернитесь в настройки после запуска приложения.");
+      return info("Уведомления не запустились. Обновите страницу и попробуйте снова.");
 
     const subscription = await registration.pushManager.getSubscription();
     const currentFingerprint = subscription && await fingerprint(subscription.endpoint);

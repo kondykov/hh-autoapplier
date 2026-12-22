@@ -31,6 +31,9 @@ public static class CoverLetterWriting
 
     public const string TechnologiesError = "технологии не из фактов";
 
+    // Причина в журнале, когда проверка вторым запросом нашла в письме выдуманное о кандидате (#134) или её ответ не разобран
+    public const string ClaimsError = "утверждения не из фактов";
+
     // «[Ваше Имя]», «[Контакты]» и отдельной строкой «(без подписи)», «(контакты из шаблона)»: такое работодателю уходить не должно.
     // Круглые скобки — только на всю строку: внутри предложения это обычное пояснение
     private static readonly Regex Placeholder = new(@"\[[^\[\]\r\n]{1,100}\]|^[ \t]*\([^()\r\n]{1,100}\)[ \t]*\r?$",
@@ -87,7 +90,7 @@ public static class CoverLetterWriting
     private static string Describe(Vacancy vacancy, ResumeProfile? resume, CandidateProfile? profile)
     {
         var text = new StringBuilder(Facts(vacancy, resume, profile));
-        var description =vacancy.Description.Length > MaxDescription ? vacancy.Description[..MaxDescription] + "…" : vacancy.Description;
+        var description = vacancy.Description.Length > MaxDescription ? vacancy.Description[..MaxDescription] + "…" : vacancy.Description;
         text.AppendLine()
             .AppendLine(EmployerData.Start)
             .AppendLine("Вакансия:")
@@ -111,7 +114,7 @@ public static class CoverLetterWriting
 
     // Причина отказа для журнала и ручной проверки
     public static string Problem(IReadOnlyList<string> figures, IReadOnlyList<string> placeholders,
-        IReadOnlyList<string>? promises = null, IReadOnlyList<string>? technologies = null)
+        IReadOnlyList<string>? promises = null, IReadOnlyList<string>? technologies = null, IReadOnlyList<string>? claims = null)
     {
         var parts = new List<string>();
         if (figures.Count > 0)
@@ -122,12 +125,14 @@ public static class CoverLetterWriting
             parts.Add($"{PromisesError}: {string.Join(", ", promises)}");
         if (technologies is { Count: > 0 })
             parts.Add($"{TechnologiesError}: {string.Join(", ", technologies)}");
+        if (claims is { Count: > 0 })
+            parts.Add($"{ClaimsError}: {string.Join(", ", claims.Select(c => $"«{c}»"))}");
         return string.Join("; ", parts);
     }
 
     // Повторная попытка: тот же разговор, письмо модели и список замечаний
     public static LlmRequest Retry(LlmRequest request, string letter, IReadOnlyList<string> figures, IReadOnlyList<string>? placeholders = null,
-        IReadOnlyList<string>? promises = null, IReadOnlyList<string>? technologies = null)
+        IReadOnlyList<string>? promises = null, IReadOnlyList<string>? technologies = null, IReadOnlyList<string>? claims = null)
     {
         var remarks = new List<string>();
         if (figures.Count > 0)
@@ -142,6 +147,9 @@ public static class CoverLetterWriting
         if (technologies is { Count: > 0 })
             remarks.Add($"В письме технологии, которых нет в резюме, профиле и шаблоне: {string.Join(", ", technologies)}. " +
                         "Не приписывай их кандидату: убери или напиши только как намерение («готов освоить …»).");
+        if (claims is { Count: > 0 })
+            remarks.Add($"В письме утверждения о кандидате, которых нет в резюме, профиле и шаблоне: {string.Join(", ", claims.Select(c => $"«{c}»"))}. " +
+                        "Убери их или замени тем, что в фактах сказано прямо.");
 
         return request with
         {

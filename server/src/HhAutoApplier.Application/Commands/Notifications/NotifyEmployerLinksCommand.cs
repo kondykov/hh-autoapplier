@@ -25,24 +25,24 @@ public class NotifyEmployerLinksCommandHandler(IAppDbContext db, Notifier notifi
 
         var notified = 0;
         foreach (var message in messages)
-        foreach (var link in message.ExternalLinks.Where(link => link.State == EmployerLinkState.Pending && link.RequiresAction != false))
-        {
-            var key = $"ext:{message.ChatId}:{link.Key}";
-            if (link.NotifiedAt is null && (link.RequiresAction == true || link.DetectedAt <= fallbackBefore))
+            foreach (var link in message.ExternalLinks.Where(link => link.State == EmployerLinkState.Pending && link.RequiresAction != false))
             {
-                if (await NotifyAsync(message, link, key, false, ct))
+                var key = $"ext:{message.ChatId}:{link.Key}";
+                if (link.NotifiedAt is null && (link.RequiresAction == true || link.DetectedAt <= fallbackBefore))
                 {
-                    link.MarkNotified(now);
+                    if (await NotifyAsync(message, link, key, false, ct))
+                    {
+                        link.MarkNotified(now);
+                        notified++;
+                    }
+                }
+                if (link.NotifiedAt.HasValue && link.RemindedAt is null && link.RemindAt <= now
+                    && await NotifyAsync(message, link, $"{key}:reminder", true, ct))
+                {
+                    link.MarkReminded(now);
                     notified++;
                 }
             }
-            if (link.NotifiedAt.HasValue && link.RemindedAt is null && link.RemindAt <= now
-                && await NotifyAsync(message, link, $"{key}:reminder", true, ct))
-            {
-                link.MarkReminded(now);
-                notified++;
-            }
-        }
         await db.SaveChangesAsync(ct);
         return notified;
     }

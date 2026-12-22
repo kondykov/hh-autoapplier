@@ -345,6 +345,38 @@ public class TelegramSectionsTests(ApiFactory factory) : IAsyncLifetime
         Assert.StartsWith("Уже решено", (await Press(OwnerChat, "rr:2")).Notice);
     }
 
+    // #202: к «Своему варианту» бот спрашивает текст, остальные галочки остаются
+    [Fact]
+    public async Task Review_OwnOption_AsksText()
+    {
+        await CreateReviews();
+        await Link(_admin, OwnerChat);
+        await Questionnaire([
+            new { question = "Откуда о нас узнали?", type = "Radio", options = new[] { "Друзья", "Свой вариант" }, ownOption = "Свой вариант" },
+            new { question = "Какие форматы подходят?", type = "Checkbox", options = new[] { "Офис", "Другое" }, ownOption = "Другое" }],
+            """{"answers": ["Свой вариант: из статьи", ["Офис"]]}""");
+
+        var radio = (await Press(OwnerChat, "ra:1:1")).Screen!;
+        Assert.Equal(["Друзья", "● Свой вариант"], radio.Buttons.Where(b => b.Data.StartsWith("qo:")).Select(b => b.Text));
+        Assert.Contains("Напишите свой текст", (await Press(OwnerChat, "qo:1:1:1")).Screen!.Text);
+        Assert.Contains("ответ 1, ✏️ поправлен", (await Send(OwnerChat, "с конференции")).Screen!.Text);
+
+        Assert.Contains("Напишите свой текст", (await Press(OwnerChat, "qt:1:2:1")).Screen!.Text);
+        await Send(OwnerChat, "по пятницам\nудалённо");
+        var boxes = (await Press(OwnerChat, "ra:1:2")).Screen!;
+        Assert.Equal(["☑ Офис", "☑ Другое"], boxes.Buttons.Where(b => b.Data.StartsWith("qt:")).Select(b => b.Text));
+        // Нажатие на отмеченный пункт снимает его вместе с текстом
+        var off = (await Press(OwnerChat, "qt:1:2:1")).Screen!;
+        Assert.Equal(["☑ Офис", "☐ Другое"], off.Buttons.Where(b => b.Data.StartsWith("qt:")).Select(b => b.Text));
+        await Press(OwnerChat, "qt:1:2:1");
+        var card = (await Send(OwnerChat, "по пятницам\nудалённо")).Screen!;
+
+        await Press(OwnerChat, Assert.Single(card.Buttons, b => b.Data.StartsWith("rd:")).Data);
+        var saved = await Application("1");
+        Assert.Equal(VacancyStatus.Queued, saved.Status);
+        Assert.Equal(["Свой вариант: с конференции", "Офис|Другое: по пятницам удалённо"], saved.Questions.Select(q => string.Join("|", q.Answer)));
+    }
+
     [Fact]
     public async Task Review_ManyQuestions_Submenu()
     {
@@ -430,6 +462,22 @@ public class TelegramSectionsTests(ApiFactory factory) : IAsyncLifetime
         Assert.Equal("Чат не найден", (await Press(UserChat, "dc:21:0:o")).Notice);
         Assert.Equal("Чат не найден", (await Press(UserChat, "dh:21:0:o")).Notice);
         Assert.Equal("Чат не найден", (await Press(UserChat, "handled:21")).Notice);
+        Assert.Equal("Чат не найден", (await Press(UserChat, "ds:21:210:0:o")).Notice);
+
+        // Черновик с [заглушкой] не подтвердить (#48); готовый — «Отправить этот ответ», до отправки можно отменить
+        Assert.DoesNotContain(card.Buttons, b => b.Data.StartsWith("ds:"));
+        await Json(await _admin.PostAsJsonAsync("/api/dialogs", new { chats = new[] { new { chatId = 21, vacancyId = "1", title = "C# 1", company = "Acme", state = "INTERVIEW", messageId = 211, text = "Завтра в 12?", at = at.AddHours(1), fromEmployer = true } } }));
+        factory.Llm.Answers.Enqueue("""{"kind": "invitation", "summary": "звонок в 12", "reply": "Спасибо, буду."}""");
+        await InScope(sp => sp.GetRequiredService<HhAutoApplier.Application.Commands.Dialogs.AnalyzeDialogsCommandHandler>()
+            .Handle(new HhAutoApplier.Application.Commands.Dialogs.AnalyzeDialogsCommand()));
+        card = (await Press(OwnerChat, "dc:21:0:o")).Screen!;
+        Assert.Contains("изменились", (await Press(OwnerChat, "ds:21:210:0:o")).Notice);
+        var approved = await Press(OwnerChat, Assert.Single(card.Buttons, b => b.Data == "ds:21:211:0:o").Data);
+        Assert.Contains("ждёт отправки", approved.Screen!.Text);
+        Assert.Equal("Спасибо, буду.", await factory.WithDbAsync(db => db.EmployerMessages.Where(m => m.ChatId == 21).Select(m => m.Reply).SingleAsync()));
+        Assert.DoesNotContain(approved.Screen.Buttons, b => b.Data.StartsWith("dh:"));
+        card = (await Press(OwnerChat, Assert.Single(approved.Screen.Buttons, b => b.Data.StartsWith("dx:")).Data)).Screen!;
+        Assert.Contains(card.Buttons, b => b.Data.StartsWith("ds:"));
 
         var handled = await Press(OwnerChat, Assert.Single(card.Buttons, b => b.Data.StartsWith("dh:")).Data);
         Assert.Equal("Обработано", handled.Notice);
