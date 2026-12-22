@@ -97,6 +97,18 @@ export function Icon(name: IconName, { title, size }: { title?: string; size?: n
   return svg;
 }
 
+// ── Главный цвет (#222): значения — в tokens.css, выбор — атрибутом data-accent на <html> или хосте shadow root ──
+export type Accent = "bordeaux" | "blue" | "plum" | "graphite";
+export const DEFAULT_ACCENT: Accent = "bordeaux";
+export const ACCENTS: { value: Accent; label: string; accent: Accent }[] = [
+  { value: "bordeaux", label: "Бордовый", accent: "bordeaux" }, { value: "blue", label: "Синий", accent: "blue" },
+  { value: "plum", label: "Сливовый", accent: "plum" }, { value: "graphite", label: "Графитовый", accent: "graphite" }];
+export const isAccent = (value: unknown): value is Accent => ACCENTS.some((a) => a.value === value);
+export function setAccent(node: HTMLElement, value: Accent): void {
+  if (value === DEFAULT_ACCENT) delete node.dataset.accent;
+  else node.dataset.accent = value;
+}
+
 // ── Button ────────────────────────────────────────────────────────────
 type Disableable = HTMLElement & { disabled: boolean };
 
@@ -126,8 +138,8 @@ export interface ButtonOptions {
   className?: string;
 }
 
-// kind: primary | ok | danger | ghost; size: sm | lg; icon — имя иконки слева (iconOnly — только иконка, text уходит в подпись)
-export function Button(text: string, { kind, size, icon, iconOnly, type = "button", title, disabled, onClick, className }: ButtonOptions = {}): HTMLButtonElement {
+// kind: primary | ok | danger | ghost; danger — с крестиком: отличается от обычной не только цветом; size: sm | lg; icon — имя иконки слева (iconOnly — только иконка, text уходит в подпись)
+export function Button(text: string, { kind, size, icon = kind === "danger" ? "x" : undefined, iconOnly, type = "button", title, disabled, onClick, className }: ButtonOptions = {}): HTMLButtonElement {
   const b = el("button", {
     type, title: title ?? (iconOnly ? text : undefined), disabled: !!disabled,
     className: cls(kind, size, iconOnly && "icon", icon && !iconOnly && "with-icon", className) || undefined,
@@ -268,6 +280,8 @@ export interface ChoiceOption<T> {
   value: T;
   label: string;
   color?: string;
+  // Образец главного цвета: половина для светлой темы, половина для тёмной
+  accent?: Accent;
   disabled?: boolean;
   title?: string;
 }
@@ -297,13 +311,81 @@ export const Segmented = <T>(options: ChoiceOption<T>[], value: T, onChange: (va
 export const Chips = <T>(options: ChoiceOption<T>[], value: T, onChange: (value: T) => void, { label }: { label?: string } = {}) =>
   el("div", { className: "chips", role: "group", "aria-label": label },
     label ? el("span", { className: "muted", textContent: label }) : null,
-    choice(options, value, onChange, (o) => el("button", { disabled: !!o.disabled, title: o.title ?? "" }, o.color ? el("i", { style: `background:${o.color}` }) : null, o.label)));
+    choice(options, value, onChange, (o) => el("button", { disabled: !!o.disabled, title: o.title ?? "" }, o.accent ? el("i", { "data-accent": o.accent }) : o.color ? el("i", { style: `background:${o.color}` }) : null, o.label)));
 
 // Чип-переключатель: одно «да/нет» вместо пары вариантов
 export const ToggleChip = (text: string, on: boolean, onChange: (on: boolean) => void) =>
   el("div", { className: "chips" }, el("button", { type: "button", className: on ? "on" : "", "aria-pressed": String(on), onclick: () => onChange(!on) }, text));
 // Filters — группы Chips в одну строку с переносом; на телефоне каждая — своя строка с прокруткой
 export const Filters = (...groups: Child[]) => el("div", { className: "filter-row" }, groups);
+
+// ── SplitView (#222): список слева, выбранная запись справа ───────────
+// Score — балл плашкой
+export const Score = (value: number | string) => el("span", { className: "score", textContent: String(value), title: `Балл ${value}` });
+
+// Facts — сведения подписанными колонками; пустые пропускаются
+export function Facts(items: ([label: string, value: string | null | undefined | false, title?: string] | null)[]): HTMLElement | null {
+  const shown = items.filter((i) => i?.[1]) as [string, string, string?][];
+  return shown.length ? el("dl", { className: "facts" }, shown.map(([label, value, title]) =>
+    el("div", { title }, el("dt", { textContent: label }), el("dd", { textContent: value })))) : null;
+}
+
+export interface CardTopOptions {
+  score?: number | string | null;
+  title: Node;
+  sub?: string | null;
+  // Справа от названия (зарплата); на телефоне — под ним
+  aside?: string | null;
+  pills?: (HTMLElement | null)[];
+}
+
+// CardTop — шапка подробной карточки: балл, название, строка под ним, метки, главное значение справа
+export const CardTop = ({ score, title, sub, aside, pills = [] }: CardTopOptions) => el("div", { className: "card-top" },
+  score != null ? Score(score) : null,
+  el("div", {}, title, sub ? el("div", { className: "meta", textContent: sub }) : null, el("div", { className: "pills" }, pills)),
+  aside ? el("div", { className: "aside", textContent: aside }) : null);
+
+export interface SplitRowOptions {
+  href: string;
+  title: string;
+  score?: number | string | null;
+  // Первым в строке, тоном warn: то, что нельзя пропустить
+  flag?: string | null;
+  meta?: MetaParts;
+  aside?: string | null;
+  onSelect: () => void;
+}
+
+// SplitRow — строка списка SplitView: ссылка, поэтому новая вкладка и средняя кнопка работают как обычно
+export function SplitRow({ href, title, score, flag, meta, aside, onSelect }: SplitRowOptions): HTMLAnchorElement {
+  const row = el("a", { className: "split-row", href }, score != null ? Score(score) : null,
+    el("span", { className: "split-text" }, el("b", { textContent: title }),
+      Meta([flag ? el("em", { textContent: flag }) : null, ...(Array.isArray(meta) ? meta : [meta])]),
+      aside ? el("span", { className: "aside", textContent: aside }) : null));
+  row.addEventListener("click", (e) => {
+    if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    onSelect();
+  });
+  // ↑↓ — соседняя строка
+  row.addEventListener("keydown", (e) => {
+    const next = e.key === "ArrowDown" ? row.nextElementSibling : e.key === "ArrowUp" ? row.previousElementSibling : null;
+    if (!(next instanceof HTMLAnchorElement)) return;
+    e.preventDefault();
+    next.focus();
+    next.click();
+  });
+  return row;
+}
+
+// SplitView — на телефоне видно одно: список, а с классом open — подробности с кнопкой «назад»
+export const SplitView = (rows: HTMLElement, detail: HTMLElement, { label, back, onBack }: { label: string; back: string; onBack: () => void }) => {
+  rows.classList.add("split-list");
+  rows.setAttribute("role", "navigation");
+  rows.setAttribute("aria-label", label);
+  return el("div", { className: "split" }, rows,
+    el("div", { className: "split-detail" }, Button(back, { kind: "ghost", className: "split-back", onClick: onBack }), detail));
+};
 
 // ── Stat, Meter, Funnel, Bars, RankList ───────────────────────────────
 export interface StatOptions {

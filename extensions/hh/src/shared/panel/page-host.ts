@@ -1,5 +1,6 @@
 import type { KeyValueStorage } from "../../infra/storage";
 import type { PanelCommand, PanelState } from "./model";
+import { setAccent, type Accent } from "@hh-autoapplier/ui";
 import { PanelView, type ViewOptions } from "./view";
 
 // Панель на странице сайта (#123): режимы «плавающая» и «плашка». В режиме «боковая» на странице ничего нет.
@@ -19,7 +20,7 @@ const HOST_CSS = `
   background:var(--card);border:1px solid var(--border);color:var(--text);font:600 var(--fs-xs) var(--mono);cursor:pointer;box-shadow:var(--shadow-pop)}
 .ap-pill:hover:not(:disabled){border-color:var(--muted)}
 .ap-pill .ap-mark{border:1px solid var(--border);border-radius:var(--r-sm);padding:0 5px;background:var(--bg)}
-.ap-pill b{color:var(--accent)}
+.ap-pill b{color:var(--brand)}
 .ap-pill .alert-text{background:var(--bad);color:var(--on-accent);border-radius:var(--r-pill);padding:0 7px}
 .ap-pill[hidden],.ap-float[hidden]{display:none}
 `;
@@ -82,6 +83,10 @@ export class PageHost {
     document.body.append(this.host);
     this.enableDrag();
     await this.restorePosition();
+  }
+
+  setAccent(accent: Accent): void {
+    setAccent(this.host, accent);
   }
 
   // Свернуть: из плавающего режима — переключить режим на плашку, из раскрытой плашки — просто свернуть

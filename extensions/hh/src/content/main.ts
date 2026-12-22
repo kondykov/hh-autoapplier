@@ -1,5 +1,5 @@
 import { BackendClient, runtimeSender } from "../api/client";
-import { loadConfig } from "../core/config";
+import { loadConfig, watchConfig } from "../core/config";
 import { Controller } from "../core/controller";
 import { DailyLimit } from "../core/daily-limit";
 import { StateRepository } from "../core/state";
@@ -64,6 +64,8 @@ async function bootstrap() {
   };
 
   const host = new PageHost(storage, send, HH_VIEW);
+  host.setAccent(config.accent);
+  watchConfig(storage, (next) => host.setAccent(next.accent));
   await host.mount();
   panel.subscribe((s) => {
     host.update(s);

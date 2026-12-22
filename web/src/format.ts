@@ -44,7 +44,7 @@ export const sourcePill = (v: Pick<Vacancy, "source">) => {
 };
 
 // Конкуренция (#148, #97): метка с числом откликов на hh.ru — при сборе и последнее: перед своим откликом, а до него — на сегодня («156 → 180»)
-export function responsesPill(v: Pick<Vacancy, "responsesAtCollect" | "responsesAtApply" | "responsesNow">): HTMLSpanElement | null {
+export function responses(v: Pick<Vacancy, "responsesAtCollect" | "responsesAtApply" | "responsesNow">): { text: string; title: string } | null {
   const { responsesAtCollect: collect, responsesAtApply: apply } = v;
   // До своего отклика — текущее число, если оно изменилось
   const now = apply == null && v.responsesNow !== collect ? v.responsesNow : null;
@@ -52,7 +52,11 @@ export function responsesPill(v: Pick<Vacancy, "responsesAtCollect" | "responses
   if (collect == null && last == null) return null;
   const text = collect != null && last != null ? `${collect} → ${last}` : String(collect ?? last);
   const title = [collect != null && `откликов на hh.ru при сборе: ${collect}`, apply != null && `перед своим откликом: ${apply}`, now != null && `сейчас: ${now}`].filter(Boolean).join("; ");
-  return Pill(`откликов ${text}`, { title });
+  return { text, title };
+}
+export function responsesPill(v: Parameters<typeof responses>[0]): HTMLSpanElement | null {
+  const r = responses(v);
+  return r && Pill(`откликов ${r.text}`, { title: r.title });
 }
 
 // hh.ru отдаёт валюту кодом (RUR)

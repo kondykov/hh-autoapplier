@@ -63,7 +63,7 @@ describe("config", () => {
     const storage = new MemoryStorage();
     await storage.set("hh_autoapply_config", { presets: [{ name: "x" }], rules: { stopWords: ["php"] }, resumes: [], searchRedirectUrl: "u", importSearch: "dotnet" });
     const cfg = await loadConfig(storage);
-    expect(Object.keys(cfg).sort()).toEqual(["autoChatSync", "coverLetterTemplate", "dailyLimit", "importSearch", "panelMode", "queueRunLimit", "rejectionReply", "sendApprovedReplies", "server", "submitMode", "thanksOnReject"]);
+    expect(Object.keys(cfg).sort()).toEqual(["accent", "autoChatSync", "coverLetterTemplate", "dailyLimit", "importSearch", "panelMode", "queueRunLimit", "rejectionReply", "sendApprovedReplies", "server", "submitMode", "thanksOnReject"]);
     expect(cfg.importSearch).toBe("dotnet");
     expect(cfg.rejectionReply).toBe(DEFAULT_CONFIG.rejectionReply);
   });

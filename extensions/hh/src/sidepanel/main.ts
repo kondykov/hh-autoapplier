@@ -4,6 +4,7 @@ import { loadConfig, saveConfig, watchConfig } from "../core/config";
 import { ChromeStorage } from "../infra/storage";
 import { chatsPageUrl, requestChatSync } from "../pages/chat-sync";
 import { HH_HOME, HH_VIEW } from "../pages/hh-view";
+import { setAccent } from "@hh-autoapplier/ui";
 import { VERSION } from "../shared/build-info";
 import { appendLog, emptyState, type LogLine, type PanelCommand, type PanelMode, type PanelState, type ServerLink, type ServerQueue } from "../shared/panel/model";
 import { currentState, isPanelState, type PanelRequest } from "../shared/panel/protocol";
@@ -133,6 +134,7 @@ chrome.runtime.onMessage.addListener((message: unknown, sender) => {
 async function start() {
   const config = await loadConfig(storage);
   mode = config.panelMode;
+  setAccent(document.documentElement, config.accent);
   serverKey = JSON.stringify(config.server);
   const windowId = (await chrome.windows.getCurrent()).id;
   chrome.tabs.onActivated.addListener((info) => {
@@ -145,6 +147,7 @@ async function start() {
   // Настройки поменяли на странице настроек или в другой вкладке: вид панели; новый адрес или токен — проверить связь
   watchConfig(storage, (next) => {
     mode = next.panelMode;
+    setAccent(document.documentElement, next.accent);
     const key = JSON.stringify(next.server);
     if (key !== serverKey) {
       serverKey = key;
