@@ -90,13 +90,13 @@ docker compose up -d --build  # api: http://127.0.0.1:8080, postgres: 127.0.0.1:
 ```
 LLM_PROVIDER=gigachat
 LLM_API_KEY=<ключ авторизации из кабинета developers.sber.ru>
-LLM_BASE_URL=https://gigachat.devices.sberbank.ru/api/v1
+LLM_BASE_URL=https://api.giga.chat/v1
 LLM_MODEL=GigaChat
 LLM_SCOPE=GIGACHAT_API_PERS
 ```
 
 - `LLM_SCOPE`: `GIGACHAT_API_PERS` — физлица, `GIGACHAT_API_B2B` и `GIGACHAT_API_CORP` — ИП и юрлица. Адрес обмена — `Llm:AuthUrl`, по умолчанию Сбера. Опечатка в `LLM_PROVIDER` или адрес Groq при `gigachat` останавливают старт API
-- В актуальном описании API базовый адрес — `https://api.giga.chat/v1`, его сертификат тоже от НУЦ. С сервера проверен только `gigachat.devices.sberbank.ru`; другой адрес — заменой `LLM_BASE_URL`. Имена моделей — `GET /v1/models` (в описании встречаются `GigaChat`, `GigaChat-2-Pro`, `GigaChat-2-Max`)
+- Базовый адрес — `https://api.giga.chat/v1`, его сертификат тоже от НУЦ; на сервере с 2026-12-22. Прежний адрес — `https://gigachat.devices.sberbank.ru/api/v1`. С прокси `api.giga.chat` добавить в `NO_PROXY`: ГигаЧат ходит напрямую. Имена моделей — `GET /v1/models` (в описании встречаются `GigaChat`, `GigaChat-2-Pro`, `GigaChat-2-Max`)
 - Вход: `GigaChatTokenSource` меняет ключ на токен доступа (~30 минут), держит его в памяти до `expires_at` минус 2 минуты, при параллельных запросах делает один обмен, при 401 от `chat/completions` — один новый обмен и повтор. Ключ, токен и тело ответа OAuth в логи и ошибки не попадают
 - JSON-режим: в описании API (`api.yml`) `json_object` не найден, в примерах `response_format` только `json_schema`, поэтому для ГигаЧата поле не отправляется: JSON задаётся промптом, разбор берёт объект из текста ответа. Так же по описанию `temperature` больше нуля: 0 заменяется на 0,01
 - TLS: `GigaChatTls` доверяет корню НУЦ Минцифры **только в HttpClient-ах ГигаЧата**, не системно в образе: соединения с hh.ru и Telegram этому корню не доверяют, `Dockerfile` не менялся. Файл `Llm/Certificates/russian_trusted_root_ca.pem` — встроенный ресурс, его SHA256 закреплён в `GigaChatTls.RootSha256` и проверяется при старте; источник — ссылка со страницы `gosuslugi.ru/landing/crt_linux` (`gu-st.ru/content/downloads/Russian_Trusted_Root_CA.cer`). Госуслуги и Сбер отпечатков не публикуют, поэтому 2026-11-08 файл сверен с корнем, который отдают в TLS `ngw.devices.sberbank.ru` и `gigachat.devices.sberbank.ru`. Срок корня — до 27.02.2032, при его замене обновить файл и отпечаток
