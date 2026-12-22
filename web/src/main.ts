@@ -74,6 +74,7 @@ function accountItems(route?: RouteName): MenuEntry[] {
   const theme = themeLabel();
   return [
     { label: "Аккаунт", icon: "user", href: account(), active: route === "account" },
+    { label: "Оформление", icon: "sun", href: account("appearance") },
     { label: "Пароль", icon: "lock", href: account("password") },
     { label: "Токены расширения", icon: "key", href: account("tokens") },
     { label: "Telegram", icon: "send", href: account("telegram") },

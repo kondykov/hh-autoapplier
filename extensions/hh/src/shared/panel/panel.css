@@ -12,7 +12,7 @@
 /* Шапка: знак, страница, версия; справа — связь с сервером, настройки, свернуть */
 .ap-hd { display: flex; align-items: center; gap: var(--sp-2); padding: 10px var(--sp-3); border-bottom: 1px solid var(--border); background: var(--card); }
 .ap-mark { font: 700 var(--fs-sm) var(--mono); border: 1px solid var(--border); border-radius: var(--r-sm); padding: 1px 6px; white-space: nowrap; background: var(--bg); }
-.ap-mark b { color: var(--accent); }
+.ap-mark b { color: var(--brand); }
 .ap-title { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .ap-ver { font: var(--fs-2xs) var(--mono); color: var(--muted); white-space: nowrap; }
 .ap-spacer { flex: 1; }

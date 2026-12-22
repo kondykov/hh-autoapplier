@@ -97,6 +97,18 @@ export function Icon(name: IconName, { title, size }: { title?: string; size?: n
   return svg;
 }
 
+// ── Главный цвет (#222): значения — в tokens.css, выбор — атрибутом data-accent на <html> или хосте shadow root ──
+export type Accent = "bordeaux" | "blue" | "plum" | "graphite";
+export const DEFAULT_ACCENT: Accent = "bordeaux";
+export const ACCENTS: { value: Accent; label: string; accent: Accent }[] = [
+  { value: "bordeaux", label: "Бордовый", accent: "bordeaux" }, { value: "blue", label: "Синий", accent: "blue" },
+  { value: "plum", label: "Сливовый", accent: "plum" }, { value: "graphite", label: "Графитовый", accent: "graphite" }];
+export const isAccent = (value: unknown): value is Accent => ACCENTS.some((a) => a.value === value);
+export function setAccent(node: HTMLElement, value: Accent): void {
+  if (value === DEFAULT_ACCENT) delete node.dataset.accent;
+  else node.dataset.accent = value;
+}
+
 // ── Button ────────────────────────────────────────────────────────────
 type Disableable = HTMLElement & { disabled: boolean };
 
@@ -126,8 +138,8 @@ export interface ButtonOptions {
   className?: string;
 }
 
-// kind: primary | ok | danger | ghost; size: sm | lg; icon — имя иконки слева (iconOnly — только иконка, text уходит в подпись)
-export function Button(text: string, { kind, size, icon, iconOnly, type = "button", title, disabled, onClick, className }: ButtonOptions = {}): HTMLButtonElement {
+// kind: primary | ok | danger | ghost; danger — с крестиком: отличается от обычной не только цветом; size: sm | lg; icon — имя иконки слева (iconOnly — только иконка, text уходит в подпись)
+export function Button(text: string, { kind, size, icon = kind === "danger" ? "x" : undefined, iconOnly, type = "button", title, disabled, onClick, className }: ButtonOptions = {}): HTMLButtonElement {
   const b = el("button", {
     type, title: title ?? (iconOnly ? text : undefined), disabled: !!disabled,
     className: cls(kind, size, iconOnly && "icon", icon && !iconOnly && "with-icon", className) || undefined,
@@ -268,6 +280,8 @@ export interface ChoiceOption<T> {
   value: T;
   label: string;
   color?: string;
+  // Образец главного цвета: половина для светлой темы, половина для тёмной
+  accent?: Accent;
   disabled?: boolean;
   title?: string;
 }
@@ -297,7 +311,7 @@ export const Segmented = <T>(options: ChoiceOption<T>[], value: T, onChange: (va
 export const Chips = <T>(options: ChoiceOption<T>[], value: T, onChange: (value: T) => void, { label }: { label?: string } = {}) =>
   el("div", { className: "chips", role: "group", "aria-label": label },
     label ? el("span", { className: "muted", textContent: label }) : null,
-    choice(options, value, onChange, (o) => el("button", { disabled: !!o.disabled, title: o.title ?? "" }, o.color ? el("i", { style: `background:${o.color}` }) : null, o.label)));
+    choice(options, value, onChange, (o) => el("button", { disabled: !!o.disabled, title: o.title ?? "" }, o.accent ? el("i", { "data-accent": o.accent }) : o.color ? el("i", { style: `background:${o.color}` }) : null, o.label)));
 
 // Чип-переключатель: одно «да/нет» вместо пары вариантов
 export const ToggleChip = (text: string, on: boolean, onChange: (on: boolean) => void) =>

@@ -180,7 +180,7 @@ button.with-icon, a.button.with-icon { display: inline-flex; align-items: center
 
 /* Pill, Badge */
 .pill { display: inline-block; border-radius: var(--r-sm); padding: 0 7px; font: 600 var(--fs-xs) var(--mono); background: var(--card2); border: 1px solid var(--border); color: var(--muted); white-space: nowrap; }
-.pill.ok { color: var(--ok); } .pill.bad { color: var(--bad); } .pill.warn { color: var(--warn); } .pill.accent { color: var(--accent); }
+.pill.ok { color: var(--ok); } .pill.bad { color: var(--bad); } .pill.bad::before { content: "✕ " / ""; } .pill.warn { color: var(--warn); } .pill.accent { color: var(--accent); }
 .src { display: inline-flex; align-items: center; gap: 5px; }
 .src i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
 .kind { display: inline-block; border-radius: var(--r-sm); padding: 1px 8px; font: 600 var(--fs-xs) var(--mono); margin-right: 6px; border: 1px solid var(--border); }
@@ -259,6 +259,7 @@ tr:has(select, button, a.button) > td { vertical-align: middle; }
 .chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 14px; }
 .chips > span { font-size: var(--fs-xs); }
 .chips button { display: inline-flex; align-items: center; gap: 6px; font: 600 var(--fs-xs) var(--mono); color: var(--muted); }
+.chips i[data-accent] { width: 14px; height: 14px; background: linear-gradient(135deg, var(--l-accent) 50%, var(--d-accent) 50%); }
 .chips button.on { color: var(--text); border-color: var(--accent); }
 .chips button:disabled { border-style: dashed; }
 .filter-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-5); margin-bottom: var(--sp-4); }
