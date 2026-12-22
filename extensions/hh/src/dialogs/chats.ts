@@ -27,6 +27,8 @@ export interface ChatHistoryMessage {
 
 export interface ChatsPage {
   chats: DialogChat[];
+  // Чаты этой страницы с непрочитанными сообщениями
+  unread: number[];
   // Участник-соискатель: нужен для chat_data
   applicantId: string | null;
   nextFrom: string | null;
@@ -59,6 +61,7 @@ interface RawMessage {
 interface RawChat {
   id?: number;
   type?: string;
+  unreadCount?: number;
   resources?: { VACANCY?: string[] };
   currentParticipantId?: string;
   lastMessage?: RawMessage | null;
@@ -95,6 +98,7 @@ export function parseChats(json: unknown): ChatsPage {
   const times = items.map((i) => Date.parse(i.lastActivityTime ?? i.lastMessage?.creationTime ?? "")).filter((t) => !Number.isNaN(t));
   return {
     chats,
+    unread: items.flatMap((i) => (typeof i.id === "number" && (i.unreadCount ?? 0) > 0 ? [i.id] : [])),
     applicantId: items.find((i) => i.currentParticipantId)?.currentParticipantId ?? null,
     nextFrom: raw.chats?.nextFrom ?? null,
     oldest: times.length ? Math.min(...times) : null,
@@ -156,13 +160,28 @@ export class ChatSource {
     private pause: () => Promise<void> = async () => {},
   ) {}
 
+  // Непрочитанные чаты, где отказ поставил сам hh.ru, от новых к старым: не больше limit и maxPages страниц по 20
+  async unreadRejections(limit: number, maxPages = 10): Promise<number[]> {
+    const found = new Set<number>();
+    let from: string | null = null;
+    for (let i = 0; i < maxPages; i++) {
+      const page = await this.page(from);
+      for (const c of page.chats)
+        if (c.state === "DISCARD" && c.fromEmployer && page.unread.includes(c.chatId)) found.add(c.chatId);
+      from = page.nextFrom;
+      if (!from || found.size >= limit) break;
+      await this.pause();
+    }
+    return [...found].slice(0, limit);
+  }
+
   // Последние чаты: не больше maxPages страниц по 20 и не старше maxAgeDays
   async recent(maxPages = 3, maxAgeDays = 30, now = Date.now()): Promise<DialogChat[]> {
     const since = now - maxAgeDays * 24 * 3600 * 1000;
     const result: DialogChat[] = [];
     let from: string | null = null;
     for (let i = 0; i < maxPages; i++) {
-      const page = parseChats(await this.get(`${CHATIK}/chats?do_not_track_session_events=true${from ? `&from=${encodeURIComponent(from)}` : ""}`));
+      const page = await this.page(from);
       this.applicantId ??= page.applicantId;
       result.push(...page.chats.filter((c) => Date.parse(c.at) >= since));
       from = page.nextFrom;
@@ -170,6 +189,10 @@ export class ChatSource {
       await this.pause();
     }
     return result;
+  }
+
+  private async page(from: string | null): Promise<ChatsPage> {
+    return parseChats(await this.get(`${CHATIK}/chats?do_not_track_session_events=true${from ? `&from=${encodeURIComponent(from)}` : ""}`));
   }
 
   async writePossibility(chatId: number): Promise<WritePossibility> {

@@ -28,7 +28,7 @@ export const browserNavigator: Navigator = {
 };
 
 // То, что шагам нужно от панели; полное состояние панели — shared/panel/store.ts
-export type StepPanel = Pick<PanelStore, "setStep" | "setQueueActive" | "setQueueWaiting" | "setRejectActive">;
+export type StepPanel = Pick<PanelStore, "setStep" | "setQueueActive" | "setQueueWaiting" | "setMarkingRead">;
 
 // Общее для всех шагов: состояние, настройки, панель, конвейер отклика и служебные действия
 export interface StepContext {

@@ -1,14 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { AppState } from "../src/core/state";
 import { extractQuestions } from "../src/questions/extract";
-import { isRejection } from "../src/rejects/matcher";
-
-describe("rejection matcher", () => {
-  it("detects rejection phrases", () => {
-    expect(isRejection("К сожалению, мы выбрали другого кандидата")).toBe(true);
-    expect(isRejection("Приглашаем на интервью")).toBe(false);
-  });
-});
 
 describe("questions", () => {
   it("extracts radio question with options", () => {

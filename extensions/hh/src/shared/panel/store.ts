@@ -71,8 +71,9 @@ export class PanelStore implements LogSink {
     this.patchQueue({ waiting });
   }
 
-  setRejectActive(rejectsActive: boolean): void {
-    this.patch({ rejectsActive });
+  // Отказы отмечаются прочитанными (#224); null — нет
+  setMarkingRead(markingRead: PanelState["markingRead"]): void {
+    this.patch({ markingRead });
   }
 
   setFailures(failures: number): void {

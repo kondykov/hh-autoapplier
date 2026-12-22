@@ -39,7 +39,7 @@ function setup(current: Partial<QueueItem> = {}, state: Partial<AppState> = {}) 
     storage: new MemoryStorage(),
     logger,
     limit: new DailyLimit(new MemoryStorage(), 10),
-    panel: { setStep: vi.fn(), setQueueActive: vi.fn(), setQueueWaiting: vi.fn(), setRejectActive: vi.fn() },
+    panel: { setStep: vi.fn(), setQueueActive: vi.fn(), setQueueWaiting: vi.fn(), setMarkingRead: vi.fn() },
     backend: {
       getQueue: async () => ({ ok: true, items: [item("1"), item("2")] }),
       getResumes: async () => ({ ok: true, resumes: [{ name: ".NET", match: "C# .NET" }] }),

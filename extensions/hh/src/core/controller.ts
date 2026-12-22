@@ -10,7 +10,7 @@ import type { Logger } from "../infra/logger";
 import type { LetterProvider } from "../letters/letter-provider";
 import { DialogStep } from "../pages/dialog-step";
 import { QueueStep } from "../pages/queue-step";
-import { RejectStep } from "../pages/reject-step";
+import { MarkReadStep } from "../pages/mark-read-step";
 import { SearchStep } from "../pages/search-step";
 import { browserNavigator, markSubmitted, pageOf, pickStep, stopQueue, type Navigator, type StepContext } from "../pages/step-context";
 import { isDryRun, isQueueOn } from "../queue/queue-mode";
@@ -53,7 +53,7 @@ export class Controller {
 
   readonly queue: QueueStep;
 
-  readonly rejects: RejectStep;
+  readonly markRead: MarkReadStep;
 
   readonly dialogs: DialogStep;
 
@@ -94,7 +94,7 @@ export class Controller {
     };
     this.search = new SearchStep(ctx);
     this.queue = new QueueStep(ctx);
-    this.rejects = new RejectStep(ctx);
+    this.markRead = new MarkReadStep(ctx);
     this.dialogs = new DialogStep(ctx);
     this.ctx = ctx;
   }
@@ -110,6 +110,7 @@ export class Controller {
     this.d.repo.watch((saved) => this.onExternalState(saved));
     watchConfig(this.d.storage, (config) => this.onExternalConfig(config));
     await this.queue.adoptOrphan();
+    if (await this.markRead.resume()) return;
     if (state.queueRunning && !this.queue.owns(state)) {
       panel.setQueueActive(true, true);
       panel.setStep("Очередь идёт в другой вкладке — «Остановить очередь» остановит её");
@@ -135,6 +136,7 @@ export class Controller {
   async dispatch(command: PanelCommand): Promise<void> {
     switch (command.kind) {
       case "queue.toggle":
+        await this.markRead.stop();
         return this.queue.toggle();
       case "queue.submitMode":
         return this.settings.setSubmitMode(command.mode);
@@ -146,14 +148,12 @@ export class Controller {
         await this.search.send();
         return this.settings.refreshServer(true);
       case "chats.sync":
+        await this.markRead.stop();
         return this.syncChats();
       case "server.check":
         return this.settings.checkServer();
-      case "rejects.next":
-        await this.rejects.next();
-        return;
-      case "rejects.auto":
-        return this.rejects.toggleAuto();
+      case "rejects.markRead":
+        return this.markRead.toggle();
       case "mode":
         return this.settings.setPanelMode(command.mode);
       case "options.open":
