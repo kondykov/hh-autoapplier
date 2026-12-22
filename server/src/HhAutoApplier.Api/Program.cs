@@ -11,6 +11,8 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddAuth();
+builder.Services.AddLoginRateLimit(builder.Configuration);
+builder.Services.AddTrustedProxy(builder.Configuration);
 builder.Services.AddControllers()
     .AddJsonOptions(o => o.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 builder.Services.AddOpenApi();
@@ -23,12 +25,17 @@ var app = builder.Build();
 
 await app.Services.InitializeDatabaseAsync();
 
+// Первым: от схемы и адреса клиента зависят cookie, HSTS и ограничение частоты входа
+app.UseForwardedHeaders();
+app.UseHsts();
+app.UseSecurityHeaders();
 app.UseMiddleware<HhAutoApplier.Api.ConcurrencyConflictMiddleware>();
 app.UseCors();
 // Веб-интерфейс (wwwroot, сборка web/) — без входа: данных в страницах нет, вход они спрашивают сами (WebInterface.cs)
 app.UseWebInterface();
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseRateLimiter();
 
 // Без входа: проверка живости и документация API
 app.MapOpenApi().AllowAnonymous();
