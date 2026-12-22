@@ -241,6 +241,28 @@ describe("QueueStep", () => {
     expect(ctx.backend.reportStatus).toHaveBeenCalledWith("1", { status: "Applied", reason: null }, ".NET");
   });
 
+  // #169: hh.ru загрузил новую страницу раньше, чем пришёл исход, — число откликов терялось вместе со старой страницей
+  it("«Отправить» нажата, страница перезагрузилась: число откликов уходит со следующей страницы", async () => {
+    const before = context({ url: RESPONSE("1"), queue: [item("1")], config: { queueDryRun: false } });
+    Object.assign(before.ctx.state, { queueRunning: true, queueCurrent: item("1"), queueTried: ["1"], queueOpened: true });
+    before.ctx.archive.check.mockResolvedValue({ state: "open", responses: 703 });
+    const storage = new MemoryStorage();
+    // Страница ушла во время конвейера: сохранено только то, что записал onSubmit
+    before.ctx.pipeline.applyOnPage.mockImplementation(async () => {
+      before.ctx.state.queueSubmitted = "1";
+      await new StateRepository(storage).save(before.ctx.state);
+      return "stopped";
+    });
+    await run(new QueueStep(before.ctx).resume());
+
+    document.body.innerHTML = `<main><div data-qa="already-responded-text">Вы откликнулись</div></main>`;
+    const after = context({ url: "https://hh.ru/vacancy/1", queue: [], config: { queueDryRun: false } });
+    after.ctx.state = await new StateRepository(storage).load();
+    await run(new QueueStep(after.ctx).resume());
+
+    expect(after.ctx.backend.reportStatus).toHaveBeenCalledWith("1", { status: "Applied", reason: null, responses: 703 }, ".NET");
+  });
+
   it("капча посреди вакансии: очередь на паузе, статус не уходит (#52)", async () => {
     const { ctx, visited, messages } = context({ url: RESPONSE("1"), queue: [item("1"), item("2")], result: "captcha", config: { queueDryRun: false } });
     Object.assign(ctx.state, { queueRunning: true, queueCurrent: item("1"), queueTried: ["1"] });
