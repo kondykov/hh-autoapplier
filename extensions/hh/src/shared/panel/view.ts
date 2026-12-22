@@ -122,10 +122,9 @@ export class PanelView {
         section("syncChatsLink",
           button("chats-sync-link", "Синхронизировать чаты"),
           hint("Откроет страницу откликов и чатов и передаст их на сервер.")),
-        section("oldTools",
-          el("details", { className: "ap-old" }, el("summary", { textContent: "Старые инструменты" }),
-            el("div", { className: "ap-hint ap-lead", textContent: "Открывают чаты с отказами по одному; отказы теперь разбирает сервер." }),
-            el("div", { className: "ap-row" }, button("rej-next", "Next Отказ"), button("rej-auto", "Авто-отказ"))))),
+        section("markRead", el("h3", { textContent: "Отказы" }),
+          button("mark-read", ""),
+          hint("Откроет в этой вкладке непрочитанные чаты с отказом, до 20 за раз. Вернуть их в непрочитанные может не получиться."))),
       el("section", { className: "ap-sec", hidden: true, ...ap("failures") },
         button("failures-open", ""),
         hint(`Страница ${site} после сбоя, без личных данных. Скачать — в настройках расширения.`)),
@@ -145,8 +144,7 @@ export class PanelView {
     click("queue-btn", () => ({ kind: "queue.toggle" }));
     click("chats-sync", () => ({ kind: "chats.sync" }));
     click("chats-sync-link", () => ({ kind: "chats.sync" }));
-    click("rej-next", () => ({ kind: "rejects.next" }));
-    click("rej-auto", () => ({ kind: "rejects.auto" }));
+    click("mark-read", () => ({ kind: "rejects.markRead" }));
 
     const collapse = this.$("collapse");
     collapse.hidden = !this.options.onCollapse;
@@ -250,7 +248,8 @@ export class PanelView {
     this.$("waiting-open").hidden = q.waiting !== "away";
 
     text("thanks", `«Спасибо» на новые отказы: ${state.thanksOnReject ? "включено" : "выключено"} (в настройках)`);
-    this.$("rej-auto").textContent = state.rejectsActive ? "Стоп отказ" : "Авто-отказ";
+    const m = state.markingRead;
+    text("mark-read", m ? `Остановить: ${m.done} из ${m.total}` : "Отметить отказы прочитанными");
 
     this.$("failures").hidden = !state.failures;
     text("failures-open", `Снимки сбоев: ${state.failures}`);
