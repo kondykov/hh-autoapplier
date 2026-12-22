@@ -235,7 +235,8 @@ export class PanelView {
     text("q-daily", `${q.daily}/${q.dailyLimit}`);
     const queueBtn = this.$<HTMLButtonElement>("queue-btn");
     queueBtn.textContent = !q.running ? "Запустить очередь" : q.elsewhere ? "Остановить очередь (идёт в другой вкладке)" : "Остановить очередь";
-    queueBtn.classList.toggle("primary", q.running);
+    // Ждём человека с закрытой формой: главная кнопка — «Открыть форму», вторая красная рядом сбивает
+    queueBtn.classList.toggle("primary", q.running && q.waiting !== "away");
     for (const button of this.submitButtons()) {
       const on = button.dataset.apSubmit === q.submitMode;
       button.classList.toggle("on", on);
@@ -261,6 +262,7 @@ export class PanelView {
     const box = this.$("log-lines");
     const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 8;
     box.replaceChildren(...state.log.map((line) => el("div", { className: line.level }, el("time", { textContent: fmtTime(line.at) }), line.text)));
+    if (!state.log.length) box.append(el("div", { textContent: "Пока пусто" }));
     const last = state.log.at(-1);
     this.$("log-last").textContent = last ? `· ${last.text}` : "";
     if (atBottom) box.scrollTop = box.scrollHeight;

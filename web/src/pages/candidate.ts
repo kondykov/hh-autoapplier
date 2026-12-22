@@ -3,7 +3,7 @@ import { api, del, put } from "../api/http";
 import type { Profile, Resume, SavedAnswer } from "../api/types";
 import { date, lines, options } from "../format";
 import { act, app, readOnly, scoped } from "../state";
-import { Actions, Button, Card, Disclosure, el, Field, Form, FormGrid, Note, PageHead, Toolbar, type Child } from "@hh-autoapplier/ui";
+import { Actions, Button, Card, Disclosure, el, Field, Form, FormGrid, Meta, PageHead, Toolbar, type Child } from "@hh-autoapplier/ui";
 import { answerField } from "./answer-field";
 
 export async function candidate(): Promise<Child> {
@@ -35,7 +35,6 @@ function candidateForm(profile: Profile): HTMLFormElement {
   function skillRow(s = { skill: "", facts: "" }): SkillRow {
     const skill = el("input", { value: s.skill, placeholder: "Навык, синонимы через «/»: EF Core / Entity Framework", "aria-label": "Навык", disabled: readOnly() });
     const facts = el("textarea", { value: s.facts, placeholder: "Где применял, сколько, что делал, цифры", "aria-label": "Факты", disabled: readOnly() });
-    facts.style.minHeight = "70px";
     skill.style.width = "100%";
     skill.style.marginBottom = "6px";
     const row = Card({ tight: true }, skill, facts, readOnly() ? null : Actions([Button("Убрать", { kind: "danger", onClick: () => row.remove() })])) as SkillRow;
@@ -60,7 +59,7 @@ function candidateForm(profile: Profile): HTMLFormElement {
   Field("Готов к тестовому заданию", readyForTest, { stacked: true }),
   el("p", { className: "muted", textContent: "Эти два поля LLM не получает: сервер дописывает их к письму, только если работодатель просит. Пусто — отклик с такой просьбой уйдёт на проверку." }),
   el("label", { className: "field", textContent: `Факты по навыкам (${profile.skills.length})` }), rows,
-  readOnly() ? null : Actions([add, save]));
+  readOnly() ? null : [Actions([add], { flush: true }), Toolbar([save], { after: true })]);
 }
 
 // Сохранённые ответы анкет (#205): пополняются на «Проверке», здесь — поправить, подтвердить устаревший или забыть
@@ -79,7 +78,7 @@ function savedAnswerForm(a: SavedAnswer): HTMLElement | null {
   const form = Form({ className: "card tight", submit: save, onSubmit: () => act(() => put<SavedAnswer>(`/api/profile/answers/${a.id}`, { answer: field.value() }),
     (saved) => { form.replaceWith(...[savedAnswerForm(saved)].filter((node) => node !== null)); return "Ответ сохранён"; }) },
   field.label, field.node,
-  Note(a.stale ? `Устарел: подтверждён ${date(a.confirmedAt)}. Пока не подтвердите, отвечает LLM` : `Подтверждён ${date(a.confirmedAt)}`),
+  Meta(a.stale ? `Устарел: подтверждён ${date(a.confirmedAt)}. Пока не подтвердите, отвечает LLM` : `Подтверждён ${date(a.confirmedAt)}`),
   readOnly() ? null : Actions([save, forget]));
   return form;
 }

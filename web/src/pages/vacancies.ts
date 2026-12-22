@@ -7,7 +7,7 @@ import { date, isManual, plural, responsesPill, salary, sourcePill, SOURCES, STA
 import type { WatchView } from "../live-refresh";
 import { path, type Route } from "../router";
 import { act, app, readOnly, scoped } from "../state";
-import { ActionGroups, Actions, Button, Card, CardHead, Chips, Confirm, Disclosure, el, Filters, LinkButton, Menu, Meta, PageHead, Pill, Pre, Result, safeUrl, StackTable, Tabs, Toast, ToggleChip, Toolbar, type Child } from "@hh-autoapplier/ui";
+import { ActionGroups, Actions, Button, Card, CardHead, Chips, Confirm, Disclosure, el, Filters, LinkButton, Menu, Meta, PageHead, Pill, Pre, Result, safeUrl, StackTable, Strong, Tabs, Toast, ToggleChip, Toolbar, type Child } from "@hh-autoapplier/ui";
 import { liveField, liveVacancyList } from "./live-vacancy-list";
 
 // Подключения LLM сервера — для «Оценить заново через» на карточках текущего списка
@@ -260,7 +260,7 @@ export function letterRequestsBlock(v: Vacancy): HTMLElement | null {
 export function rejectionsPill(v: Vacancy): HTMLElement | null {
   const r = v.employerRejections;
   return r ? Pill(`отказывал ${plural(r.count, "раз", "раза", "раз")}`,
-    { tone: "bad", title: `Отказы этого работодателя по другим вакансиям, последний — ${date(r.lastAt)}. Работодатель определяется по названию` }) : null;
+    { tone: "warn", title: `Отказы этого работодателя по другим вакансиям, последний — ${date(r.lastAt)}. Работодатель определяется по названию` }) : null;
 }
 
 export function rejectionsBlock(v: Vacancy): HTMLElement | null {
@@ -283,9 +283,9 @@ function letterText(letter: string): HTMLElement {
 function vacancyCard(v: Vacancy): HTMLElement {
   const pill = Pill(statusText(v, v.status));
   return Card({ as: "article", "data-live-vacancy": v.id, tabIndex: -1,
-    head: CardHead(el("a", { href: safeUrl(v.url), target: "_blank", rel: "noopener", textContent: v.title, title: "Открыть вакансию" }), pill, sourcePill(v),
+    head: CardHead(el("h2", {}, el("a", { href: safeUrl(v.url), target: "_blank", rel: "noopener", textContent: v.title, title: "Открыть вакансию" })), pill, sourcePill(v),
       responsesPill(v), rejectionsPill(v), v.hiddenAt ? Pill("скрыта") : null, v.vacancyArchived ? Pill("в архиве") : null),
-    meta: [v.company, vacancyRegions(v), salary(v), v.workFormat, v.workExperience && `опыт: ${v.workExperience}`, `балл ${v.llmScore ?? v.score}`, v.resumeProfile && `резюме ${v.resumeProfile}`, v.searchName && `поиск ${v.searchName}`, v.appliedAt && `отклик ${date(v.appliedAt)}`] },
+    meta: [v.company, vacancyRegions(v), salary(v) && Strong(salary(v)!), v.workFormat, v.workExperience && `опыт: ${v.workExperience}`, Strong(`балл ${v.llmScore ?? v.score}`), v.resumeProfile && `резюме ${v.resumeProfile}`, v.searchName && `поиск ${v.searchName}`, v.appliedAt && `отклик ${date(v.appliedAt)}`] },
   // Вакансия общая: даты — когда её нашли впервые и когда она встретилась в сборе или импорте последний раз (#70)
   Meta([v.collectedAt && `найдена ${date(v.collectedAt)}`, v.lastSeenAt && `встречалась ${date(v.lastSeenAt)}`, v.status === "Queued" && isManual(v) && !v.coverLetter && "письма пока нет"]),
   v.statusReason || v.llmReason ? el("div", { className: "reason", textContent: v.statusReason ?? v.llmReason }) : null,

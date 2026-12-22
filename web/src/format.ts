@@ -55,10 +55,13 @@ export function responsesPill(v: Pick<Vacancy, "responsesAtCollect" | "responses
   return Pill(`откликов ${text}`, { title });
 }
 
+// hh.ru отдаёт валюту кодом (RUR)
+const CURRENCIES: Record<string, string> = { RUR: "₽", RUB: "₽", USD: "$", EUR: "€" };
+
 export function salary(v: Pick<Vacancy, "salaryFrom" | "salaryTo" | "salaryCurrency">): string | null {
   if (v.salaryFrom == null && v.salaryTo == null) return null;
   const range = [v.salaryFrom != null ? `от ${v.salaryFrom.toLocaleString("ru-RU")}` : "", v.salaryTo != null ? `до ${v.salaryTo.toLocaleString("ru-RU")}` : ""];
-  return `${range.filter(Boolean).join(" ")} ${v.salaryCurrency ?? ""}`.trim();
+  return `${range.filter(Boolean).join(" ")} ${CURRENCIES[v.salaryCurrency ?? ""] ?? v.salaryCurrency ?? ""}`.trim();
 }
 
 // Список вариантов для <select>: [[value, text]]

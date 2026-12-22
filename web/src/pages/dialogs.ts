@@ -7,8 +7,11 @@ import { act, app, readOnly, scoped } from "../state";
 import { Badge, Button, Callout, Card, Disclosure, el, EmptyState, Field, LinkButton, Meta, PageHead, Quote, Result, Tabs, Toolbar, type Child, type Tone } from "@hh-autoapplier/ui";
 
 const KINDS: Record<string, string> = { Invitation: "Приглашение", Question: "Вопрос", Rejection: "Отказ", Other: "Прочее" };
-const KIND_TONES: Record<string, Tone> = { Invitation: "ok", Question: "accent" };
+const KIND_TONES: Record<string, Tone> = { Invitation: "ok", Question: "warn" };
 const AUTO_REPLY: Record<string, string> = { Pending: "автоответ ждёт отправки", Sent: "автоответ отправлен", Unavailable: "автоответ невозможен" };
+
+// Состояние отклика на hh.ru словами, а не кодом сайта
+const HH_STATES: Record<string, string> = { RESPONSE: "отклик", INVITATION: "приглашение", INTERVIEW: "собеседование", DISCARD: "отказ" };
 
 const REPLY: Record<string, string> = { Approved: "ответ ждёт отправки", Sending: "ответ отправляется", Sent: "ответ отправлен", Failed: "ответ не отправлен" };
 
@@ -27,6 +30,7 @@ export async function dialogs(route: Route): Promise<Child> {
     { href: path("dialogs"), label: "Сообщения", active: !external },
     { href: path("dialogs", { tab: "external" }), label: "Ссылки вне hh.ru", active: external, count: pending.length },
   ], { label: "Ответы работодателей" });
+  tabs.classList.add("views");
   if (external) {
     const resolved = links.filter(link => link.state !== "Pending");
     return [
@@ -68,7 +72,7 @@ function externalLinkCard(link: EmployerLink): HTMLElement {
     actions: [open, ...buttons], decided: !!state },
   Meta([link.company, link.domain, link.dueAt ? "До " + date(link.dueAt) : null, state,
     link.state === "Pending" && link.remindAt ? "Напоминание " + date(link.remindAt) : null],
-  { lead: Badge(link.kind === "Form" ? "Анкета" : "Тест", { tone: "accent" }) }),
+  { lead: Badge(link.kind === "Form" ? "Анкета" : "Тест", { tone: "warn" }) }),
   link.action ? Callout(link.action) : null,
   link.url.startsWith("http:") ? Callout("Ссылка открывается без HTTPS.") : null,
   Quote(link.quote));
@@ -120,7 +124,7 @@ function dialogCard(m: Dialog): HTMLElement {
 
   const card = Card({ as: "article", decided: !!m.handledAt, title: m.title || "Чат без вакансии", href: chatUrl,
     actions: [rejection || readOnly() ? null : waiting ? cancel : locked ? null : send, rejection ? null : copy, m.handledAt || locked || readOnly() ? null : done, result] },
-  Meta([m.company, date(m.at), m.hhState && `hh: ${m.hhState}`, m.autoReply && AUTO_REPLY[m.autoReply], m.autoReplyError, m.replyState && REPLY[m.replyState], m.handledAt && "обработано"],
+  Meta([m.company, date(m.at), m.hhState && `на hh.ru: ${HH_STATES[m.hhState] ?? m.hhState}`, m.autoReply && AUTO_REPLY[m.autoReply], m.autoReplyError, m.replyState && REPLY[m.replyState], m.handledAt && "обработано"],
     { lead: Badge((m.kind && KINDS[m.kind]) || "ждёт разбора", { tone: m.kind ? KIND_TONES[m.kind] : undefined }) }),
   m.replyState === "Failed" && m.replyError ? Callout(`Ответ не отправлен: ${m.replyError}`) : null,
   m.summary ? Callout(m.summary) : null,
