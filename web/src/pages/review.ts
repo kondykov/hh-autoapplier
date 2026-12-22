@@ -2,11 +2,12 @@
 // «Одобрить» — в очередь с письмом и ответами из полей, «Отклонить» — пропуск с причиной
 import { api, post, Unauthorized } from "../api/http";
 import type { Question, Vacancy } from "../api/types";
-import { options, responsesPill, salary, vacancyRegions } from "../format";
+import { responsesPill, salary, vacancyRegions } from "../format";
 import type { WatchView } from "../live-refresh";
 import type { Route } from "../router";
 import { act, app, readOnly, scoped, setStatus } from "../state";
-import { Actions, Button, Callout, Card, Disclosure, el, Field, KeyHints, Meta, nodes, PageHead, Pre, Result, safeUrl, type Child } from "@hh-autoapplier/ui";
+import { Actions, Button, Callout, Card, Disclosure, el, Field, KeyHints, Meta, nodes, Note, PageHead, Pre, Result, safeUrl, type Child } from "@hh-autoapplier/ui";
+import { answerField } from "./answer-field";
 import { liveField, liveVacancyList } from "./live-vacancy-list";
 import { bindReviewKeys, REVIEW_KEY_HINTS } from "./review-keys";
 import { letterRequestLine, letterRequestsBlock, vacancyPath } from "./vacancies";
@@ -44,71 +45,6 @@ export async function review(_route: Route, watch: WatchView): Promise<Child> {
   return [head, list];
 }
 
-interface AnswerField {
-  label: HTMLElement;
-  node: HTMLElement;
-  // Что выключать на время запроса
-  inputs: (HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement)[];
-  // Ответ для API
-  value: () => string[];
-}
-
-// Поле своего текста к варианту (#202): видно, пока вариант выбран
-function ownTextField(q: Question, id: string) {
-  const prefix = `${q.ownOption}: `;
-  const written = q.ownOption ? q.answer.find((a) => !q.options.includes(a) && a.startsWith(prefix)) : undefined;
-  const input = el("textarea", { id: `${id}-own`, value: written?.slice(prefix.length) ?? "", disabled: readOnly(),
-    placeholder: "Свой текст: без него ответ не примется", "aria-label": `${q.question}: ${q.ownOption}` });
-  return {
-    input,
-    chosen: written !== undefined,
-    show: (on: boolean) => { input.hidden = !on; },
-    // Без текста уходит один вариант — сервер отклонит его с объяснением
-    answer: () => (input.value.trim() ? prefix + input.value.trim().replace(/\s+/g, " ") : q.ownOption!),
-  };
-}
-
-// Поле ответа на вопрос анкеты
-function answerField(v: Vacancy, q: Question, i: number): AnswerField | null {
-  const id = `answer-${v.id}-${i}`;
-  const label = el("label", { className: "field", for: id, textContent: q.question });
-  if (q.type === "Text") {
-    const input = el("textarea", { value: q.answer.join("\n"), id, disabled: readOnly(), "aria-label": q.question });
-    return { label, node: input, inputs: [input], value: () => [input.value.trim()] };
-  }
-  if (q.type === "Radio") {
-    const select = el("select", { id, disabled: readOnly(), "aria-label": q.question }, options([["", "— не выбрано —"], ...q.options.map((o): [string, string] => [o, o])]));
-    select.value = q.options.includes(q.answer[0]) ? q.answer[0] : "";
-    if (q.ownOption) {
-      const own = ownTextField(q, id);
-      if (own.chosen) select.value = q.ownOption;
-      const isOwn = () => select.value === q.ownOption;
-      own.show(isOwn());
-      select.addEventListener("change", () => own.show(isOwn()));
-      return { label, node: el("div", {}, select, own.input), inputs: [select, own.input],
-        value: () => (isOwn() ? [own.answer()] : select.value ? [select.value] : []) };
-    }
-    return { label, node: select, inputs: [select], value: () => (select.value ? [select.value] : []) };
-  }
-  if (q.type === "Checkbox") {
-    const boxes = q.options.map((o, k) => el("input", { type: "checkbox", id: `${id}-${k}`, value: o, checked: q.answer.includes(o), disabled: readOnly() }));
-    const node = el("div", { role: "group", "aria-label": q.question },
-      boxes.map((b) => el("div", {}, b, " ", el("label", { for: b.id, textContent: b.value }))));
-    const ownBox = q.ownOption ? boxes.find((b) => b.value === q.ownOption) : undefined;
-    if (ownBox) {
-      const own = ownTextField(q, id);
-      if (own.chosen) ownBox.checked = true;
-      own.show(ownBox.checked);
-      ownBox.addEventListener("change", () => own.show(ownBox.checked));
-      node.append(own.input);
-      return { label: el("b", { textContent: q.question }), node, inputs: [...boxes, own.input],
-        value: () => boxes.filter((b) => b.checked).map((b) => (b === ownBox ? own.answer() : b.value)) };
-    }
-    return { label: el("b", { textContent: q.question }), node, inputs: boxes, value: () => boxes.filter((b) => b.checked).map((b) => b.value) };
-  }
-  return null;
-}
-
 // Ответ поля совпадает с ответом LLM: текст — без пробелов по краям, варианты — тем же набором
 const sameAnswer = (value: string[], q: Question) => q.type === "Text"
   ? (value[0] ?? "") === q.answer.join("\n").trim()
@@ -129,7 +65,7 @@ function reviewCard(v: Vacancy): HTMLElement {
   const questions = v.questions ?? [];
   const answered = questions.some((q) => q.answer.length);
   const answerFields = questions.map((q, i) => {
-    const field = answered ? answerField(v, q, i) : null;
+    const field = answered ? answerField(q, `answer-${v.id}-${i}`) : null;
     const matching = questions.slice(0, i).filter((other) => other.type === q.type && other.question === q.question).length;
     field?.inputs.forEach((input) => liveField(input, JSON.stringify([q.type, q.question, matching,
       input instanceof HTMLInputElement && input.type === "checkbox" ? input.value : q.options, input.id.endsWith("-own")])));
@@ -191,7 +127,7 @@ function reviewCard(v: Vacancy): HTMLElement {
     questions.map((q, i) => {
       const f = answerFields[i];
       return f
-        ? el("div", { className: "reason" }, f.label, f.node)
+        ? el("div", { className: "reason" }, f.label, q.remembered ? Note("Из сохранённых: вы уже одобряли этот ответ") : null, f.node)
         : el("div", { className: "reason" }, el("b", { textContent: q.question }), el("br"), q.answer.length ? q.answer.join("; ") : "ответа нет");
     }), { open: answered }) : null,
   v.letterRequestsState === "Failed" ? letterRequestsBlock(v) : null,

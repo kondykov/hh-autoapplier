@@ -345,6 +345,27 @@ public class TelegramSectionsTests(ApiFactory factory) : IAsyncLifetime
         Assert.StartsWith("Уже решено", (await Press(OwnerChat, "rr:2")).Notice);
     }
 
+    // #205: ответ, одобренный в боте, подставляется в такую же анкету и помечен в карточке
+    [Fact]
+    public async Task Review_ApprovedInBot_IsRemembered()
+    {
+        await CreateReviews();
+        await Link(_admin, OwnerChat);
+        var city = new { question = "Город?", type = "Text" };
+        await Questionnaire([Solid, city], """{"answers": ["DIP", "не указан"]}""");
+        await Press(OwnerChat, "ra:1:2");
+        await Send(OwnerChat, "Тверь");
+        await Press(OwnerChat, "rd:1");
+
+        await Json(await _admin.PostAsJsonAsync("/api/vacancies/2/review", new { approve = true }));
+        await Json(await _admin.PostAsJsonAsync("/api/vacancies/2/questionnaire", new { questions = new[] { city, Solid } }));
+        await Json(await _admin.PostAsJsonAsync("/api/llm/answers", new { limit = 10 }));
+
+        var card = (await Press(OwnerChat, "rk:2")).Screen!.Text;
+        Assert.Contains("(ответ 1) · из сохранённых", card);
+        Assert.Contains("Тверь", card);
+    }
+
     // #202: к «Своему варианту» бот спрашивает текст, остальные галочки остаются
     [Fact]
     public async Task Review_OwnOption_AsksText()

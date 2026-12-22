@@ -42,6 +42,7 @@ public static class DependencyInjection
         services.AddScoped<SkipCrowdedStep>();
         services.AddScoped<CheckArchiveStep>();
 
+        services.AddScoped<AnswerMemory>();
         services.AddScoped<Notifier>();
         services.AddScoped<LlmUserQuota>();
         services.AddScoped<LlmQualityMonitor>();

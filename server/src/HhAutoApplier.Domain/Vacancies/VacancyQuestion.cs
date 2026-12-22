@@ -25,6 +25,10 @@ public class VacancyQuestion
 
     public List<string> Answer { get; private set; } = [];
 
+    // Ответ взят из сохранённых (#205), а не от LLM: человек уже одобрял его в такой же анкете.
+    // Не bool: в анкетах, записанных раньше, поля в JSON нет
+    public bool? Remembered { get; private set; }
+
     // Пункт, к которому пишут свой текст («Свой вариант», «Другое»); null — такого нет
     public string? OwnOption => Options.FirstOrDefault(IsMarked) is { } own ? Unmark(own) : null;
 
@@ -83,6 +87,8 @@ public class VacancyQuestion
             _ => throw new DomainException($"Нет ответа на вопрос «{Text}»"),
         };
     }
+
+    public void MarkRemembered() => Remembered = true;
 
     // Свой вариант без текста — не ответ: hh.ru такую анкету не примет, а работодатель увидел бы пустое поле
     private string MatchOption(string value)
