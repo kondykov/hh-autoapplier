@@ -67,42 +67,78 @@ public class CollectVacanciesCommandHandler(
             .Where(s => s.UserId is not { } owner || !blocked.Contains(owner)).ToList();
         var pass = new CollectionPass(sources.ToList(), blocked, _opt.MaxConfirmations);
 
-        try
-        {
-            foreach (var source in pass.Sources)
-                foreach (var search in searches)
+        // Капча на одном сайте не останавливает остальные (#32); остановились все — дальше идти нечем
+        foreach (var source in pass.Sources)
+            await UnlessBlockedAsync(pass, async () =>
+            {
+                foreach (var search in searches.Where(s => s.Sources.Contains(source.Key)))
                     await CollectSearchAsync(pass, source, search, searches.Count, ct);
-
-            foreach (var waiting in await InScopeAsync((ConfirmWaitingStep step) => step.FindAsync(pass, ct)))
-                if (!await InScopeAsync((ConfirmWaitingStep step) => step.RunAsync(pass, waiting, ct)))
-                    break;
-
-            await InScopeAsync(async (SkipRepostsStep step) =>
-            {
-                await step.RunAsync(pass, ct);
                 return true;
             });
+        if (AllStopped(pass))
+            return Stopped(pass);
 
-            await InScopeAsync(async (SkipCrowdedStep step) =>
-            {
-                await step.RunAsync(pass, ct);
-                return true;
-            });
-
-            foreach (var id in await InScopeAsync((CheckArchiveStep step) => step.FindAsync(pass, ct)))
-                if (!await InScopeAsync((CheckArchiveStep step) => step.RunAsync(pass, id, ct)))
-                    break;
-        }
-        catch (SourceBlockedException e)
+        foreach (var waiting in await InScopeAsync((ConfirmWaitingStep step) => step.FindAsync(pass, ct)))
         {
-            logger.LogWarning("{Message}. Новых до остановки: {Added}", e.Message, pass.Added);
-            return new SourceUnavailableError(e.Message);
+            if (!await UnlessBlockedAsync(pass, () => InScopeAsync((ConfirmWaitingStep step) => step.RunAsync(pass, waiting, ct))))
+                break;
+            if (AllStopped(pass))
+                return Stopped(pass);
         }
+
+        await InScopeAsync(async (SkipRepostsStep step) =>
+        {
+            await step.RunAsync(pass, ct);
+            return true;
+        });
+
+        await InScopeAsync(async (SkipOtherSiteTwinsStep step) =>
+        {
+            await step.RunAsync(pass, ct);
+            return true;
+        });
+
+        await InScopeAsync(async (SkipCrowdedStep step) =>
+        {
+            await step.RunAsync(pass, ct);
+            return true;
+        });
+
+        foreach (var id in await InScopeAsync((CheckArchiveStep step) => step.FindAsync(pass, ct)))
+        {
+            if (!await UnlessBlockedAsync(pass, () => InScopeAsync((CheckArchiveStep step) => step.RunAsync(pass, id, ct))))
+                break;
+            if (AllStopped(pass))
+                return Stopped(pass);
+        }
+
+        // Остальные сайты собраны, но об остановке надо сказать: её видно в состоянии сбора и в уведомлении
+        if (pass.Stopped.Count > 0)
+            return Stopped(pass);
 
         logger.LogInformation("Сбор: источников {Src}, поисков {S}, просмотрено {Seen}, новых {Added} (в очередь {Q}, отсеяно {Sk})",
             pass.Sources.Count, searches.Count, pass.Seen, pass.Added, pass.Queued, pass.Skipped);
         return new CollectResultDto(searches.Count, pass.Seen, pass.Added, pass.Queued, pass.Skipped);
     }
+
+    // Блокировка источника — отметка в проходе, а не конец прохода; true — продолжать с оставшимися
+    private async Task<bool> UnlessBlockedAsync(CollectionPass pass, Func<Task<bool>> run)
+    {
+        try
+        {
+            return await run();
+        }
+        catch (SourceBlockedException e)
+        {
+            logger.LogWarning("{Message}. Новых до остановки: {Added}", e.Message, pass.Added);
+            pass.Stop(e);
+            return true;
+        }
+    }
+
+    private static bool AllStopped(CollectionPass pass) => pass.Sources.Count > 0 && pass.Working.Count == 0;
+
+    private static SourceUnavailableError Stopped(CollectionPass pass) => new(string.Join(". ", pass.Stopped));
 
     // Один поиск: обычная выдача, а если она длиннее, чем источник отдаёт по запросу, — раз в сутки по частям (#161).
     // Первая страница запроса целиком (самые новые) к этому моменту уже собрана, остальные её страницы повторяются в частях

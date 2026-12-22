@@ -43,14 +43,20 @@ const more = Sheet([], { label: "Ещё разделы" });
 more.id = "more";
 document.body.append(more);
 
+// Ряд вкладок, который не помещается, прокручивается вбок: текущая вкладка должна быть видна сразу
+function revealTab(row: HTMLElement | null) {
+  const current = row?.querySelector<HTMLElement>("a.active");
+  if (row && current && row.scrollWidth > row.clientWidth)
+    row.scrollLeft += current.getBoundingClientRect().left - row.getBoundingClientRect().left - 40;
+}
+
 function buildNav(route: RouteName) {
   const visible = visibleSections(session.me?.role === "Admin");
   const item = (s: Section): NavItem => ({ href: path(s.route), label: s.title, icon: s.icon, active: s.route === route,
     count: s.count ? counts[s.count] : 0, alert: alerts[s.route] });
   nav.replaceChildren(Tabs(visible.map(item)));
   // Узкий компьютер: ряд разделов прокручивается — активный держим в виду
-  const current = nav.querySelector<HTMLElement>("a.active");
-  if (current && nav.scrollWidth > nav.clientWidth) nav.scrollLeft = Math.max(0, current.offsetLeft - nav.offsetLeft - 40);
+  revealTab(nav);
   const rest = visible.filter((s) => !s.tab);
   // Знак «!» раздела из «Ещё» (LLM) — и на самой кнопке «Ещё»
   const moreAlert = rest.map((s) => alerts[s.route]).find(Boolean);
@@ -212,6 +218,7 @@ async function render() {
     const content = await routes[route.name](route, (update) => { refresh = update; });
     if (current !== page.renders) return;
     view.replaceChildren(...nodes(content));
+    revealTab(view.querySelector<HTMLElement>(".views"));
     push.rendered();
     shownRoute = route.name;
     if (refresh) stopLiveRefresh = startLiveRefresh(refresh, () => { void loadCounts(); }, showLogin, showStale);

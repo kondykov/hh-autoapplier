@@ -210,14 +210,14 @@ public class VacanciesController : ApiController
     }
 
     /// <summary>
-    /// Число вакансий в каждом статусе.
+    /// Число вакансий в каждом статусе; manual=true — только там, где откликается человек (не hh.ru), false — только hh.ru.
     /// </summary>
     [HttpGet("stats")]
     [ProducesResponseType(typeof(IReadOnlyDictionary<string, int>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ForbiddenError), StatusCodes.Status403Forbidden)]
-    public async Task<IActionResult> GetStats(Guid? userId, [FromServices] GetStatsQueryHandler handler, CancellationToken ct)
+    public async Task<IActionResult> GetStats(Guid? userId, bool? manual, [FromServices] GetStatsQueryHandler handler, CancellationToken ct)
     {
-        return FromResult((await handler.Handle(new GetStatsQuery(userId), ct)).Value);
+        return FromResult((await handler.Handle(new GetStatsQuery(userId, manual), ct)).Value);
     }
 
     /// <summary>

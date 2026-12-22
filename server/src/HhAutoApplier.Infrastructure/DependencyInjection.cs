@@ -11,6 +11,7 @@ using HhAutoApplier.Infrastructure.Identity;
 using HhAutoApplier.Infrastructure.Links;
 using HhAutoApplier.Infrastructure.Llm;
 using HhAutoApplier.Infrastructure.Persistence;
+using HhAutoApplier.Infrastructure.Sources.Habr;
 using HhAutoApplier.Infrastructure.Sources.Hh;
 using HhAutoApplier.Infrastructure.Telegram;
 using HhAutoApplier.Infrastructure.WebPush;
@@ -31,6 +32,7 @@ public static class DependencyInjection
         services.Configure<StageOptions>(config.GetSection(StageOptions.Section));
         services.AddDbContext<AppDbContext>(o => o.UseNpgsql(config.GetConnectionString("Default")));
         services.AddScoped<IAppDbContext>(sp => sp.GetRequiredService<AppDbContext>());
+        services.AddScoped<ILlmJournalPages, LlmJournalPages>();
 
         // Пользователи и роли: ASP.NET Core Identity поверх той же базы. Схемы входа (cookie, ключ API) — в Api
         services.Configure<AdminOptions>(config.GetSection(AdminOptions.Section));
@@ -62,6 +64,15 @@ public static class DependencyInjection
             services.AddHttpClient<HhWebSource>()
                 .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AutomaticDecompression = DecompressionMethods.All });
             services.AddTransient<IVacancySource>(sp => sp.GetRequiredService<HhWebSource>());
+        }
+
+        var habr = config.GetSection(HabrOptions.Section);
+        services.Configure<HabrOptions>(habr);
+        if (habr.GetValue("Enabled", true))
+        {
+            services.AddHttpClient<HabrSource>()
+                .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AutomaticDecompression = DecompressionMethods.All });
+            services.AddTransient<IVacancySource>(sp => sp.GetRequiredService<HabrSource>());
         }
 
         // LLM: OpenAI-совместимый провайдер (по умолчанию Groq) или ГигаЧат; без ключа IsConfigured = false
@@ -146,6 +157,8 @@ public static class DependencyInjection
         services.AddHttpClient(nameof(TelegramBot));
         services.AddSingleton<TelegramBot>();
         services.AddSingleton<ITelegramBot>(sp => sp.GetRequiredService<TelegramBot>());
+        services.AddSingleton<TelegramWebhook>();
+        services.AddSingleton<ITelegramWebhook>(sp => sp.GetRequiredService<TelegramWebhook>());
         services.AddHostedService<TelegramHostedService>();
 
         services.Configure<WebPushOptions>(config.GetSection(WebPushOptions.Section));

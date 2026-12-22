@@ -1,9 +1,11 @@
 import type { AutoReply } from "../api/client";
 import { DELAYS, pause } from "../core/delays";
+import { SELECTORS } from "../core/selectors";
 import type { AppState } from "../core/state";
 import { ChatSource, describeWriteReason, MAX_HISTORIES, needsHistory, pageFetch, type DialogChat } from "../dialogs/chats";
 import { chatUrl, isChatPage, sendChatMessage, type SendResult } from "../dialogs/reply";
 import type { PageType } from "../dom/page-type";
+import { qs } from "../dom/query";
 import { pageOf, type PageStep, type StepContext } from "./step-context";
 
 export type ChatReader = Pick<ChatSource, "recent" | "writePossibility" | "history">;
@@ -16,7 +18,7 @@ interface AutoReplyAttempt {
 // «Синхронизировать чаты с сервером» (бывший «Автоответ», #26, #123): чаты откликов → на сервер (статусы, разбор LLM, Telegram);
 // на новые отказы — короткое «спасибо», где hh.ru разрешает писать (решение владельца 2026-10-26).
 // Обычно после отказа переписка закрыта до приглашения — тогда сервер узнаёт, что автоответ невозможен.
-// Пробный режим (галочка очереди) не отправляет ничего работодателю
+// Пробный режим очереди не отправляет ничего работодателю
 export class DialogStep implements PageStep {
   readonly name = "синхронизация чатов";
 
@@ -92,7 +94,7 @@ export class DialogStep implements PageStep {
           await this.deliverReply(reply, async () => ({ ok: false, error: reason }));
           continue;
         }
-        if (config.queueDryRun) {
+        if (config.submitMode === "dry") {
           logger.log(`Пробный режим: «${label}» — ответ на отказ не отправлен`, "warn");
           continue;
         }
@@ -135,7 +137,7 @@ export class DialogStep implements PageStep {
     const current = state.autoReplies[0];
     if (!current) return;
     // Пробный режим включили, пока шли переходы, — не отправлять
-    if (config.queueDryRun) {
+    if (config.submitMode === "dry") {
       state.autoReplies = [];
       await this.ctx.persist();
       logger.log("Пробный режим: автоответы остановлены", "warn");
@@ -151,8 +153,8 @@ export class DialogStep implements PageStep {
 
     // Не тот чат (hh.ru перенаправил) — не писать в чужой
     await this.deliverReply(current, async () => isChatPage(nav.url(), current.chatId)
-      ? this.send(config.rejectionReply)
-      : { ok: false, error: "чат не открылся" });
+      ? this.snapshotted(current, await this.send(config.rejectionReply))
+      : this.snapshotted(current, { ok: false, error: "чат не открылся" }));
 
     if (state.autoReplies[0] === current) state.autoReplies = state.autoReplies.slice(1);
     await this.ctx.persist();
@@ -163,6 +165,13 @@ export class DialogStep implements PageStep {
     }
     await pause(DELAYS.step);
     nav.go(chatUrl(next.chatId, new URL(nav.url()).origin));
+  }
+
+  // Снимок страницы (#206), если чат повёл себя не так. Закрытая переписка — не сбой
+  private async snapshotted(reply: AutoReply, result: SendResult): Promise<SendResult> {
+    if (!result.ok && !qs(SELECTORS.chatWarning))
+      await this.ctx.failures.save({ kind: "chat", subject: String(reply.chatId), reason: result.error, personal: [reply.title] });
+    return result;
   }
 
   // Запись до клика переживает перезагрузку. Блокировка события не даёт двум вкладкам одного hh.ru кликнуть одновременно.

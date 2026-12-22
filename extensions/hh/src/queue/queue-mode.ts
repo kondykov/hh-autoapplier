@@ -1,4 +1,5 @@
 import type { ApplyResult } from "../apply/pipeline";
+import type { SubmitMode } from "../shared/panel/model";
 import type { QuestionAnswer } from "../questions/fill";
 
 // Вакансия из очереди backend (GET /api/queue): только то, что нужно для отклика
@@ -20,6 +21,8 @@ export interface QueueItem {
   resumeChoice?: boolean;
   // Открытие страницы само отправляет отклик (#201): письмо прикладывается вдогонку
   quick?: boolean;
+  // Форма была заполнена и ждала человека (#207): после перезагрузки или ухода со страницы вакансия всё ещё его ждёт
+  waiting?: boolean;
 }
 
 export type VacancyStatus = "Applied" | "Skipped" | "Failed";
@@ -45,8 +48,8 @@ export function isSignInPage(url: string): boolean {
   return /^\/account\/(signup|login)\b/.test(new URL(url).pathname);
 }
 
-// Пробный режим очереди — fail-closed: остановленная очередь не отправляет никогда (#49)
-export const isDryRun = (queueRunning: boolean, queueDryRun: boolean): boolean => !queueRunning || queueDryRun;
+// Нажимать «Отправить» само расширение не должно — fail-closed: остановленная очередь не отправляет никогда (#49)
+export const isDryRun = (queueRunning: boolean, mode: SubmitMode): boolean => !queueRunning || mode !== "auto";
 
 // Очередь всё ещё ведёт вакансию этой страницы: её не остановили и не перезапустили с другой вакансией
 export function isQueueOn(queueRunning: boolean, current: QueueItem | null, link: string): boolean {
@@ -65,7 +68,7 @@ export const pickNext = (queue: QueueItem[], tried: string[]): QueueItem | null 
 // Сколько неудач подряд очередь терпит, прежде чем остановиться (#75)
 export const QUEUE_FAIL_LIMIT = 3;
 
-export const isQueueFailure = (result: ApplyResult): boolean => result === "skipped" || result === "failed" || result === "unclear";
+export const isQueueFailure = (result: ApplyResult): boolean => result === "skipped" || result === "failed" || result === "unclear" || result === "unopened";
 
 // Та же причина, что ставит сбор на сервере (JobApplication.VacancyArchived): по ней сервер узнаёт архив
 export const VACANCY_ARCHIVED = "вакансия в архиве";
@@ -77,6 +80,9 @@ export const EXTERNAL_RESPONSE = "отклик только на сайте ра
 
 // hh.ru отправляет отклик сразу при открытии и сам выбирает резюме (#201)
 export const QUICK_RESPONSE = "hh.ru отправляет отклик без формы и сам выбирает резюме — откликнуться вручную";
+
+// Режим «нажимаю сам» (#207): «Пропустить» в панели
+export const DECLINED = "пропущено вами на форме отклика";
 
 // Страница работодателя вместо вакансии или формы: лидогенерация на hh.ru (/article/…, /vrsurvey/…; проверено 2026-12-22) или чужой сайт.
 // Вход, капча и блокировка сюда не входят. То же правило на сервере — HhPageParser.IsEmployerPage
@@ -107,6 +113,10 @@ export function toStatusReport(result: ApplyResult): StatusReport | null {
       return { status: "Skipped", reason: EXTERNAL_RESPONSE };
     case "quick":
       return { status: "Skipped", reason: QUICK_RESPONSE };
+    case "declined":
+      return { status: "Skipped", reason: DECLINED };
+    case "unopened":
+    case "away":
     case "limit":
     case "disabled":
     case "dry_run":

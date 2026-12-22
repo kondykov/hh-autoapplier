@@ -1,7 +1,15 @@
+# Ротация логов (#184): без предела json-файл Docker растёт, пока не кончится диск
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 20m
+    max-file: "5"
+
 services:
   db:
     image: postgres:17-alpine
     restart: unless-stopped
+    logging: *logging
     environment:
       POSTGRES_DB: hhapplier
       POSTGRES_USER: hhapplier
@@ -35,6 +43,7 @@ services:
       args:
         GIT_COMMIT: ${GIT_COMMIT:-unknown}
     restart: unless-stopped
+    logging: *logging
     depends_on:
       db:
         condition: service_healthy
@@ -55,12 +64,17 @@ services:
       # Кому верить в X-Forwarded-Proto/For (#172): прокси на хосте контейнер видит с адреса шлюза сети Docker
       Proxy__TrustedNetworks: ${TRUSTED_PROXIES:-172.16.0.0/12}
       Telegram__BotToken: ${TELEGRAM_BOT_TOKEN:-}
+      # Приём обновлений (#145): Polling — локально и на стендах, Webhook — на сервере с доменом и HTTPS
+      Telegram__Mode: ${TELEGRAM_MODE:-Polling}
+      Telegram__WebhookUrl: ${TELEGRAM_WEBHOOK_URL:-}
+      Telegram__WebhookSecret: ${TELEGRAM_WEBHOOK_SECRET:-}
       WebPush__PublicKey: ${WEB_PUSH_PUBLIC_KEY:-}
       WebPush__PrivateKey: ${WEB_PUSH_PRIVATE_KEY:-}
       WebPush__Subject: ${WEB_PUSH_SUBJECT:-}
       # Метка тестового стенда (#124): пусто — боевой сервер; задана — плашка в вебе и строка в боте
       Stage__Label: ${STAGE_LABEL:-}
       Hh__Enabled: ${HH_ENABLED:-true}
+      Habr__Enabled: ${HABR_ENABLED:-true}
       Collector__IntervalMinutes: ${COLLECT_INTERVAL_MINUTES:-60}
       Collector__MaxPages: ${COLLECT_MAX_PAGES:-40}
       Collector__PageBlock: ${COLLECT_PAGE_BLOCK:-20}

@@ -3,14 +3,12 @@ using HhAutoApplier.Application.Cqrs;
 using HhAutoApplier.Application.Dtos;
 using HhAutoApplier.Application.Errors;
 using HhAutoApplier.Domain;
-using HhAutoApplier.Domain.Dialogs;
 using Microsoft.EntityFrameworkCore;
 
 namespace HhAutoApplier.Application.Commands.Dialogs;
 
 public class ReportAutoReplyCommandHandler(
     IAppDbContext db,
-    IExtractor<EmployerMessage, EmployerMessageDto> extractor,
     ICurrentUser current,
     TimeProvider clock
 ) : ICommandHandler<ReportAutoReplyCommand, ReportAutoReplyResult>
@@ -40,6 +38,6 @@ public class ReportAutoReplyCommandHandler(
         {
             return new ConflictError("Сообщение уже обновлено другим запросом");
         }
-        return extractor.Extract(message);
+        return EmployerMessageDto.From(message);
     }
 }

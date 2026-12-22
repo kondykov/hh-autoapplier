@@ -9,7 +9,7 @@ import { isAlreadyRespondedOnPage, isHhLimitReached, isOutlineDetected } from ".
 import { humanClick } from "../dom/input";
 import { responseFormScopes } from "./response-scope";
 
-// dry_run — пробный режим: форма заполнена, кнопка «Отправить» найдена и активна, но не нажата;
+// dry_run — пробный режим или «нажимаю сам»: форма заполнена, кнопка «Отправить» найдена и активна, но не нажата;
 // captcha — капча сразу после нажатия: отклик мог уйти; limit — hh.ru отказал по дневному лимиту (#96), отклик не ушёл
 export type SubmitResult = "success" | "outline" | "pending_response" | "disabled" | "unclear" | "failed" | "dry_run" | "captcha" | "limit";
 
@@ -26,19 +26,26 @@ function findButtonByText(root: ParentNode, text: string): HTMLElement | null {
   return (label?.closest('button, [role="button"]') as HTMLElement | null) ?? null;
 }
 
+// Кнопка отправки формы, которая на странице сейчас
+export function submitButtonNow(): HTMLElement | null {
+  // data-qa кнопки отправки — точный признак hh.ru: сначала окно отклика, потом вся страница
+  const modal = qs(SELECTORS.responseModal);
+  const byQa = (modal && qs<HTMLElement>(SELECTORS.submitButton, modal)) ?? qs<HTMLElement>(SELECTORS.submitButton);
+  if (byQa) return byQa;
+  const scopes = responseFormScopes();
+  for (const text of ["Отправить", "Откликнуться"])
+    for (const scope of scopes) {
+      const byText = findButtonByText(scope, text);
+      if (byText) return byText;
+    }
+  return null;
+}
+
 async function findSubmitButton(timeoutMs = 4000): Promise<HTMLElement | null> {
   const start = Date.now();
   do {
-    // data-qa кнопки отправки — точный признак hh.ru: сначала окно отклика, потом вся страница
-    const modal = qs(SELECTORS.responseModal);
-    const byQa = (modal && qs<HTMLElement>(SELECTORS.submitButton, modal)) ?? qs<HTMLElement>(SELECTORS.submitButton);
-    if (byQa) return byQa;
-    const scopes = responseFormScopes();
-    for (const text of ["Отправить", "Откликнуться"])
-      for (const scope of scopes) {
-        const byText = findButtonByText(scope, text);
-        if (byText) return byText;
-      }
+    const button = submitButtonNow();
+    if (button) return button;
     if (Date.now() - start >= timeoutMs) return null;
     await wait(200);
   } while (true);
@@ -116,12 +123,12 @@ export async function attachLateLetter(letter: string, logger: Logger, allowed: 
 }
 
 // Кнопка неактивна: hh.ru помечает это атрибутом disabled или aria-disabled
-const isInactive = (el: HTMLElement) => (el as HTMLButtonElement).disabled || el.getAttribute("aria-disabled") === "true";
+export const isInactive = (el: HTMLElement) => (el as HTMLButtonElement).disabled || el.getAttribute("aria-disabled") === "true";
 
 export async function attachLetterAndSubmit(
   letter: string,
   logger: Logger,
-  // Пробный режим; функция — перечитывается перед самым кликом
+  // Не нажимать «Отправить» (пробный режим, «нажимаю сам»); функция — перечитывается перед самым кликом
   dryRun: boolean | (() => boolean) = false,
   // Анкета уже заполнена ответами: её вопросы на странице — не повод останавливаться
   questionnaire = false,
@@ -161,7 +168,7 @@ export async function attachLetterAndSubmit(
 
   const isDry = typeof dryRun === "function" ? dryRun : () => dryRun;
   if (isDry()) {
-    logger.log('Пробный режим: кнопка "Отправить" найдена и активна, не нажимаю', "warn");
+    logger.log('Форма заполнена, кнопка "Отправить" активна — не нажимаю', "step");
     return "dry_run";
   }
 
@@ -169,7 +176,7 @@ export async function attachLetterAndSubmit(
   const hadForm = !!(qs(SELECTORS.responseModal) || getCoverLetterField());
   submit.scrollIntoView({ block: "center", inline: "center" });
   if (!(await humanClick(submit, () => !isDry(), beforeClick))) {
-    logger.log('Пробный режим включён перед нажатием: "Отправить" не нажата', "warn");
+    logger.log('Режим очереди изменился перед нажатием: "Отправить" не нажата', "warn");
     return "dry_run";
   }
   logger.log('Нажата кнопка "Отправить"', "step");

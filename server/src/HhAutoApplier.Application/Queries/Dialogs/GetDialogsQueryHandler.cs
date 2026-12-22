@@ -1,14 +1,12 @@
 using HhAutoApplier.Application.Abstractions;
 using HhAutoApplier.Application.Cqrs;
 using HhAutoApplier.Application.Dtos;
-using HhAutoApplier.Domain.Dialogs;
 using Microsoft.EntityFrameworkCore;
 
 namespace HhAutoApplier.Application.Queries.Dialogs;
 
 public class GetDialogsQueryHandler(
     IAppDbContext db,
-    IExtractor<EmployerMessage, EmployerMessageDto> extractor,
     ICurrentUser current
 ) : IQueryHandler<GetDialogsQuery, GetDialogsResult>
 {
@@ -25,7 +23,6 @@ public class GetDialogsQueryHandler(
         if (query.Handled is { } handled)
             rows = rows.Where(m => (m.HandledAt != null) == handled);
 
-        var list = await rows.OrderByDescending(m => m.At).Take(query.Take).ToListAsync(ct);
-        return list.Select(extractor.Extract).ToList();
+        return await rows.OrderByDescending(m => m.At).Take(query.Take).Select(EmployerMessageDto.Projection).ToListAsync(ct);
     }
 }

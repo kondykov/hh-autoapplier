@@ -55,14 +55,14 @@ export function funnelRows(d: Dashboard): { label: string; value: number; base: 
 export const dayLabel = (t: string | number) =>
   new Date(t).toLocaleDateString("ru-RU", { day: "numeric", month: "short", timeZone: "Europe/Moscow" });
 
-// Столбцы откликов: высота — больше из «отправлено» и «ответили»; внутри — приглашения и собеседования (ok) и отказы (accent)
+// Столбцы откликов: высота — больше из «отправлено» и «ответили»; внутри — приглашения и собеседования (ok) и отказы (bad)
 export function seriesBars(d: Dashboard) {
   const week = d.series.bucket > 1;
   return {
     items: d.series.points.map((p) => ({
       total: Math.max(p.sent, p.answered),
       title: `${dayLabel(p.at)}${week ? " (неделя)" : ""}: отправлено ${p.sent}, ответов ${p.answered}, приглашений ${p.invited}, собеседований ${p.interviews}`,
-      parts: [{ value: p.invited, tone: "ok" as const }, { value: Math.max(0, p.answered - p.invited), tone: "accent" as const }],
+      parts: [{ value: p.invited, tone: "ok" as const }, { value: Math.max(0, p.answered - p.invited), tone: "bad" as const }],
     })),
     from: d.series.points.length ? dayLabel(d.series.points[0].at) : "",
     week,
