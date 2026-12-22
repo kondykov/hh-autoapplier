@@ -11,7 +11,10 @@ public static class LlmTasks
 
     public const string Dialogs = "Dialogs";
 
-    public static readonly IReadOnlyList<string> All = [Evaluation, Letters, Questionnaires, Dialogs];
+    // Досье о компаниях (#189)
+    public const string Organizations = "Organizations";
+
+    public static readonly IReadOnlyList<string> All = [Evaluation, Letters, Questionnaires, Dialogs, Organizations];
 
     // Имя задачи без учёта регистра → каноническое; неизвестное — null
     public static string? Find(string? name) => All.FirstOrDefault(t => string.Equals(t, name?.Trim(), StringComparison.OrdinalIgnoreCase));

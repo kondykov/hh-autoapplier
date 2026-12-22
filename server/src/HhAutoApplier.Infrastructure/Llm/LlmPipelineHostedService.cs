@@ -2,6 +2,7 @@ using HhAutoApplier.Application.Abstractions;
 using HhAutoApplier.Application.Commands.Dialogs;
 using HhAutoApplier.Application.Commands.Llm;
 using HhAutoApplier.Application.Commands.Notifications;
+using HhAutoApplier.Application.Commands.Organizations;
 using HhAutoApplier.Application.Dtos;
 using HhAutoApplier.Application.Errors;
 using HhAutoApplier.Application.Llm;
@@ -61,6 +62,7 @@ public class LlmPipelineHostedService(
         if (today != _purgedOn)
         {
             var purged = await services.GetRequiredService<PurgeLlmCallsCommandHandler>().Handle(new PurgeLlmCallsCommand(), stop);
+            await services.GetRequiredService<PurgeOrganizationProfilesCommandHandler>().Handle(new PurgeOrganizationProfilesCommand(), stop);
             _purgedOn = today;
             if (purged > 0)
                 logger.LogInformation("Журнал LlmCalls: удалено {Count} записей старше {Days} дней", purged, PurgeLlmCallsCommand.Retention.TotalDays);

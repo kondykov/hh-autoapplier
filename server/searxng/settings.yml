@@ -1,0 +1,31 @@
+# Свой поиск для досье о компаниях (#189): SearXNG в домашнем контейнере, наружу не открыт. Секрет — SEARXNG_SECRET в .env
+use_default_settings:
+  engines:
+    keep_only:
+      # Bing проверен с сервера 22.12.2026: по небольшим компаниям отдаёт постороннее
+      - yandex
+
+search:
+  default_lang: ru
+  autocomplete: ""
+  formats:
+    - json
+  # Капча и отказы: движок отдыхает, решать капчу и менять адрес не пытаемся
+  suspended_times:
+    SearxEngineCaptcha: 86400
+    SearxEngineAccessDenied: 86400
+    SearxEngineTooManyRequests: 3600
+
+server:
+  bind_address: "0.0.0.0"
+  port: 8080
+  limiter: false
+  image_proxy: false
+
+outgoing:
+  request_timeout: 10.0
+
+engines:
+  - name: yandex
+    disabled: false
+    base_url: https://yandex.ru
