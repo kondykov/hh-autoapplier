@@ -266,7 +266,15 @@ public class DialogsTests(ApiFactory factory) : IAsyncLifetime
         object Said(long messageId, string text, int hours, bool fromEmployer) => new { messageId, text, at = Old.AddHours(hours), fromEmployer };
         var chat = new
         {
-            chatId = 11, vacancyId = "1", title = "C# 1", company = "Acme", state = "RESPONSE", messageId = 103, text = "И где вы живёте?", at = Old.AddHours(2), fromEmployer = true,
+            chatId = 11,
+            vacancyId = "1",
+            title = "C# 1",
+            company = "Acme",
+            state = "RESPONSE",
+            messageId = 103,
+            text = "И где вы живёте?",
+            at = Old.AddHours(2),
+            fromEmployer = true,
             history = new[] { Said(101, "Готов выйти через две недели", 0, false), Said(102, "Какая зарплата?", 1, true), Said(103, "И где вы живёте?", 2, true), Said(104, " ", 3, true) },
         };
         await Import(chat);
