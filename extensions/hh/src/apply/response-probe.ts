@@ -1,5 +1,5 @@
 import { readInitialState } from "../dom/initial-state";
-import { isPageOf, isSignInPage } from "../queue/queue-mode";
+import { isEmployerPage, isPageOf, isSignInPage } from "../queue/queue-mode";
 
 // Что произойдёт, если открыть /applicant/vacancy_response?vacancyId=… (#201). У части вакансий hh.ru вместо формы отдаёт страницу
 // вакансии с responseInfo.doResponse, и её скрипт сразу начинает отклик: спрашивает тип у /applicant/vacancy_response/popup
@@ -54,6 +54,8 @@ export function pageResponseProber(origin: () => string, fetchFn: typeof fetch =
         if (/captcha/i.test(path)) return { state: "captcha" };
         if (page.url && isSignInPage(page.url)) return { state: "signin" };
         if (!page.ok) return { state: "unknown", error: `ответ ${page.status}` };
+        // Страница работодателя вместо формы (#94) сама ничего не отправляет: очередь откроет её и пропустит вакансию с причиной
+        if (page.url && isEmployerPage(page.url)) return { state: "form" };
         if (page.url && !isPageOf(page.url, id)) return { state: "unknown", error: `открылась страница ${path}` };
 
         const starts = startsResponse(await page.text(), id);

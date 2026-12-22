@@ -58,6 +58,10 @@ describe("pageResponseProber: что будет при открытии стра
     expect(await probe.check(ID)).toEqual({ state: "form" });
   });
 
+  it("страница работодателя вместо формы — открывать можно, сбоем не считается", async () => {
+    expect(await prober(reply("<html></html>", "https://hh.ru/article/123")).probe.check(ID)).toEqual({ state: "form" });
+  });
+
   it("вход, капча, ошибка, чужая страница и страница без данных", async () => {
     const state = async (res: Response | Error) => (await prober(res).probe.check(ID)).state;
     expect(await state(reply("", "https://hh.ru/account/signup?backurl=x"))).toBe("signin");
