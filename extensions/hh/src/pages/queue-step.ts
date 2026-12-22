@@ -117,8 +117,7 @@ export class QueueStep implements PageStep {
   private async doToggle(): Promise<void> {
     const { state, panel, logger, config, captcha } = this.ctx;
     if (state.queueRunning) {
-      stopQueue(this.ctx, this.owns(state) ? "Режим «из очереди» остановлен" : "Очередь в другой вкладке остановлена");
-      await this.ctx.persist();
+      await this.halt(this.owns(state) ? "Режим «из очереди» остановлен" : "Очередь в другой вкладке остановлена");
       return;
     }
 
@@ -201,9 +200,7 @@ export class QueueStep implements PageStep {
     if (!isPageOf(nav.url(), current.id)) {
       // Блокировка или другой сбой: о вакансии это ничего не говорит, а следующие
       // получили бы то же самое (#75). Статус не трогаем — отклик остаётся в очереди
-      stopQueue(this.ctx, `Вместо формы отклика "${current.title}" открылась страница ${new URL(nav.url()).pathname} — очередь остановлена, статус не менялся. Проверьте вход на hh.ru`);
-      await this.ctx.persist();
-      await this.snapshot(current, "вместо формы отклика открылась другая страница");
+      await this.halt(`Вместо формы отклика "${current.title}" открылась страница ${new URL(nav.url()).pathname} — очередь остановлена, статус не менялся. Проверьте вход на hh.ru`, { item: current, reason: "вместо формы отклика открылась другая страница" });
       return;
     }
 
@@ -227,9 +224,7 @@ export class QueueStep implements PageStep {
     try {
       result = await pipeline.applyOnPage(vacancy);
     } catch (e) {
-      stopQueue(this.ctx, `Ошибка: ${(e as Error).message}`);
-      await this.ctx.persist();
-      await this.snapshot(current, `ошибка отклика: ${(e as Error).message}`);
+      await this.halt(`Ошибка: ${(e as Error).message}`, { item: current, reason: `ошибка отклика: ${(e as Error).message}` });
       return;
     } finally {
       this.setWaiting(null);
@@ -249,8 +244,7 @@ export class QueueStep implements PageStep {
     }
     if (result === "captcha") {
       // Отметка ставится до клика: по ней видно, нажата ли «Отправить»
-      stopQueue(this.ctx, state.queueSubmitted === current.id ? captchaAfterSubmit(current) : "Капча посреди отклика: «Отправить» не нажата — решите капчу и запустите очередь снова");
-      await this.ctx.persist();
+      await this.halt(state.queueSubmitted === current.id ? captchaAfterSubmit(current) : "Капча посреди отклика: «Отправить» не нажата — решите капчу и запустите очередь снова");
       return;
     }
     if (result === "limit") {
@@ -258,9 +252,7 @@ export class QueueStep implements PageStep {
       return;
     }
     if (result === "disabled") {
-      stopQueue(this.ctx, 'Кнопка "Отправить" неактивна — проверьте форму вручную');
-      await this.ctx.persist();
-      await this.snapshot(current, "кнопка «Отправить» неактивна");
+      await this.halt('Кнопка "Отправить" неактивна — проверьте форму вручную', { item: current, reason: "кнопка «Отправить» неактивна" });
       return;
     }
     if (result === "dry_run" && this.ctx.config.submitMode === "dry")
@@ -277,6 +269,13 @@ export class QueueStep implements PageStep {
     // До finish: она уводит со страницы
     if (isQueueFailure(result) || result === "outline") await this.snapshot(current, toStatusReport(result)?.reason ?? result);
     await this.finish(current, result, vacancy.resume, responses);
+  }
+
+  // Остановить очередь и сохранить это. failed — вакансия и причина сбоя: страница снимается для разбора (#206)
+  private async halt(message: string, failed?: { item: QueueItem; reason: string }): Promise<void> {
+    stopQueue(this.ctx, message);
+    await this.ctx.persist();
+    if (failed) await this.snapshot(failed.item, failed.reason);
   }
 
   private snapshot(item: QueueItem, reason: string): Promise<void> {
@@ -320,8 +319,7 @@ export class QueueStep implements PageStep {
     if (config.submitMode !== "auto" && probe.state !== "form") {
       const mode = config.submitMode === "dry" ? "Пробный режим" : "Режим «нажимаю сам»";
       if (probe.state === "captcha") {
-        stopQueue(this.ctx, `${mode}: hh.ru просит капчу — очередь остановлена, "${item.title}" не открыта. Решите капчу на hh.ru и запустите очередь снова`);
-        await this.ctx.persist();
+        await this.halt(`${mode}: hh.ru просит капчу — очередь остановлена, "${item.title}" не открыта. Решите капчу на hh.ru и запустите очередь снова`);
         return;
       }
       if (probe.state === "quick") {
@@ -413,8 +411,7 @@ export class QueueStep implements PageStep {
       return;
     }
     if (result === "captcha") {
-      stopQueue(this.ctx, captchaAfterSubmit(current));
-      await this.ctx.persist();
+      await this.halt(captchaAfterSubmit(current));
       return;
     }
     const what = current.quick ? "Отклик без формы" : "После «Отправить» загрузилась новая страница";
@@ -449,8 +446,7 @@ export class QueueStep implements PageStep {
 
     const sent = await backend.submitQuestionnaire(item.id, questions);
     if (!sent.ok) {
-      stopQueue(this.ctx, `Анкета "${item.title}" не дошла до сервера: ${sent.error}`);
-      await this.ctx.persist();
+      await this.halt(`Анкета "${item.title}" не дошла до сервера: ${sent.error}`);
       return "stopped";
     }
     logger.log(`Анкета "${item.title}": ${questions.length} вопр. на сервере, вакансия вернётся в очередь с ответами LLM`, "warn");
@@ -461,8 +457,7 @@ export class QueueStep implements PageStep {
     const { state, panel, logger, backend, limit, config } = this.ctx;
     if (await this.stoppedByCaptcha()) return;
     if (config.queueRunLimit > 0 && state.queueRunApplied >= config.queueRunLimit) {
-      stopQueue(this.ctx, `Лимит запуска: отправлено ${state.queueRunApplied} из ${config.queueRunLimit}`);
-      await this.ctx.persist();
+      await this.halt(`Лимит запуска: отправлено ${state.queueRunApplied} из ${config.queueRunLimit}`);
       return;
     }
     if (await limit.isReached()) {
@@ -474,15 +469,13 @@ export class QueueStep implements PageStep {
 
     const queue = await backend.getQueue();
     if (!queue.ok) {
-      stopQueue(this.ctx, `Очередь недоступна: ${queue.error}`);
-      await this.ctx.persist();
+      await this.halt(`Очередь недоступна: ${queue.error}`);
       return;
     }
 
     const next = pickNext(queue.items, state.queueTried);
     if (!next) {
-      stopQueue(this.ctx, "Очередь пуста: одобренных вакансий больше нет");
-      await this.ctx.persist();
+      await this.halt("Очередь пуста: одобренных вакансий больше нет");
       return;
     }
 
@@ -490,8 +483,7 @@ export class QueueStep implements PageStep {
     if (next.resume) {
       const resumes = await backend.getResumes();
       if (!resumes.ok) {
-        stopQueue(this.ctx, `Резюме с сервера недоступны: ${resumes.error}`);
-        await this.ctx.persist();
+        await this.halt(`Резюме с сервера недоступны: ${resumes.error}`);
         return;
       }
       next.resumeMatch = resumes.resumes.find((r) => r.name === next.resume)?.match;
@@ -515,8 +507,7 @@ export class QueueStep implements PageStep {
   // Переход увёл бы со страницы капчи, а решить её должен человек (#78): следующая вакансия не открывается, статусы не меняются
   private async stoppedByCaptcha(): Promise<boolean> {
     if (!this.ctx.captcha.consumeHit()) return false;
-    stopQueue(this.ctx, "Капча: очередь остановлена, следующая вакансия не открыта — решите капчу и запустите очередь снова");
-    await this.ctx.persist();
+    await this.halt("Капча: очередь остановлена, следующая вакансия не открыта — решите капчу и запустите очередь снова");
     return true;
   }
 
@@ -531,8 +522,7 @@ export class QueueStep implements PageStep {
     if (report) {
       const sent = await backend.reportStatus(item.id, report, resume ?? item.resume);
       if (!sent.ok) {
-        stopQueue(this.ctx, `Статус "${item.title}" не дошёл до сервера: ${sent.error}`);
-        await this.ctx.persist();
+        await this.halt(`Статус "${item.title}" не дошёл до сервера: ${sent.error}`);
         return;
       }
       logger.log(`Сервер: "${item.title}" → ${report.status}`, report.status === "Applied" ? "success" : "warn");
@@ -540,8 +530,7 @@ export class QueueStep implements PageStep {
     // Неудачи подряд — скорее сбой на стороне hh.ru (страница блокировки на адресе формы), чем плохие вакансии (#75)
     state.queueFailStreak = isQueueFailure(result) ? state.queueFailStreak + 1 : 0;
     if (state.queueRunning && state.queueFailStreak >= QUEUE_FAIL_LIMIT) {
-      stopQueue(this.ctx, `Очередь остановлена: ${state.queueFailStreak} неудачи подряд — проверьте вход на hh.ru и страницу вакансии`);
-      await this.ctx.persist();
+      await this.halt(`Очередь остановлена: ${state.queueFailStreak} неудачи подряд — проверьте вход на hh.ru и страницу вакансии`);
       return;
     }
     await this.advance();
