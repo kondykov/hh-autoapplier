@@ -2,6 +2,7 @@
 // «Отсев» — отсеянные LLM по группам причины с выбором и массовыми действиями. Фильтры «Отсева» — в адресе
 import { api, post } from "../api/http";
 import type { BulkResult, LlmOverview, LlmProviders, LlmRejectItem, LlmRejects } from "../api/types";
+import { plural } from "../format";
 import { path, type Route } from "../router";
 import { act, app, readOnly, scoped } from "../state";
 import { undoable } from "../undo";
@@ -17,10 +18,6 @@ export const CONFIRM_OVER = 20;
 const PAGE = 100;
 
 const taskTitle = (task: string) => LLM_TASKS.find(([t]) => t === task)?.[1] ?? task;
-const plural = (n: number, one: string, few: string, many: string) => {
-  const d = n % 10, h = n % 100;
-  return `${n} ${d === 1 && h !== 11 ? one : d >= 2 && d <= 4 && (h < 12 || h > 14) ? few : many}`;
-};
 export const vacancies = (n: number) => plural(n, "вакансия", "вакансии", "вакансий");
 
 // ── Обзор ─────────────────────────────────────────────────────────────

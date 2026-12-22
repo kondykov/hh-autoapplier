@@ -100,6 +100,9 @@ public record VacancyDto
     public LetterRequestsState LetterRequestsState { get; init; }
 
     public List<LetterRequestDto> LetterRequests { get; init; } = [];
+
+    // Прежние отказы этого работодателя по другим вакансиям (#91); null — не было. Новое поле — прежние клиенты его не читают
+    public EmployerRejectionsDto? EmployerRejections { get; init; }
 }
 
 public record RegionalVacancyDto(string Id, string Region, string Url);

@@ -10,7 +10,7 @@ import { Actions, Button, Callout, Card, Disclosure, el, Field, KeyHints, Meta, 
 import { answerField } from "./answer-field";
 import { liveField, liveVacancyList } from "./live-vacancy-list";
 import { bindReviewKeys, REVIEW_KEY_HINTS } from "./review-keys";
-import { letterRequestLine, letterRequestsBlock, vacancyPath } from "./vacancies";
+import { letterRequestLine, letterRequestsBlock, rejectionsBlock, rejectionsPill, vacancyPath } from "./vacancies";
 
 export async function review(_route: Route, watch: WatchView): Promise<Child> {
   const endpoint = scoped("/api/vacancies?status=Review&take=200");
@@ -75,7 +75,7 @@ function reviewCard(v: Vacancy): HTMLElement {
 
   // Кодовое слово вставляется только по подтверждению, значения из профиля — по кнопке после его заполнения. Ссылки и контакты не выполняются
   const resolveRequests = (confirmCodeWords: number[]) => act(() => post<Vacancy>(vacancyPath(v, "letter-requests/resolve"), { confirmCodeWords }),
-    (updated) => { node.replaceWith(reviewCard(updated)); return `«${v.title}»: письмо обновлено`; });
+    (updated) => { node.replaceWith(reviewCard({ ...updated, employerRejections: v.employerRejections })); return `«${v.title}»: письмо обновлено`; });
   const requestRows = (v.letterRequests ?? []).map((r, i) => {
     if (readOnly() || r.closed || r.type !== "CodeWord" || !r.value) return letterRequestLine(r);
     return el("div", {}, letterRequestLine(r), Actions([Button(`Вставить слово «${r.value}»`, { onClick: () => resolveRequests([i]) })]));
@@ -117,11 +117,12 @@ function reviewCard(v: Vacancy): HTMLElement {
   decline.dataset.key = "decline";
   // tabIndex -1 — карточку можно сделать текущей клавишами J/K и кликом
   const node = Card({ as: "article", tabIndex: -1,
-    head: el("h2", {}, el("a", { href: safeUrl(v.url), target: "_blank", rel: "noopener", textContent: v.title }), responsesPill(v) ? [" ", responsesPill(v)] : null),
+    head: el("h2", {}, el("a", { href: safeUrl(v.url), target: "_blank", rel: "noopener", textContent: v.title }), responsesPill(v) ? [" ", responsesPill(v)] : null, v.employerRejections ? [" ", rejectionsPill(v)] : null),
     meta: [v.company, vacancyRegions(v), salary(v) ?? "зарплата не указана", v.workFormat, v.workExperience && `опыт: ${v.workExperience}`, `балл ${v.score}`, v.resumeProfile && `резюме ${v.resumeProfile}`, v.hasTest && "есть тест"],
     actions: readOnly() ? null : [approve, reason, decline, result] },
   Callout(v.statusReason ?? v.llmReason ?? "LLM сомневается"),
   v.stack?.length ? Meta(`Стек: ${v.stack.join(", ")}`) : null,
+  rejectionsBlock(v),
   Disclosure("Описание вакансии", Pre(v.description || "описания нет", { scroll: true })),
   questions.length ? Disclosure(`Анкета (${questions.length})`,
     questions.map((q, i) => {
