@@ -11,7 +11,7 @@ import { Button, Card, el, EmptyState, Form, PageHead, StackTable, Tabs, Toolbar
 
 // Задачи — как маршруты сервера (#104)
 export const LLM_TASKS: [string, string][] = [
-  ["Evaluation", "Оценка"], ["Letters", "Письма"], ["Questionnaires", "Анкеты"], ["Dialogs", "Ответы работодателям"],
+  ["Evaluation", "Оценка"], ["Letters", "Письма"], ["Questionnaires", "Анкеты"], ["Dialogs", "Ответы работодателям"], ["Organizations", "Досье компаний"],
 ];
 
 interface Sub {

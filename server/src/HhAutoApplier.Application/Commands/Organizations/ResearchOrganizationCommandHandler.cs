@@ -24,7 +24,9 @@ public class ResearchOrganizationCommandHandler(
         if (current.Id is not { } userId)
             return new ConflictError("Досье хранится у пользователя: войдите под своей учётной записью");
         if (!search.IsConfigured)
-            return new LlmUnavailableError("Поиск о компаниях не настроен: нужен ключ Gemini (OrganizationSearch:ApiKey или подключение Gemini)");
+            return new LlmUnavailableError(search.Engine == OrganizationSearchOptions.Google
+                ? "Поиск Google не настроен: нужен ключ Gemini (OrganizationSearch:ApiKey или подключение Gemini)"
+                : "Досье выключены или не настроена модель (LLM)");
         if ((await quota.LoadAsync(ct)).IsExhausted(userId))
             return new LlmUnavailableError("Исчерпана ваша доля запросов к LLM за сутки");
 
@@ -35,33 +37,34 @@ public class ResearchOrganizationCommandHandler(
 
         var names = await db.CompanyNamesAsync(userId, key, ct);
         var vacancies = await db.JobApplications.AsNoTracking().Where(a => a.UserId == userId && names.Contains(a.Vacancy.Company))
-            .OrderByDescending(a => a.Vacancy.LastSeenAt).Take(3).Select(a => new { a.Vacancy.Title, a.Vacancy.Area }).ToListAsync(ct);
-        var question = OrganizationResearch.Question(command.Name.Trim(), vacancies.Select(v => (v.Title, v.Area)));
+            .OrderByDescending(a => a.Vacancy.LastSeenAt).Take(3)
+            .Select(a => new OrganizationVacancy(a.VacancyId, a.Vacancy.Source, a.Vacancy.Title, a.Vacancy.Area, a.Vacancy.Url, a.Vacancy.Description)).ToListAsync(ct);
+        var provider = (await LlmChoices.LoadAsync(db, [userId], ct)).For(userId, OrganizationResearch.Purpose);
+        var question = new OrganizationQuestion(command.Name.Trim(), vacancies, provider);
 
-        // Дальше — без отмены: поиск платный, и закрытая вкладка не должна терять уже оплаченный ответ. Срок держит таймаут клиента
+        // Дальше — без отмены: закрытая вкладка не должна терять уже потраченный запрос. Срок держит таймаут поиска
         OrganizationSearchAnswer answer;
         try
         {
-            answer = await search.SearchAsync(OrganizationResearch.Instruction, question, CancellationToken.None);
+            answer = await search.SearchAsync(question, CancellationToken.None);
         }
         catch (LlmUnavailableException e)
         {
             if (!e.NotSent)
             {
-                db.LlmCalls.Add(LlmCall.Failed(OrganizationResearch.Purpose, null, "", question, e.Message, clock.GetUtcNow())
-                    .For(userId).Via(OrganizationResearch.Connection));
+                db.LlmCalls.Add(LlmCall.Failed(OrganizationResearch.Purpose, null, "", $"Компания: {question.Name}", e.Message, clock.GetUtcNow())
+                    .For(userId).Via(search.Engine == OrganizationSearchOptions.Google ? OrganizationResearch.Connection : provider));
                 await db.SaveChangesAsync(CancellationToken.None);
             }
             return new LlmUnavailableError(e.Message);
         }
 
         var at = clock.GetUtcNow();
-        var digest = OrganizationResearch.Digest(answer);
-        var problem = OrganizationResearch.Problem(answer);
+        var problem = answer.Problem;
         db.LlmCalls.Add((problem is null
-            ? LlmCall.Succeeded(OrganizationResearch.Purpose, null, answer.Model, question, digest, answer.PromptTokens, answer.CompletionTokens, at)
-            : LlmCall.Rejected(OrganizationResearch.Purpose, null, answer.Model, question, digest, problem, answer.PromptTokens, answer.CompletionTokens, at))
-            .For(userId).Via(OrganizationResearch.Connection));
+            ? LlmCall.Succeeded(OrganizationResearch.Purpose, null, answer.Model, answer.Prompt, answer.Journal, answer.PromptTokens, answer.CompletionTokens, at)
+            : LlmCall.Rejected(OrganizationResearch.Purpose, null, answer.Model, answer.Prompt, answer.Journal, problem, answer.PromptTokens, answer.CompletionTokens, at))
+            .For(userId).Via(answer.Connection));
         if (problem is not null)
         {
             // Прежнее досье, если было, остаётся

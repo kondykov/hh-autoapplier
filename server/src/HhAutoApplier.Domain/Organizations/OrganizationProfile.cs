@@ -2,8 +2,8 @@ using System.Text.RegularExpressions;
 
 namespace HhAutoApplier.Domain.Organizations;
 
-// Агрегат: досье о компании (#189) — ответ Gemini с поиском Google. Своё у каждого пользователя: по условиям Google ответ
-// показывается только тому, кто его запросил, без правок и вместе с подсказками поиска (SuggestionsHtml)
+// Агрегат: досье о компании (#189) — ответ модели по найденным страницам. Своё у каждого пользователя: по условиям Google ответ
+// с его поиском показывается только тому, кто его запросил, без правок и вместе с подсказками поиска (SuggestionsHtml)
 public partial class OrganizationProfile
 {
     public const int MaxName = 300;
@@ -32,7 +32,7 @@ public partial class OrganizationProfile
 
     public List<OrganizationSource> Sources { get; private set; } = [];
 
-    // HTML подсказок поиска от Google: показывать рядом с ответом обязательно, только в изолированном фрейме
+    // HTML подсказок поиска от Google; у своей обвязки пусто: показывать рядом с ответом обязательно, только в изолированном фрейме
     public string SuggestionsHtml { get; private set; } = "";
 
     public string Model { get; private set; } = "";

@@ -4,7 +4,7 @@ using HhAutoApplier.Domain.Organizations;
 
 namespace HhAutoApplier.Application.Llm;
 
-// Промпт досье о компании (#189) и проверка ответа. Чистые функции — без LLM и БД.
+// Промпт досье о компании (#189) для Gemini с поиском Google и проверка ответа; своя обвязка — OrganizationDossier. Чистые функции — без LLM и БД.
 // Ответ — текст с заголовками, а не JSON: с поиском Google модели Gemini иногда теряют начало JSON-ответа
 public static class OrganizationResearch
 {
@@ -43,30 +43,32 @@ public static class OrganizationResearch
     private const int MaxVacancies = 3;
 
     // Названия вакансий и города отличают компанию от однофамильцев. О кандидате в запросе ничего нет
-    public static string Question(string name, IEnumerable<(string Title, string Area)> vacancies)
+    public static string Question(string name, IEnumerable<OrganizationVacancy> vacancies)
     {
         var text = new StringBuilder("Собери справку об этой компании.").AppendLine()
             .AppendLine(EmployerData.Start)
             .AppendLine($"Компания: {EmployerData.Escape(name)}");
-        foreach (var (title, area) in vacancies.Take(MaxVacancies))
-            text.AppendLine($"Вакансия на hh.ru: {EmployerData.Escape(Cut(title))}{(area == "" ? "" : $", {EmployerData.Escape(Cut(area))}")}");
+        foreach (var v in vacancies.Take(MaxVacancies))
+            text.AppendLine($"Вакансия: {EmployerData.Escape(Cut(v.Title))}{(v.Area == "" ? "" : $", {EmployerData.Escape(Cut(v.Area))}")}");
         return text.Append(EmployerData.End).ToString();
     }
 
     // null — ответ годится, иначе причина для журнала и пользователя
-    public static string? Problem(OrganizationSearchAnswer answer)
+    public static string? Problem(string text, int sources, bool complete)
     {
-        if (answer.Sources.Count == 0)
+        if (sources == 0)
             return NoSources;
         // Начало бывает потеряно, конец — оборван: проверяются первый и последний разделы, пропуск среднего досье не портит
-        return answer.Complete && HasHeading(answer.Text, Headings[0]) && HasHeading(answer.Text, Headings[^1]) ? null : Incomplete;
+        return complete && IsWhole(text) ? null : Incomplete;
     }
+
+    public static bool IsWhole(string text) => HasHeading(text, Headings[0]) && HasHeading(text, Headings[^1]);
 
     private static bool HasHeading(string text, string title) =>
         text.Split('\n').Any(l => l.StartsWith('#') && string.Equals(l.Trim(' ', '#', '*', ':', '\r'), title, StringComparison.OrdinalIgnoreCase));
 
     // В журнал — только итог: по условиям Google текст ответа видит лишь тот, кто его запросил, а журнал читает и администратор
-    public static string Digest(OrganizationSearchAnswer answer) => $"текст {answer.Text.Length} зн., источников {answer.Sources.Count}";
+    public static string Digest(string text, int sources) => $"текст {text.Length} зн., источников {sources}";
 
     private static string Cut(string text) => text.Length > 200 ? text[..200] : text;
 }

@@ -30,7 +30,7 @@ public class OrganizationsApiTests(ApiFactory factory) : IAsyncLifetime
 
     private static OrganizationSearchAnswer Answer(string about, bool sources = true) => new(
         $"## Кратко\n{about}\n## На что обратить внимание\nне нашёл", sources ? [new OrganizationSource("a.example", "https://a.example/")] : [],
-        "<div>acme</div>", true, "gemini-test", 100, 50);
+        "<div>acme</div>", sources ? null : OrganizationResearch.NoSources, "gemini-test", 100, 50, "запрос", "итог", OrganizationResearch.Connection);
 
     private Task<HttpResponseMessage> Research(string name, HttpClient? client = null) =>
         (client ?? _admin).PostAsJsonAsync("/api/organizations/research", new { name });
@@ -41,8 +41,11 @@ public class OrganizationsApiTests(ApiFactory factory) : IAsyncLifetime
     private async Task Vacancies(params (string Id, string Company)[] cards)
     {
         await Json(await _admin.PutAsJsonAsync("/api/searches", new { name = "dotnet", query = "C#" }));
-        await Json(await _admin.PostAsJsonAsync("/api/import", new { search = "dotnet",
-            vacancies = cards.Select(c => new { id = c.Id, title = $"C# {c.Id}", company = c.Company, area = "Москва", description = "" }) }));
+        await Json(await _admin.PostAsJsonAsync("/api/import", new
+        {
+            search = "dotnet",
+            vacancies = cards.Select(c => new { id = c.Id, title = $"C# {c.Id}", company = c.Company, area = "Москва", description = "" })
+        }));
     }
 
     [Fact]
@@ -59,7 +62,7 @@ public class OrganizationsApiTests(ApiFactory factory) : IAsyncLifetime
         await Json(await Research("acme"));
 
         var question = Assert.Single(factory.Organizations.Questions);
-        Assert.Contains("Вакансия на hh.ru: C# 1, Москва", question);
+        Assert.Contains(question.Vacancies, v => v is { Id: "1", Site: "hh", Title: "C# 1", Area: "Москва" });
         var acme = await Profile("Acme");
         Assert.Contains("Делает CRM", acme.GetProperty("profile").GetProperty("text").GetString());
         Assert.Equal("https://a.example/", acme.GetProperty("profile").GetProperty("sources")[0].GetProperty("url").GetString());

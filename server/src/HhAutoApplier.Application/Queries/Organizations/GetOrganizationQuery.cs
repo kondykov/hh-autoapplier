@@ -27,7 +27,7 @@ public class GetOrganizationQueryHandler(IAppDbContext db, ICurrentUser current,
             .Where(a => a.UserId == current.Id && names.Contains(a.Vacancy.Company))
             .OrderByDescending(a => a.Vacancy.LastSeenAt).Take(MaxVacancies)
             .Select(a => new OrganizationVacancyDto(a.VacancyId, a.Vacancy.Title, a.Vacancy.Url, a.Vacancy.Area, a.Status)).ToListAsync(ct);
-        return new OrganizationDto(profile?.Name ?? names.FirstOrDefault() ?? query.Name.Trim(), search.IsConfigured,
+        return new OrganizationDto(profile?.Name ?? names.FirstOrDefault() ?? query.Name.Trim(), search.IsConfigured, search.Engine,
             profile is null ? null : OrganizationProfileDto.From(profile), vacancies);
     }
 }

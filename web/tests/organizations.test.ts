@@ -9,7 +9,7 @@ import { nodes } from "@hh-autoapplier/ui";
 const reply = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
 const profile = { text: "## Кратко\n<b>Acme</b> делает CRM.\n## Отзывы сотрудников\nне нашёл", sources: [{ title: "a.example", url: "https://a.example/" }],
   suggestionsHtml: "<script>1</script><a href='https://google.com'>acme</a>", model: "gemini-test", researchedAt: "2026-12-22T00:00:00Z" };
-const acme: Organization = { name: "Acme & Co", configured: true, profile, vacancies: [{ id: "1", title: "C#", url: "https://hh.ru/vacancy/1", area: "Москва", status: "Queued" }] };
+const acme: Organization = { name: "Acme & Co", configured: true, engine: "own", profile, vacancies: [{ id: "1", title: "C#", url: "https://hh.ru/vacancy/1", area: "Москва", status: "Queued" }] };
 
 async function open(url: string, body: unknown): Promise<HTMLElement> {
   vi.stubGlobal("fetch", vi.fn(async () => reply(body)));
@@ -37,7 +37,7 @@ describe("organizations", () => {
   });
 
   it("список: ссылки, досье, приглашение открыть неизвестную компанию", async () => {
-    const data: Organizations = { configured: true, model: "gemini-test", usedToday: 2, dailyLimit: 20, total: 1,
+    const data: Organizations = { configured: true, engine: "google", model: "gemini-test", usedToday: 2, dailyLimit: 20, total: 1,
       items: [{ name: "Acme", vacancies: 3, applied: 1, lastSeenAt: null, researchedAt: null }] };
     const box = await open("/organizations?q=ac", data);
     const links = [...box.querySelectorAll("a")].map((a) => a.getAttribute("href"));

@@ -457,8 +457,10 @@ export interface OrganizationItem {
   researchedAt: string | null;
 }
 
+// own — сервер сам читает страницы, google — поиск Gemini; model пуст, если её выбирает пользователь
 export interface Organizations {
   configured: boolean;
+  engine: "own" | "google";
   model: string;
   usedToday: number;
   dailyLimit: number;
@@ -478,6 +480,7 @@ export interface OrganizationProfile {
 export interface Organization {
   name: string;
   configured: boolean;
+  engine: "own" | "google";
   profile: OrganizationProfile | null;
   vacancies: { id: string; title: string; url: string; area: string; status: string }[];
 }

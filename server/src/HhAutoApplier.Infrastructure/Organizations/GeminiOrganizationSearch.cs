@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using HhAutoApplier.Application.Abstractions;
+using HhAutoApplier.Application.Llm;
 using HhAutoApplier.Domain.Organizations;
 using HhAutoApplier.Infrastructure.Llm;
 
@@ -16,6 +17,8 @@ public sealed class GeminiOrganizationSearch(HttpClient http, OrganizationSearch
     // В счёт входят и размышления модели
     private const int MaxOutputTokens = 16_384;
 
+    public string Engine => OrganizationSearchOptions.Google;
+
     public bool IsConfigured => options.IsConfigured;
 
     public string Model => options.Model!;
@@ -24,8 +27,9 @@ public sealed class GeminiOrganizationSearch(HttpClient http, OrganizationSearch
 
     public int DailyLimit => options.DailyRequestLimit;
 
-    public async Task<OrganizationSearchAnswer> SearchAsync(string instruction, string question, CancellationToken ct)
+    public async Task<OrganizationSearchAnswer> SearchAsync(OrganizationQuestion question, CancellationToken ct)
     {
+        var prompt = OrganizationResearch.Question(question.Name, question.Vacancies);
         if (!IsConfigured)
             throw new LlmUnavailableException("не задан ключ Gemini", notSent: true);
         if (!budget.TryTake(options.DailyRequestLimit))
@@ -36,8 +40,8 @@ public sealed class GeminiOrganizationSearch(HttpClient http, OrganizationSearch
         {
             Content = JsonContent.Create(new
             {
-                systemInstruction = new { parts = new[] { new { text = instruction } } },
-                contents = new[] { new { role = "user", parts = new[] { new { text = question } } } },
+                systemInstruction = new { parts = new[] { new { text = OrganizationResearch.Instruction } } },
+                contents = new[] { new { role = "user", parts = new[] { new { text = prompt } } } },
                 tools = new[] { new { google_search = new { } } },
                 generationConfig = new { maxOutputTokens = MaxOutputTokens },
             }),
@@ -49,7 +53,7 @@ public sealed class GeminiOrganizationSearch(HttpClient http, OrganizationSearch
             using var response = await http.SendAsync(request, ct);
             var body = await response.Content.ReadAsStringAsync(ct);
             if (response.IsSuccessStatusCode)
-                return Read(body, Model);
+                return Read(body, Model, prompt);
 
             budget.Return();
             throw new LlmUnavailableException(Failure(response.StatusCode, body));
@@ -65,7 +69,7 @@ public sealed class GeminiOrganizationSearch(HttpClient http, OrganizationSearch
         }
     }
 
-    public static OrganizationSearchAnswer Read(string body, string model)
+    public static OrganizationSearchAnswer Read(string body, string model, string prompt)
     {
         try
         {
@@ -82,8 +86,9 @@ public sealed class GeminiOrganizationSearch(HttpClient http, OrganizationSearch
                 .Where(s => Uri.TryCreate(s.Url, UriKind.Absolute, out var uri) && uri.Scheme is "https" or "http")
                 .Select(s => new OrganizationSource(s.Title == "" ? new Uri(s.Url).Host : s.Title, s.Url)).ToList();
             return new OrganizationSearchAnswer(text, sources, Str(Get(grounding, "searchEntryPoint"), "renderedContent"),
-                Str(candidate, "finishReason") == "STOP", Str(root, "modelVersion") is { Length: > 0 } version ? version : model,
-                Int(usage, "promptTokenCount"), Int(usage, "candidatesTokenCount") + Int(usage, "thoughtsTokenCount"));
+                OrganizationResearch.Problem(text, sources.Count, Str(candidate, "finishReason") == "STOP"), Str(root, "modelVersion") is { Length: > 0 } version ? version : model,
+                Int(usage, "promptTokenCount"), Int(usage, "candidatesTokenCount") + Int(usage, "thoughtsTokenCount"),
+                prompt, OrganizationResearch.Digest(text, sources.Count), OrganizationResearch.Connection);
         }
         catch (JsonException)
         {

@@ -418,7 +418,9 @@ public sealed class FakeOrganizationSearch : IOrganizationSearch
 {
     public Queue<OrganizationSearchAnswer> Answers { get; } = new();
 
-    public List<string> Questions { get; } = [];
+    public List<OrganizationQuestion> Questions { get; } = [];
+
+    public string Engine => OrganizationSearchOptions.Google;
 
     public Func<Task>? WhileSearching { get; set; }
 
@@ -438,7 +440,7 @@ public sealed class FakeOrganizationSearch : IOrganizationSearch
         IsConfigured = false;
     }
 
-    public async Task<OrganizationSearchAnswer> SearchAsync(string instruction, string question, CancellationToken ct)
+    public async Task<OrganizationSearchAnswer> SearchAsync(OrganizationQuestion question, CancellationToken ct)
     {
         Questions.Add(question);
         if (WhileSearching is { } action)

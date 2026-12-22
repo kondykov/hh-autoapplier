@@ -41,6 +41,6 @@ public class GetOrganizationsQueryHandler(IAppDbContext db, ICurrentUser current
         var found = items.Where(i => words.All(w => i.Key.Contains(w, StringComparison.Ordinal))).Select(i => i.Value)
             .OrderByDescending(i => i.ResearchedAt ?? DateTimeOffset.MinValue).ThenByDescending(i => i.Vacancies).ThenBy(i => i.Name, StringComparer.OrdinalIgnoreCase)
             .ToList();
-        return new OrganizationsDto(search.IsConfigured, search.Model, search.UsedToday, search.DailyLimit, found.Count, found.Take(query.Take).ToList());
+        return new OrganizationsDto(search.IsConfigured, search.Engine, search.Model, search.UsedToday, search.DailyLimit, found.Count, found.Take(query.Take).ToList());
     }
 }

@@ -6,7 +6,7 @@ using OneOf;
 
 namespace HhAutoApplier.Application.Commands.Organizations;
 
-// Собрать или обновить досье о компании поиском Gemini (#189). Один запрос дневного лимита
+// Собрать или обновить досье о компании (#189). Один запрос дневного лимита
 public record ResearchOrganizationCommand
 {
     [Required, MaxLength(OrganizationProfile.MaxName)]

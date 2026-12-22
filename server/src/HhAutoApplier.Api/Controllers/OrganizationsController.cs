@@ -28,10 +28,10 @@ public class OrganizationsController : ApiController
         Ok(await handler.Handle(query, ct));
 
     /// <summary>
-    /// Собрать или обновить досье: Gemini ищет в Google. Ждёт ответа до нескольких минут, тратит один запрос дневного лимита.
+    /// Собрать или обновить досье по открытым страницам компании. Ждёт ответа до нескольких минут, тратит один запрос дневного лимита.
     /// </summary>
     /// <response code="409">Досье об этой компании уже собирается.</response>
-    /// <response code="503">Поиск не настроен, исчерпан лимит, провайдер не ответил или ответил без источников.</response>
+    /// <response code="503">Поиск не настроен, исчерпан лимит, провайдер не ответил источники не открылись или ответ не принят.</response>
     [HttpPost("research")]
     [ProducesResponseType(typeof(OrganizationProfileDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ConflictError), StatusCodes.Status409Conflict)]

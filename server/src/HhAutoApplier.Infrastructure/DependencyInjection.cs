@@ -152,14 +152,25 @@ public static class DependencyInjection
             llmRoutes.ToDictionary(r => r.Key, r => new LlmEndpoint(r.Key, r.Value, sp.GetRequiredKeyedService<LlmBudget>(RouteClient(r.Key)))),
             llmConnections.Select(c => new LlmEndpoint(c.Key, c.Value, sp.GetRequiredKeyedService<LlmBudget>(ConnectionClient(c.Key)))).ToList()));
 
-        // Досье о компаниях (#189): Gemini с поиском Google, свой счётчик; без ключа IsConfigured = false
+        // Досье о компаниях (#189): своя обвязка или Gemini с поиском Google; лимит досье — свой счётчик
         var organizations = (config.GetSection(OrganizationSearchOptions.Section).Get<OrganizationSearchOptions>() ?? new OrganizationSearchOptions()).Resolve(llmOptions);
-        services.AddHttpClient(GeminiOrganizationSearch.ClientName, client => client.Timeout = TimeSpan.FromSeconds(organizations.TimeoutSeconds));
-        services.AddKeyedSingleton(GeminiOrganizationSearch.ClientName, (sp, _) => new LlmBudget(sp.GetRequiredService<TimeProvider>(),
+        services.AddKeyedSingleton(OrganizationSearchOptions.Section, (sp, _) => new LlmBudget(sp.GetRequiredService<TimeProvider>(),
             UsedToday(sp, q => q.Where(c => c.Purpose == OrganizationResearch.Purpose))));
-        services.AddTransient<IOrganizationSearch>(sp => new GeminiOrganizationSearch(
-            sp.GetRequiredService<IHttpClientFactory>().CreateClient(GeminiOrganizationSearch.ClientName), organizations,
-            sp.GetRequiredKeyedService<LlmBudget>(GeminiOrganizationSearch.ClientName)));
+        if (organizations.UsesGoogle)
+        {
+            services.AddHttpClient(GeminiOrganizationSearch.ClientName, client => client.Timeout = TimeSpan.FromSeconds(organizations.TimeoutSeconds));
+            services.AddTransient<IOrganizationSearch>(sp => new GeminiOrganizationSearch(
+                sp.GetRequiredService<IHttpClientFactory>().CreateClient(GeminiOrganizationSearch.ClientName), organizations,
+                sp.GetRequiredKeyedService<LlmBudget>(OrganizationSearchOptions.Section)));
+        }
+        else
+        {
+            services.AddHttpClient<CompanySiteReader>().ConfigurePrimaryHttpMessageHandler(PublicWebHandler.Create);
+            // Источника hh.ru нет, если сбор с него выключен (Hh:Enabled)
+            services.AddTransient<IOrganizationSearch>(sp => new OwnOrganizationSearch(sp.GetRequiredService<ILlmClient>(), sp.GetService<HhWebSource>(),
+                sp.GetRequiredService<CompanySiteReader>(), organizations, sp.GetRequiredKeyedService<LlmBudget>(OrganizationSearchOptions.Section),
+                sp.GetRequiredService<IOptions<CollectorOptions>>(), sp.GetRequiredService<ILogger<OwnOrganizationSearch>>()));
+        }
 
         // Telegram: без токена бот выключен, уведомления не пишутся
         services.Configure<TelegramOptions>(config.GetSection(TelegramOptions.Section));
@@ -193,7 +204,7 @@ public static class DependencyInjection
                 .ToDictionary(h => h, _ => minTsifry, StringComparer.OrdinalIgnoreCase);
         }
         services.AddSingleton(new LinkTargets(LinkTargets.Endpoints(telegramOn,
-            llmWithKey.Select(o => o.BaseUrl).Concat(organizations.IsConfigured ? [organizations.BaseUrl] : [])), HttpClient.DefaultProxy, gigaChatCertificates));
+            llmWithKey.Select(o => o.BaseUrl).Concat(organizations.UsesGoogle && organizations.IsConfigured ? [organizations.BaseUrl] : [])), HttpClient.DefaultProxy, gigaChatCertificates));
         services.AddHostedService<LinkMonitorHostedService>();
 
         services.AddSingleton<CollectionProgress>();

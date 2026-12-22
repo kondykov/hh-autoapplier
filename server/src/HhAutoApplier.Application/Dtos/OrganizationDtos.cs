@@ -3,13 +3,13 @@ using HhAutoApplier.Domain.Vacancies;
 
 namespace HhAutoApplier.Application.Dtos;
 
-// Configured = false — поиск не настроен, досье собрать нельзя. DailyLimit 0 — без ограничения. Total — компаний по запросу, Items — первые из них
-public record OrganizationsDto(bool Configured, string Model, int UsedToday, int DailyLimit, int Total, IReadOnlyList<OrganizationItemDto> Items);
+// Engine — own или google; Model пуст, если её выбирает пользователь или маршрут. Configured = false — поиск не настроен, досье собрать нельзя. DailyLimit 0 — без ограничения. Total — компаний по запросу, Items — первые из них
+public record OrganizationsDto(bool Configured, string Engine, string Model, int UsedToday, int DailyLimit, int Total, IReadOnlyList<OrganizationItemDto> Items);
 
 // ResearchedAt null — досье ещё нет
 public record OrganizationItemDto(string Name, int Vacancies, int Applied, DateTimeOffset? LastSeenAt, DateTimeOffset? ResearchedAt);
 
-public record OrganizationDto(string Name, bool Configured, OrganizationProfileDto? Profile, IReadOnlyList<OrganizationVacancyDto> Vacancies);
+public record OrganizationDto(string Name, bool Configured, string Engine, OrganizationProfileDto? Profile, IReadOnlyList<OrganizationVacancyDto> Vacancies);
 
 public record OrganizationVacancyDto(string Id, string Title, string Url, string Area, VacancyStatus Status);
 
