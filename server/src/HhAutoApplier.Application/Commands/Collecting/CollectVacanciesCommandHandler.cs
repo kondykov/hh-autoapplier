@@ -92,6 +92,12 @@ public class CollectVacanciesCommandHandler(
             return true;
         });
 
+        await InScopeAsync(async (SkipOtherSiteTwinsStep step) =>
+        {
+            await step.RunAsync(pass, ct);
+            return true;
+        });
+
         await InScopeAsync(async (SkipCrowdedStep step) =>
         {
             await step.RunAsync(pass, ct);

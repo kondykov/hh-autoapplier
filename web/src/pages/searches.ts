@@ -60,7 +60,7 @@ function searchForm(s: Search | null): HTMLFormElement {
   el("h2", { textContent: s ? s.name : "Новый поиск" }),
   FormGrid(
     Field("Название", inputs.name), Field("Запрос", inputs.query), Field("Регион hh.ru (area)", inputs.area), Field("Доп. параметры hh.ru", inputs.extraParams),
-    sources.map((x) => Field(`Искать на ${x.name}`, x.input)),
+    sources.map((x) => Field(`Сайт: ${x.name}`, x.input)),
     Field("Включён", inputs.enabled), Field("Нужные слова", inputs.includeKeywords), Field("Исключить слова", inputs.excludeKeywords), Field("Слова уровня (в названии)", inputs.levelKeywords),
     Field("Форматы работы", inputs.allowedFormats), Field("Зарплата от, ₽", inputs.minSalaryRub), Field("Откликов не больше", inputs.maxResponses), Field("Мин. балл", inputs.minScore),
     Field("Только с зарплатой", inputs.requireSalary), Field("Пропускать с тестом", inputs.skipWithTest), Field("Без ручной проверки", inputs.skipReview)),

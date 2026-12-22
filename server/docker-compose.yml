@@ -74,6 +74,7 @@ services:
       # Метка тестового стенда (#124): пусто — боевой сервер; задана — плашка в вебе и строка в боте
       Stage__Label: ${STAGE_LABEL:-}
       Hh__Enabled: ${HH_ENABLED:-true}
+      Habr__Enabled: ${HABR_ENABLED:-true}
       Collector__IntervalMinutes: ${COLLECT_INTERVAL_MINUTES:-60}
       Collector__MaxPages: ${COLLECT_MAX_PAGES:-40}
       Collector__PageBlock: ${COLLECT_PAGE_BLOCK:-20}

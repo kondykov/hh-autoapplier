@@ -330,7 +330,7 @@ describe("Вакансии не с hh.ru: отклик делает челове
     const writeText = vi.fn(async () => {});
     vi.stubGlobal("navigator", { clipboard: { writeText } });
     await open("?view=manual");
-    const link = [...document.querySelectorAll("a")].find((a) => a.textContent === "Открыть на Хабр Карьера")!;
+    const link = [...document.querySelectorAll("a")].find((a) => a.textContent === "Открыть вакансию")!;
     expect(link.href).toBe(habr.url);
     press("Скопировать письмо");
     await vi.waitFor(() => expect(writeText).toHaveBeenCalledWith("Здравствуйте!"));

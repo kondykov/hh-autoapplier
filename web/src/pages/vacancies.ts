@@ -3,7 +3,7 @@
 import { api, post } from "../api/http";
 import type { LetterRequest, LlmConnection, LlmProviders, Search, Vacancy } from "../api/types";
 import { connectionState } from "./llm";
-import { date, isManual, plural, responsesPill, salary, sourceName, sourcePill, SOURCES, STATUSES, vacancyRegions } from "../format";
+import { date, isManual, plural, responsesPill, salary, sourcePill, SOURCES, STATUSES, vacancyRegions } from "../format";
 import type { WatchView } from "../live-refresh";
 import { path, type Route } from "../router";
 import { act, app, readOnly, scoped } from "../state";
@@ -168,8 +168,8 @@ function manualActions(v: Vacancy, finish: (text: string, status?: string) => st
       return finish("отклик отмечен", "Applied");
     });
   } });
-  const row = Actions([LinkButton(`Открыть на ${sourceName(v)}`, v.url, { kind: "primary" }), copy,
-    copy ? null : el("span", { className: "muted", textContent: "письмо ещё пишется" }), applied]);
+  const row = Actions([LinkButton("Открыть вакансию", v.url, { kind: "primary" }), copy,
+    copy ? null : el("span", { className: "muted", textContent: "письма пока нет" }), applied]);
   return row;
 }
 

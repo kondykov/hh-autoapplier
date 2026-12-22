@@ -15,7 +15,7 @@ export interface AttentionItem {
 export function attentionItems(stats: Stats, telegram: Telegram | null, readOnly: boolean, dialogs = 0, externalLinks = 0, manual = 0): AttentionItem[] {
   const queued = (stats.Queued ?? 0) - manual;
   const items: (AttentionItem | null)[] = [
-    manual ? { text: `Откликнуться самому: ${manual}`, href: path("vacancies", { view: "manual" }), link: "вакансии не с hh.ru, письмо готово к копированию" } : null,
+    manual ? { text: `Откликнуться самому: ${manual}`, href: path("vacancies", { view: "manual" }), link: "вакансии с других сайтов" } : null,
     stats.Review ? { text: `На проверке ${stats.Review}`, href: path("review"), link: "решить" } : null,
     stats.Failed ? { text: `С ошибкой ${stats.Failed}`, href: path("vacancies", { status: "Failed" }), link: "вернуть в очередь или оставить" } : null,
     stats.Skipped ? { text: `Пропущено ${stats.Skipped} (LLM, правила или вы)`, href: path("vacancies", { status: "Skipped" }), link: "пересмотреть и вернуть нужные в очередь" } : null,

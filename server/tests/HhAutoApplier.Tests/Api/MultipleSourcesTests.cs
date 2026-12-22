@@ -155,7 +155,56 @@ public class MultipleSourcesTests(ApiFactory factory) : IAsyncLifetime
         Assert.True(all[HabrId].GetProperty("vacancyArchived").GetBoolean());
     }
 
-    // Тот же удалённый текст на обоих сайтах: вакансия Хабра не должна закрыть собой отклик, который отправит расширение
+    private async Task SetCompany(string id, string company) =>
+        await factory.WithDbAsync(db => db.Database.ExecuteSqlAsync($"""UPDATE "Vacancies" SET "Company" = {company} WHERE "Id" = {id}"""));
+
+    private async Task<string?[]> Statuses()
+    {
+        var all = await Vacancies();
+        return [all["1"].GetProperty("status").GetString(), all[HabrId].GetProperty("status").GetString()];
+    }
+
+    // Одна вакансия на двух сайтах: остаётся hh.ru; возвращённую человеком сбор больше не убирает
+    [Fact]
+    public async Task SameVacancyOnBothSites_HabrSkipped_UntilRequeued()
+    {
+        factory.Source.Add("1", "Разработчик C#/.NET", "Текст hh");
+        factory.Habr.Add(HabrId, "C# / .NET разработчик", "Другой текст");
+        await SaveSearch(["hh", "habr"]);
+        await Collect();
+        await SetCompany("1", "ООО «Ромашка»");
+        await SetCompany(HabrId, "Ромашка");
+
+        await Collect();
+
+        Assert.Equal(["Queued", "Skipped"], await Statuses());
+        Assert.Contains("есть на hh.ru: 1", (await Vacancies())[HabrId].GetProperty("statusReason").GetString());
+
+        await Json(await _api.PostAsJsonAsync($"/api/vacancies/{HabrId}/status", new { status = "Queued" }));
+        await Collect();
+        Assert.Equal(["Queued", "Queued"], await Statuses());
+    }
+
+    [Fact]
+    public async Task AppliedOnHabr_HhTwinLeavesQueue_OtherCompanyStays()
+    {
+        factory.Source.Add("1", "C# разработчик", "Текст hh");
+        factory.Source.Add("2", "C# разработчик", "Текст другой компании");
+        factory.Habr.Add(HabrId, "C# разработчик", "Другой текст");
+        await SaveSearch(["hh", "habr"]);
+        await Collect();
+        await SetCompany("1", "Ромашка");
+        await SetCompany("2", "Лютик");
+        await SetCompany(HabrId, "Ромашка");
+        await Json(await _api.PostAsJsonAsync($"/api/vacancies/{HabrId}/status", new { status = "Applied" }));
+
+        await Collect();
+
+        Assert.Equal(["Skipped", "Applied"], await Statuses());
+        Assert.Equal("Queued", (await Vacancies())["2"].GetProperty("status").GetString());
+    }
+
+    // Тот же удалённый текст на обоих сайтах, Хабр собран первым: он не закрывает собой отклик, который отправит расширение
     [Fact]
     public async Task RegionalGroups_DoNotMixSites()
     {
@@ -170,7 +219,8 @@ public class MultipleSourcesTests(ApiFactory factory) : IAsyncLifetime
 
         await Collect();
 
-        Assert.All((await Vacancies()).Values, v => Assert.Equal("Queued", v.GetProperty("status").GetString()));
+        Assert.Equal(["Queued", "Skipped"], await Statuses());
+        Assert.Contains("есть на hh.ru: 1", (await Vacancies())[HabrId].GetProperty("statusReason").GetString());
     }
 
     [Fact]
