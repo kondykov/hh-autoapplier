@@ -115,6 +115,9 @@ export class PanelView {
           el("details", { className: "ap-old" }, el("summary", { textContent: "Старые инструменты" }),
             el("div", { className: "ap-hint ap-lead", textContent: "Открывают чаты с отказами по одному; отказы теперь разбирает сервер." }),
             el("div", { className: "ap-row" }, button("rej-next", "Next Отказ"), button("rej-auto", "Авто-отказ"))))),
+      el("section", { className: "ap-sec", hidden: true, ...ap("failures") },
+        button("failures-open", ""),
+        hint(`Страница ${site} после сбоя, без личных данных. Скачать — в настройках расширения.`)),
       el("details", { className: "ap-log", open: !!this.options.logOpen, ...ap("log") },
         el("summary", {}, "Журнал", el("span", { className: "ap-log-last", ...ap("log-last") })),
         el("div", { className: "ap-log-lines", ...ap("log-lines") })),
@@ -125,6 +128,7 @@ export class PanelView {
     const click = (name: string, command: () => PanelCommand) => (this.$(name).onclick = () => this.send(command()));
     click("server", () => ({ kind: "server.check" }));
     click("options", () => ({ kind: "options.open" }));
+    click("failures-open", () => ({ kind: "options.open" }));
     click("site-open", () => ({ kind: "site.open" }));
     click("search-send", () => ({ kind: "search.send" }));
     click("queue-btn", () => ({ kind: "queue.toggle" }));
@@ -224,6 +228,9 @@ export class PanelView {
 
     text("thanks", `«Спасибо» на новые отказы: ${state.thanksOnReject ? "включено" : "выключено"} (в настройках)`);
     this.$("rej-auto").textContent = state.rejectsActive ? "Стоп отказ" : "Авто-отказ";
+
+    this.$("failures").hidden = !state.failures;
+    text("failures-open", `Снимки сбоев: ${state.failures}`);
 
     this.renderLog(state);
   }

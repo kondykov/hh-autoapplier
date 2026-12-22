@@ -1,6 +1,8 @@
 node_modules/
 dist/
 *.log
+# Скачанные снимки страниц hh.ru (#206)
+hh-snapshot-*.html
 .profile/
 letter.local.txt
 

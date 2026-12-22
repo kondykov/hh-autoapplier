@@ -8,6 +8,7 @@ import { DEFAULT_CONFIG, type AppConfig } from "../src/core/config";
 import { DailyLimit } from "../src/core/daily-limit";
 import { AppState, StateRepository, type Vacancy } from "../src/core/state";
 import type { ChatHistoryMessage, DialogChat } from "../src/dialogs/chats";
+import type { FailureInfo } from "../src/failures/recorder";
 import { Logger } from "../src/infra/logger";
 import { MemoryStorage } from "../src/infra/storage";
 import { DialogStep } from "../src/pages/dialog-step";
@@ -70,6 +71,7 @@ function context(opts: { url?: string; queue?: QueueItem[]; result?: ApplyResult
       }),
     },
     tab: { self: opts.tab ?? null, isOpen: vi.fn(async () => opts.tabOpen ?? true) },
+    failures: { save: vi.fn(async (_info: FailureInfo) => {}), keepSteps: vi.fn(async () => {}) },
     persist: vi.fn(async () => {}),
   } satisfies StepContext;
   return { ctx, visited, messages, setUrl: (u: string) => (url = u) };
@@ -1075,5 +1077,45 @@ describe("DialogStep: ошибки", () => {
     await run(new DialogStep(ctx, chats, vi.fn()).run());
 
     expect(ctx.panel.setStep).toHaveBeenLastCalledWith("Синхронизация чатов: ошибка — см. журнал");
+  });
+});
+
+describe("снимок страницы при сбое (#206)", () => {
+  const started = async (result: ApplyResult, url = RESPONSE("1"), config: Partial<AppConfig> = { queueDryRun: false }) => {
+    const c = context({ url, result, queue: [], config });
+    c.ctx.state.queueRunning = true;
+    c.ctx.state.queueOpened = true;
+    c.ctx.state.queueCurrent = item("1");
+    await run(new QueueStep(c.ctx).resume());
+    return c;
+  };
+
+  it.each<[ApplyResult, number]>([
+    ["skipped", 1], ["failed", 1], ["unclear", 1], ["disabled", 1], ["success", 0], ["captcha", 0], ["stopped", 0], ["dry_run", 0],
+  ])("исход %s → снимков %i", async (result, count) => {
+    const { ctx } = await started(result);
+    expect(ctx.failures.save).toHaveBeenCalledTimes(count);
+  });
+
+  it("снимок делается до сообщения серверу и перехода дальше, с тем, что вырезать из журнала", async () => {
+    const { ctx } = await started("skipped");
+    expect(ctx.failures.save).toHaveBeenCalledWith({ kind: "response", subject: "1", reason: "форма отклика не открылась", personal: ["Вакансия 1", "Acme", ".NET", undefined] });
+    expect(ctx.failures.save.mock.invocationCallOrder[0]).toBeLessThan(ctx.backend.reportStatus.mock.invocationCallOrder[0]);
+  });
+
+  it("неузнанная страница снимается, страница входа — нет", async () => {
+    expect((await started("success", "https://hh.ru/blocked")).ctx.failures.save).toHaveBeenCalledTimes(1);
+    expect((await started("success", "https://hh.ru/account/login")).ctx.failures.save).not.toHaveBeenCalled();
+  });
+
+  it("чат: не ушло «спасибо» — снимок, закрытая переписка — нет", async () => {
+    for (const [warning, count] of [["", 1], ['<div data-qa="chatik-chat-warning">Переписка недоступна</div>', 0]] as const) {
+      document.body.innerHTML = warning;
+      const { ctx } = context({ url: "https://hh.ru/chat/5", config: { queueDryRun: false, thanksOnReject: true } });
+      ctx.state.autoReplies = [{ chatId: 5, title: "C#" } as AutoReply];
+      await run(new DialogStep(ctx, undefined, async () => ({ ok: false, error: "поле сообщения не найдено" })).resume());
+      expect(ctx.failures.save).toHaveBeenCalledTimes(count);
+    }
+    document.body.innerHTML = "";
   });
 });

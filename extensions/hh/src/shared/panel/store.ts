@@ -70,6 +70,10 @@ export class PanelStore implements LogSink {
     this.patch({ rejectsActive });
   }
 
+  setFailures(failures: number): void {
+    this.patch({ failures });
+  }
+
   setCaptcha(captcha: boolean): void {
     this.patch({ captcha });
   }

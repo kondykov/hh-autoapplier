@@ -4,6 +4,8 @@ import { fetchLink } from "../api/server-link";
 import { serverOriginPattern } from "../api/transport";
 import { API_VERSION } from "../api/version";
 import { loadConfig, saveConfig, type AppConfig, type ServerSettings } from "../core/config";
+import { Button, el } from "@hh-autoapplier/ui";
+import { FAILURES_KEY, failureFile, failureFileName, FailureStore, type FailureSnapshot } from "../failures/store";
 import { ChromeStorage } from "../infra/storage";
 import { VERSION } from "../shared/build-info";
 import { mountKit } from "../shared/kit";
@@ -99,6 +101,33 @@ async function renderCollect() {
   show("collect", last.error ? `Последний сбор ${at} не удался: ${last.error}` : `Последний сбор ${at}, новых сообщений: ${last.newMessages ?? 0}.`, last.error ? "warn" : "ok");
 }
 
+// Снимки страниц при сбоях (#206): скачать или удалить. Файл собирается здесь же, на сервер ничего не уходит
+const failures = new FailureStore(storage);
+
+async function renderFailures() {
+  const all = await failures.list();
+  const button = (text: string, action: () => void) => {
+    const b = Button(text);
+    b.type = "button";
+    b.onclick = action;
+    return b;
+  };
+  $("failures-list").replaceChildren(...(all.length ? all.map((s) => el("div", { className: "failure" },
+    el("div", {}, s.reason, el("small", {
+      textContent: `${new Date(s.at).toLocaleString("ru-RU", { dateStyle: "short", timeStyle: "short" })} · ${s.kind === "chat" ? "чат" : "вакансия"} ${s.subject}`,
+    })),
+    button("Скачать", () => download(s)),
+    button("Удалить", () => void failures.remove(s.id).then(renderFailures)),
+  )) : [el("small", { className: "hint", textContent: "Снимков нет." })]));
+  $("failures-clear").hidden = all.length < 2;
+}
+
+function download(s: FailureSnapshot) {
+  const url = URL.createObjectURL(new Blob([failureFile(s)], { type: "text/html" }));
+  el("a", { href: url, download: failureFileName(s) }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
 async function init() {
   $("meta").textContent = `расширение ${VERSION} · контракт API ${API_VERSION}`;
   const config = await loadConfig(storage);
@@ -106,6 +135,9 @@ async function init() {
   await renderAccess(config.server.url);
   void checkLink(config.server);
   void renderCollect();
+  void renderFailures();
+  storage.watch(FAILURES_KEY, () => void renderFailures());
+  $("failures-clear").onclick = () => void failures.clear().then(renderFailures);
 
   // Сохранённое на момент открытия или последнего сохранения — с ним сравнивается форма
   let saved = config;

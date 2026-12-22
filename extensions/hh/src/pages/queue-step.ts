@@ -7,7 +7,7 @@ import type { PageType } from "../dom/page-type";
 import { toServerQuestions } from "../questions/fill";
 import { isEmployerPage, isPageOf, isQueueFailure, isSignInPage, pickNext, QUEUE_FAIL_LIMIT, responseUrl, toStatusReport, type QueueItem } from "../queue/queue-mode";
 import { extractVacancyInfo } from "./vacancy-info";
-import { markSubmitted, reportDailyLimit, stopQueue, type PageStep, type StepContext } from "./step-context";
+import { failureOf, markSubmitted, reportDailyLimit, stopQueue, type PageStep, type StepContext } from "./step-context";
 
 // Режим «из очереди»: следующая одобренная вакансия с backend → страница отклика → исход на сервер → следующая
 export class QueueStep implements PageStep {
@@ -49,8 +49,10 @@ export class QueueStep implements PageStep {
     try {
       await action();
     } catch (e) {
+      const current = this.ctx.state.queueCurrent;
       stopQueue(this.ctx, `Ошибка очереди: ${(e as Error).message}`);
       await this.ctx.persist().catch(() => {});
+      if (current) await this.snapshot(current, `ошибка очереди: ${(e as Error).message}`);
     }
   }
 
@@ -141,6 +143,7 @@ export class QueueStep implements PageStep {
       // получили бы то же самое (#75). Статус не трогаем — отклик остаётся в очереди
       stopQueue(this.ctx, `Вместо формы отклика "${current.title}" открылась страница ${new URL(nav.url()).pathname} — очередь остановлена, статус не менялся. Проверьте вход на hh.ru`);
       await this.ctx.persist();
+      await this.snapshot(current, "вместо формы отклика открылась другая страница");
       return;
     }
 
@@ -164,6 +167,7 @@ export class QueueStep implements PageStep {
     } catch (e) {
       stopQueue(this.ctx, `Ошибка: ${(e as Error).message}`);
       await this.ctx.persist();
+      await this.snapshot(current, `ошибка отклика: ${(e as Error).message}`);
       return;
     }
 
@@ -182,6 +186,7 @@ export class QueueStep implements PageStep {
     if (result === "disabled") {
       stopQueue(this.ctx, 'Кнопка "Отправить" неактивна — проверьте форму вручную');
       await this.ctx.persist();
+      await this.snapshot(current, "кнопка «Отправить» неактивна");
       return;
     }
     if (result === "dry_run")
@@ -195,7 +200,13 @@ export class QueueStep implements PageStep {
         return;
       }
     }
+    // До finish: она уводит со страницы
+    if (isQueueFailure(result) || result === "outline") await this.snapshot(current, toStatusReport(result)?.reason ?? result);
     await this.finish(current, result, vacancy.resume, responses);
+  }
+
+  private snapshot(item: QueueItem, reason: string): Promise<void> {
+    return this.ctx.failures.save({ kind: "response", reason, ...failureOf(item) });
   }
 
   private vacancyOf(current: QueueItem): Vacancy {
@@ -326,6 +337,7 @@ export class QueueStep implements PageStep {
     }
     const what = current.quick ? "Отклик без формы" : "После «Отправить» загрузилась новая страница";
     this.ctx.logger.log(`${what}: "${current.title}" — ${result === "success" ? "отклик подтверждён" : "не подтверждён, проверить вручную"}`, "warn");
+    if (result === "unclear") await this.snapshot(current, "«Отправить» нажата, страница сменилась, отклик не подтверждён");
     if (current.quick && result === "success") await this.ctx.pipeline.addLateLetter(this.vacancyOf(current));
     await this.finish(current, result, undefined, current.responses);
   }
@@ -341,6 +353,7 @@ export class QueueStep implements PageStep {
     } else {
       stopQueue(this.ctx, `hh.ru: похоже на дневной лимит откликов — очередь остановлена, "${current.title}" остаётся в очереди; свой счётчик не тронут, проверьте страницу и запустите снова`);
       reportDailyLimit(this.ctx, `hh.ru: текст о лимите откликов без кода ошибки, остановлено на "${current.title}"`);
+      await this.snapshot(current, "похоже на лимит откликов, но кода ошибки нет");
     }
     await this.ctx.persist();
   }

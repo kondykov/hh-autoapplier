@@ -1,5 +1,7 @@
 import { DELAYS, pause, wait } from "../core/delays";
 import { normalizeText } from "../dom/query";
+import { PageFailureRecorder } from "../failures/recorder";
+import { ChromeStorage } from "../infra/storage";
 import { ChatSource, describeWriteReason, pageFetch, type ChatHistoryMessage, type ChatState } from "./chats";
 import { isChatPage, sendChatMessage, waitForInput, type SendResult } from "./reply";
 
@@ -31,6 +33,8 @@ export interface DeliveryDeps {
   ready: () => Promise<SendResult & { closed?: boolean }>;
   claim: () => Promise<{ text: string } | { error: string }>;
   send: (text: string) => Promise<SendResult>;
+  // Страница повела себя не так: снять её для разбора (#206)
+  snapshot?: (reason: string) => Promise<void>;
 }
 
 const latest = (history: ChatHistoryMessage[]) =>
@@ -40,8 +44,12 @@ const latest = (history: ChatHistoryMessage[]) =>
 const sameText = (sent: string, inChat: string) => normalizeText(sent) === normalizeText(inChat);
 
 export async function deliverReply(job: ReplyJob, d: DeliveryDeps): Promise<ReplyOutcome> {
+  const broken = async (outcome: { ok: false; error: string; retry?: boolean }): Promise<ReplyOutcome> => {
+    await d.snapshot?.(outcome.error);
+    return outcome;
+  };
   // hh.ru перенаправил — не писать в чужой чат
-  if (!isChatPage(d.url(), job.chatId)) return { ok: false, error: "чат не открылся", retry: true };
+  if (!isChatPage(d.url(), job.chatId)) return broken({ ok: false, error: "чат не открылся", retry: true });
 
   let state: ChatState;
   try {
@@ -59,10 +67,13 @@ export async function deliverReply(job: ReplyJob, d: DeliveryDeps): Promise<Repl
   const before = new Set(state.history.map((m) => m.messageId));
 
   const ready = await d.ready();
-  if (!ready.ok) return { ok: false, error: ready.error, retry: !ready.closed };
+  if (!ready.ok) {
+    const outcome = { ok: false as const, error: ready.error, retry: !ready.closed };
+    return ready.closed ? outcome : broken(outcome);
+  }
   await pause(DELAYS.step);
   // Пока ждали поле, страница могла смениться
-  if (!isChatPage(d.url(), job.chatId)) return { ok: false, error: "чат не открылся", retry: true };
+  if (!isChatPage(d.url(), job.chatId)) return broken({ ok: false, error: "чат не открылся", retry: true });
 
   const claimed = await d.claim();
   if ("error" in claimed) return { ok: false, error: claimed.error };
@@ -74,7 +85,7 @@ export async function deliverReply(job: ReplyJob, d: DeliveryDeps): Promise<Repl
     const history = await d.chat(job.chatId).then((s) => s.history, () => []);
     if (history.some((m) => !m.fromEmployer && !before.has(m.messageId) && sameText(claimed.text, m.text))) return { ok: true };
   }
-  return { ok: false, error: sent.ok ? "отправлено, но сообщения в чате не видно — проверьте чат hh.ru" : sent.error };
+  return broken({ ok: false, error: sent.ok ? "отправлено, но сообщения в чате не видно — проверьте чат hh.ru" : sent.error });
 }
 
 const ask = <T extends ReplyResponse>(request: ReplyRequest) => chrome.runtime.sendMessage<ReplyRequest, T>(request);
@@ -86,12 +97,14 @@ export async function runDelivery(): Promise<boolean> {
   if (job === "busy") return true;
 
   const chats = new ChatSource(pageFetch);
+  const failures = new PageFailureRecorder(new ChromeStorage());
   const outcome = await deliverReply(job, {
     url: () => location.href,
     chat: (id) => chats.state(id),
     ready: waitForInput,
     claim: () => ask<{ text: string } | { error: string }>({ type: "hh-reply", step: "claim" }),
     send: sendChatMessage,
+    snapshot: (reason) => failures.save({ kind: "chat", subject: String(job.chatId), reason }),
   }).catch((e: unknown): ReplyOutcome => ({ ok: false, error: `результат отправки неизвестен — проверьте чат hh.ru (${(e as Error).message})` }));
   await ask({ type: "hh-reply", step: "done", outcome }).catch(() => undefined);
   return true;

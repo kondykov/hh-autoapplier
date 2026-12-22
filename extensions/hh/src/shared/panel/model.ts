@@ -68,6 +68,8 @@ export interface PanelState {
   importSearch: string;
   thanksOnReject: boolean;
   rejectsActive: boolean;
+  // Сохранённых снимков страницы после сбоев: скачать — в настройках расширения
+  failures: number;
   log: LogLine[];
 }
 
@@ -84,6 +86,7 @@ export const emptyState = (version: string): PanelState => ({
   importSearch: "",
   thanksOnReject: true,
   rejectsActive: false,
+  failures: 0,
   log: [],
 });
 
