@@ -66,7 +66,7 @@ export function injectStyles(root: Document | ShadowRoot, cssTexts: string | str
 // setIconSprite(chrome.runtime.getURL(...))). В shadow root на чужом сайте внешний спрайт другого источника не грузится —
 // тогда injectIcons(root, svgText) встраивает спрайт в root, и Icon ссылается на #имя внутри него
 export const ICONS = ["dashboard", "review", "dialogs", "vacancies", "overview", "llm", "search", "resume", "user", "admin", "link", "external",
-  "clock", "check", "x", "undo", "more", "plus", "copy", "alert", "hash", "theme", "moon", "sun", "logout", "kit", "chevron", "download", "lock", "key", "send", "organization"] as const;
+  "clock", "check", "x", "undo", "more", "plus", "copy", "alert", "hash", "theme", "moon", "sun", "logout", "kit", "chevron", "download", "lock", "key", "send", "bell", "organization"] as const;
 export type IconName = (typeof ICONS)[number];
 let sprite = "/ui/icons.svg";
 export function setIconSprite(url: string): void { sprite = url; }

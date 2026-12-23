@@ -364,6 +364,7 @@ public class TelegramHostedService(
 
         var userIds = pending.Select(n => n.UserId).Distinct().ToList();
         var chats = await db.TelegramChats.Where(c => userIds.Contains(c.UserId) && c.ChatId != null).ToDictionaryAsync(c => c.UserId, ct);
+        var settings = await db.NotificationSettings.AsNoTracking().Where(s => userIds.Contains(s.UserId)).ToDictionaryAsync(s => s.UserId, ct);
         var digest = scope.ServiceProvider.GetRequiredService<BotDigest>();
 
         foreach (var notification in pending)
@@ -374,16 +375,26 @@ public class TelegramHostedService(
                 continue;
             }
 
+            // Настройки (#240) — на момент отправки: событие могли отключить, пока уведомление ждало
+            var preferences = settings.GetValueOrDefault(notification.UserId) ?? NotificationSettings.Create(notification.UserId);
+            var mode = preferences.Telegram(notification.Kind);
+            if (mode == NotificationMode.Off)
+            {
+                notification.Cancel(Notification.TelegramOff);
+                continue;
+            }
+
+            var silent = mode == NotificationMode.Silent || preferences.IsQuiet(MoscowTime.TimeOfDay(clock.GetUtcNow()));
             var chatId = chat.ChatId!.Value;
             try
             {
                 if (BotTexts.Delivery(notification.Kind) == NotificationDelivery.Digest)
-                    await DigestAsync(client, chat, chatId, BotTexts.Short(notification.Text, 400), await digest.ButtonsAsync(notification.UserId, ct), ct);
+                    await DigestAsync(client, chat, chatId, BotTexts.Short(notification.Text, 400), await digest.ButtonsAsync(notification.UserId, ct), silent, ct);
                 else
                 {
                     var buttons = BotTexts.NotificationButtons(notification.Kind, notification.Key, notification.VacancyId, notification.Text);
                     await client.SendMessage(chatId, BotHtml.Fit(Staged(new BotMessage(notification.Text))).Text, replyMarkup: Keyboard(buttons),
-                        linkPreviewOptions: NoPreview, cancellationToken: ct);
+                        linkPreviewOptions: NoPreview, disableNotification: silent, cancellationToken: ct);
                 }
 
                 notification.MarkSent(clock.GetUtcNow());
@@ -424,7 +435,7 @@ public class TelegramHostedService(
 
     // Строка в сводку: дописать в прежнюю правкой или начать новую
     private async Task DigestAsync(ITelegramBotClient client, TelegramChat chat, long chatId, string line,
-        IReadOnlyList<IReadOnlyList<BotButton>> buttons, CancellationToken ct)
+        IReadOnlyList<IReadOnlyList<BotButton>> buttons, bool silent, CancellationToken ct)
     {
         var now = clock.GetUtcNow();
         if (chat.AppendToDigest(line, now) is { } text && chat.DigestMessageId is { } id
@@ -435,7 +446,8 @@ public class TelegramHostedService(
         }
 
         var fresh = $"🔔 Новое\n{line}";
-        var sent = await client.SendMessage(chatId, fresh, replyMarkup: Keyboard(buttons), linkPreviewOptions: NoPreview, cancellationToken: ct);
+        var sent = await client.SendMessage(chatId, fresh, replyMarkup: Keyboard(buttons), linkPreviewOptions: NoPreview,
+            disableNotification: silent, cancellationToken: ct);
         chat.ShowDigest(sent.MessageId, fresh, now, started: true);
     }
 
