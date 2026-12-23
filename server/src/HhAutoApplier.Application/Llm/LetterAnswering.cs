@@ -42,6 +42,8 @@ public static class LetterAnswering
         Правила ответа:
         - candidate: только факты из резюме, профиля и шаблона. Цифры и сроки — дословно оттуда. Ссылки и контакты — только те, что там есть. Нужного факта нет — answer: null. Не придумывай случаев, проектов, сбоев, сроков выхода и пожеланий по зарплате;
         - task: ответь по существу и конкретно, опираясь на текст задания. Просят назвать несколько ошибок — назови ровно столько, самые серьёзные, и для каждой скажи, чем грозит и что сделать. Своего опыта сюда не добавляй. Не уверен — answer: null;
+        - task: слипшиеся слова и пропавшие пробелы в тексте вакансии — след копирования, ошибкой их не считай. Названы последствия (потеря данных, остановка, взлом) — дай по одной ошибке на каждое: проверь тома, порты наружу, пароли, порядок выкладки, теги образов;
+        - рассказ о том, что кандидат делал или пережил, — всегда candidate, даже если просят описать случай. Такого случая в фактах нет — answer: null;
         - ответ понятен без текста просьбы, просьбу не повторяй. До 600 знаков, для task до 1100;
         - не повторяй то, что уже есть в письме. Без приветствия и подписи, без markdown и ссылок с http:// и https://.
         {{LetterStyle.Rules}}
@@ -97,7 +99,19 @@ public static class LetterAnswering
             return answers;
         });
 
-    // Что в ответе не так. Разбор задания сверяется с фактами и текстом вакансии: порты и названия берутся оттуда.
+    // Разбор задания не сверяется с профилем, поэтому рассказ о себе под видом задания — это всё равно ответ о кандидате:
+    // в прогоне 2026-12-23 модель так сочинила случившийся у него сбой
+    public static bool AboutCandidate(LetterAnswer answer, LetterRequest request) =>
+        !answer.Task || AsksAboutCandidate.IsMatch(request.Text) || FirstPersonPast.IsMatch(answer.Text);
+
+    private static readonly Regex AsksAboutCandidate = new(
+        @"(?<!\p{L})(?:вы\s+(?:\p{L}+\s+){0,2}\p{L}{2,}ли(?:сь)?(?!\p{L})|почему\s+(?:именно\s+)?вы|расскажите|о\s+себе|(?:сво|ваш)\p{L}*\s+(?:\p{L}+\s+)?(?:опыт|проект|работ|код|репозитор|портфолио|достижени)\p{L}*)",
+        RegexOptions.CultureInvariant | RegexOptions.IgnoreCase, TimeSpan.FromMilliseconds(200));
+
+    private static readonly Regex FirstPersonPast = new(@"(?<!\p{L})(?:я|мы)\s+(?!бы(?!\p{L}))(?:\p{L}+\s+){0,2}\p{L}{2,}(?:л|ла|ли|лся|лась|лись)(?!\p{L})|(?<!\p{L})у\s+(?:меня|нас)\s+(?:был|случил|произош|упал)",
+        RegexOptions.CultureInvariant | RegexOptions.IgnoreCase, TimeSpan.FromMilliseconds(200));
+
+    // Что в ответе не так по существу: такой ответ в письмо не попадает. Разбор задания сверяется с фактами и текстом вакансии: порты и названия берутся оттуда.
     // Выдуманное о кандидате словами ищет второй запрос (CoverLetterCheck)
     public static IReadOnlyList<string> Problems(LetterAnswer answer, string facts, Vacancy vacancy)
     {
@@ -112,7 +126,6 @@ public static class LetterAnswering
         }
 
         problems.AddRange(CoverLetterClaims.Promises(answer.Text, facts).Where(p => !answer.Task || p == "зарплата").Select(p => $"{p}: этого нет в профиле"));
-        problems.AddRange(LetterStyle.Problems(answer.Text, MaxAnswer));
         return problems;
     }
 

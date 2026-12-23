@@ -49,13 +49,13 @@ public static class CoverLetterWriting
         Порядок:
         - найди в вакансии одну главную задачу, похожую на то, что кандидат уже делал. Первое предложение — что именно он делал. Не начинай с должности и стажа («Я разработчик с 3 годами опыта»): они есть в резюме;
         - потом одно-два предложения с подробностью об этом же деле, по которой видно, что человек делал это сам;
-        - последнее — ещё одно совпадение с вакансией или честно, с чем из требований ещё не работал. На нём и закончи.
+        - последнее — ещё одно совпадение с вакансией. На нём и закончи: чего кандидат не умеет, не пиши.
         Цифру с результатом возьми одну или ни одной.
         {{LetterStyle.Rules}}
         Факты — только из резюме, профиля и шаблона:
         - годы, проценты, сроки и другие цифры — дословно, вместе со словом при них, иначе без цифр. Диапазон целиком («на 30–40%», не «до 40%»), не добавляй к цифрам «до», «более», «свыше», «почти»;
         - один проект или место работы не пиши во множественном числе («перенёс монолит», не «переносил монолиты»);
-        - требование вакансии, которого в резюме нет, кандидату не приписывай: промолчи о нём или честно скажи, что с этим ещё не работал. То же со всем из списка «Нет в фактах»: слов «знаком», «немного работал» о нём тоже не пиши;
+        - требование вакансии, которого в резюме нет, кандидату не приписывай: промолчи о нём. Ничего из списка «Нет в фактах» в письме не упоминай, даже словами «знаком» и «не работал»;
         - технологию называй, только если она есть в фактах. Не пиши, что делал что-то в проекте, если в фактах это дело с ним не связано;
         - не называй места работы кандидата; у должности без описанных задач не придумывай обязанности;
         - ключевые слова без описания — это направления, а не опыт: не указывай по ним стаж и достижения.
@@ -68,7 +68,7 @@ public static class CoverLetterWriting
 
     // Низкая температура: письмо ближе к фактам резюме
     public static LlmRequest BuildRequest(Vacancy vacancy, ResumeProfile? resume, CandidateProfile? profile = null, IReadOnlyCollection<LetterRequest>? requests = null) =>
-        new([LlmMessage.System(System), LlmMessage.User(Describe(vacancy, resume, profile, requests ?? []))], Temperature: 0.2, MaxTokens: MaxTokens);
+        new([LlmMessage.System(System), LlmMessage.User(Describe(vacancy, resume, profile, requests ?? []))], Temperature: 0.2, MaxTokens: MaxTokens, Reasoning: "low");
 
     // Факты о кандидате из промпта — резюме, профиль и шаблон, без вакансии: по ним сверяются сроки и заглушки
     public static string Facts(Vacancy vacancy, ResumeProfile? resume, CandidateProfile? profile)
@@ -98,7 +98,7 @@ public static class CoverLetterWriting
     {
         var text = new StringBuilder(Facts(vacancy, resume, profile));
         if (CoverLetterClaims.Missing(vacancy, text.ToString()) is { Count: > 0 } missing)
-            text.AppendLine().AppendLine($"Нет в фактах, хотя есть в вакансии (опыта с этим у кандидата нет, даже небольшого): {EmployerData.Escape(string.Join(", ", missing))}.");
+            text.AppendLine().AppendLine($"Нет в фактах, хотя есть в вакансии (опыта с этим у кандидата нет, даже небольшого, в письме не упоминай): {EmployerData.Escape(string.Join(", ", missing))}.");
         // Просьбы к письму закрывает сервер: увидев их, модель отвечает на них и в письме, получается дважды
         var description = requests.Where(r => r.Text != "").Aggregate(vacancy.Description, (d, r) =>
             Regex.Replace(d, string.Join(@"\s+", r.Text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Select(Regex.Escape)), "",

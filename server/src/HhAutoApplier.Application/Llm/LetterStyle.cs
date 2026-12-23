@@ -22,7 +22,7 @@ public static class LetterStyle
         7. Не больше одного тире на текст.
         8. Интерес к вакансии не объявляй. Закончил мысль — остановись: без «буду рад обсудить», «готов ответить на вопросы», «жду ответа».
         Плохо: «Я бухгалтер с более чем 5-летним опытом. Успешно вёл учёт, инвентаризацию, отчётность и сверки, что позволило сократить сроки на 30%. Готов быстро включиться в работу вашей команды.»
-        Хорошо: «Последние два года веду учёт на складе. Больше всего времени уходило на расхождения после инвентаризаций: оказалось, что возвраты проводили задним числом, и я переделал порядок их приёмки. У вас, судя по описанию, та же история, только точек больше. С маркетплейсами пока не работал.»
+        Хорошо: «Последние два года веду учёт на складе. Больше всего времени уходило на расхождения после инвентаризаций: оказалось, что возвраты проводили задним числом, и я переделал порядок их приёмки. У вас, судя по описанию, та же история, только точек больше.»
         Примеры — про другого человека: бери из них только тон, факты из них в текст не переноси.
         """;
 
@@ -77,6 +77,19 @@ public static class LetterStyle
         var paragraphs = Paragraphs(body).Select(p => string.Join(' ', Sentences(p).Select(s => Praise.Replace(Tail.Replace(s, ""), "")).Where(s => !Filler.IsMatch(s))))
             .Where(p => p != "").ToList();
         return paragraphs.Count == 0 ? text : Join(paragraphs, signature);
+    }
+
+    // Приветствие и подпись модель иногда теряет: сервер берёт их из шаблона сам. Нет их и в шаблоне — письмо без них
+    public static string WithFrame(string letter, string? template)
+    {
+        if (string.IsNullOrWhiteSpace(template))
+            return letter;
+
+        var (body, signature) = Split(letter.Replace("\r\n", "\n"));
+        var (sample, closing) = Split(template.Replace("\r\n", "\n"));
+        var first = Sentences(Paragraphs(body).FirstOrDefault() ?? "").FirstOrDefault() ?? "";
+        var hello = Greeting.IsMatch(first) ? null : Sentences(Paragraphs(sample).FirstOrDefault() ?? "").FirstOrDefault(s => Greeting.IsMatch(s));
+        return Join(hello is null ? [body] : [hello, body], signature == "" ? closing : signature);
     }
 
     // Письмо без предложений с этими отрывками. null — вырезать нельзя: отрывок не нашёлся, осталось слишком мало или порвалась связь

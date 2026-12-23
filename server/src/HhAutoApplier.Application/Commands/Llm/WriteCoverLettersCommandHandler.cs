@@ -112,7 +112,7 @@ public class WriteCoverLettersCommandHandler(
                     break;
                 }
 
-                letter = LetterStyle.Polish(letter);
+                letter = LetterStyle.WithFrame(LetterStyle.Polish(letter), resume?.LetterTemplate);
 
                 // Письмо сверяется только с фактами о кандидате: ни текст вакансии, ни неверное письмо в повторном запросе фактами не считаются
                 var figures = CoverLetterWriting.UnsupportedFigures(letter, facts, application.Vacancy);

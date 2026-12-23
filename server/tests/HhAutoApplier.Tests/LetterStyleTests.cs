@@ -146,4 +146,24 @@ public class LetterStyleTests
         Assert.Contains("Нет в фактах", CoverLetterWriting.BuildRequest(vacancy, null).Messages[^1].Content);
         Assert.Equal("Собирал образы в GitLab. Веду свой сервер.", CoverLetterClaims.Cut("Собирал образы в GitLab. Добавил проверку Trivy. Веду свой сервер.", ["Trivy"]));
     }
+
+    // Прогон 2026-12-23: рассказ о сбое, которого не было, модель назвала разбором задания — сверка с профилем его не видела
+    [Theory]
+    [InlineData("Опишите самый серьёзный сбой, который вы разбирали.", "Упала база, помог бэкап.", true)]
+    [InlineData("Найдите ошибки и как вы исправите каждую.", "У базы нет тома, данные пропадут. Добавить том.", false)]
+    [InlineData("Найдите ошибки и как вы исправите каждую.", "Я бы вынес пароль из файла.", false)]
+    [InlineData("Найдите ошибки в конфигурации.", "Я однажды восстановил такую базу из копии.", true)]
+    public void Story_about_candidate_is_never_a_task(string request, string answer, bool candidate) =>
+        Assert.Equal(candidate, LetterAnswering.AboutCandidate(new LetterAnswer(answer, Task: true),
+            LetterRequest.Extracted(LetterRequestType.Other, request, null, request)));
+
+    [Fact]
+    public void Greeting_and_signature_come_from_template_when_model_lost_them()
+    {
+        const string template = "Здравствуйте!\n\nПишу на C#.\n\nС уважением,\nИван";
+
+        Assert.Equal("Здравствуйте!\n\nПереносил API на .NET.\n\nС уважением,\nИван", LetterStyle.WithFrame("Переносил API на .NET.", template));
+        Assert.Equal("Добрый день! Переносил API.\n\nС уважением,\nИ.", LetterStyle.WithFrame("Добрый день! Переносил API.\n\nС уважением,\nИ.", template));
+        Assert.Equal("Переносил API.", LetterStyle.WithFrame("Переносил API.", null));
+    }
 }

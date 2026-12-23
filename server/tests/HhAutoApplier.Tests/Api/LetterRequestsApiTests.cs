@@ -350,6 +350,26 @@ public class LetterRequestsApiTests(ApiFactory factory) : IAsyncLifetime
         Assert.Equal(calls, factory.Llm.Calls);
     }
 
+    // Сверить рассказ о кандидате некому — в письмо он не попадает, даже если модель назвала его разбором задания
+    [Fact]
+    public async Task Unchecked_story_about_candidate_is_not_inserted()
+    {
+        factory.CheckLetters = true;
+        await Import("trusted", "Опишите в письме сбой, который вы разбирали.");
+        Answers(Fit, """{"requests":[{"type":"other","quote":"Опишите в письме сбой, который вы разбирали."}]}""", Letter, """{"unsupported": []}""",
+            """{"answers":[{"number":1,"kind":"task","answer":"Однажды упала база, помогла свежая копия."}]}""");
+        await Evaluate();
+        await WriteLetters();
+
+        var result = (await InScope(sp => sp.GetRequiredService<AnswerLetterRequestsCommandHandler>().Handle(new AnswerLetterRequestsCommand()))).AsT0;
+
+        Assert.NotNull(result.StoppedBy);
+        var v = await Vacancy();
+        Assert.Equal(Letter, v.GetProperty("coverLetter").GetString());
+        Assert.Equal("Found", v.GetProperty("letterRequestsState").GetString());
+        Assert.Equal("Review", v.GetProperty("status").GetString());
+    }
+
     [Fact]
     public async Task Provider_failure_keeps_letter_and_answers_come_with_next_pass()
     {

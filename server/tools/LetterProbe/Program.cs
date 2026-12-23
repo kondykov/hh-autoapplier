@@ -40,18 +40,26 @@ using (var s = app.Services.CreateScope())
     await db.SaveChangesAsync();
 }
 async Task<object> Run<H>(Func<H, Task<object>> f) where H : notnull { using var s = app.Services.CreateScope(); return await f(s.ServiceProvider.GetRequiredService<H>()); }
-for (var i = 0; i < 6; i++)
+var pause = int.Parse(Environment.GetEnvironmentVariable("PROBE_WAIT") ?? "65");
+var rounds = int.Parse(Environment.GetEnvironmentVariable("PROBE_ROUNDS") ?? "6");
+for (var i = 0; i < rounds; i++)
 {
-    Console.WriteLine(await Run<EvaluatePendingVacanciesCommandHandler>(async h => (await h.Handle(new EvaluatePendingVacanciesCommand { Limit = 20 })).Value));
-    Console.WriteLine(await Run<WriteCoverLettersCommandHandler>(async h => (await h.Handle(new WriteCoverLettersCommand { Limit = 20 })).Value));
-    Console.WriteLine(await Run<AnswerLetterRequestsCommandHandler>(async h => (await h.Handle(new AnswerLetterRequestsCommand { Limit = 20 })).Value));
-    using var s = app.Services.CreateScope(); var db = s.ServiceProvider.GetRequiredService<AppDbContext>();
-    // Остановил провайдер — ждём минуту: лимит Groq поминутный
-    var wait = await db.JobApplications.AnyAsync(a => a.Status == VacancyStatus.Pending || (a.CoverLetter == null && (a.Status == VacancyStatus.Queued || a.Status == VacancyStatus.Review)));
-    var stopped = await db.LlmCalls.AnyAsync(c => c.Model == "" && c.CreatedAt > DateTimeOffset.UtcNow.AddSeconds(-30));
-    if (!wait && !stopped) break;
-    await Task.Delay(65000);
+    var before = await Calls();
+    object[] steps =
+    [
+        await Run<EvaluatePendingVacanciesCommandHandler>(async h => (await h.Handle(new EvaluatePendingVacanciesCommand { Limit = 20 })).Value),
+        await Run<WriteCoverLettersCommandHandler>(async h => (await h.Handle(new WriteCoverLettersCommand { Limit = 20 })).Value),
+        await Run<AnswerLetterRequestsCommandHandler>(async h => (await h.Handle(new AnswerLetterRequestsCommand { Limit = 20 })).Value),
+    ];
+    foreach (var step in steps) Console.WriteLine($"{DateTime.UtcNow:HH:mm} {step}");
+    // Провайдер остановил — ждём и продолжаем; ни остановки, ни новых запросов — всё сделано
+    var stopped = steps.Any(x => !x.ToString()!.Contains("StoppedBy =  }"));
+    await Report();
+    if (!stopped && await Calls() == before) break;
+    if (stopped) await Task.Delay(TimeSpan.FromSeconds(pause));
 }
+async Task<int> Calls() { using var s = app.Services.CreateScope(); return await s.ServiceProvider.GetRequiredService<AppDbContext>().LlmCalls.CountAsync(); }
+async Task Report()
 {
     using var s = app.Services.CreateScope(); var db = s.ServiceProvider.GetRequiredService<AppDbContext>(); var o = new StringBuilder();
     var old = input.GetProperty("vacancies").EnumerateArray().ToDictionary(v => S(v, "id")!, v => S(v, "oldLetter"));

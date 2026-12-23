@@ -93,7 +93,8 @@ public class AnswerLetterRequestsCommandHandler(
                     break;
                 }
 
-                if (LetterAnswering.Parse(result.Content, open.Keys) is not { } answers)
+                if (LetterAnswering.Parse(result.Content, open.Keys)?.ToDictionary(a => a.Key,
+                        a => a.Value is { } v ? v with { Task = !LetterAnswering.AboutCandidate(v, open[a.Key]) } : null) is not { } answers)
                 {
                     db.LlmCalls.Add(ask.Answer(result, LlmCall.Unparsed, clock.GetUtcNow()));
                     continue;
@@ -104,14 +105,30 @@ public class AnswerLetterRequestsCommandHandler(
                     open.Remove(number);
                 var bad = answers.Where(a => a.Value is not null)
                     .ToDictionary(a => a.Key, a => LetterAnswering.Problems(a.Value!, facts, application.Vacancy));
+                // Стиль — повод переспросить, но не потерять верный ответ: на последней попытке он остаётся с пометкой
+                var last = attempt + 1 >= LetterAnswering.MaxAttempts;
+                var styled = false;
+                foreach (var (number, found) in bad.Where(b => b.Value.Count == 0).ToList())
+                    if (LetterStyle.Problems(answers[number]!.Text, LetterAnswering.MaxAnswer) is { Count: > 0 } style)
+                        (bad[number], styled) = last ? (found, true) : (style, styled);
+                if (styled)
+                    note = $"ответы: {LetterStyle.Error}";
                 var good = answers.Where(a => a.Value is not null && bad[a.Key].Count == 0).ToDictionary(a => a.Key, a => a.Value!.Text);
-                if (good.Count > 0 && options.Value.CheckLetters && stoppedBy is null)
+                // Разбор задания о кандидате не говорит. Рассказ о нём без сверки в письмо не идёт: модель сочиняет случаи из практики
+                var personal = good.Where(g => !answers[g.Key]!.Task).ToDictionary();
+                if (personal.Count > 0 && options.Value.CheckLetters && stoppedBy is null)
                 {
-                    var (claims, why, stopped) = await CheckAsync(application, good, facts, usage, choices, ct);
+                    var (claims, why, stopped) = await CheckAsync(application, personal, facts, usage, choices, ct);
                     foreach (var (number, text) in claims)
                         bad[number] = [$"в профиле нет того, что сказано о кандидате: {text}"];
-                    note = why;
+                    if (why is not null)
+                        foreach (var number in personal.Keys)
+                            bad[number] = [why];
                     stoppedBy = stopped;
+                }
+                else if (personal.Count > 0 && !options.Value.CheckLetters)
+                {
+                    note = NotChecked;
                 }
 
                 foreach (var (number, text) in good.Where(g => bad[g.Key].Count == 0))
@@ -151,14 +168,15 @@ public class AnswerLetterRequestsCommandHandler(
         return new LetterAnswersResultDto(answered, failed, stoppedBy);
     }
 
-    // Выдуманное о кандидате ищет второй запрос, как у письма (#134). Проверки не было — ответы не теряются, но человек видит пометку
+    private const string NotChecked = "ответы не сверены с профилем";
+
+    // Выдуманное о кандидате ищет второй запрос, как у письма (#134). Unchecked — проверки не было
     private async Task<(IReadOnlyDictionary<int, string> Claims, string? Unchecked, string? StoppedBy)> CheckAsync(JobApplication application,
         IReadOnlyDictionary<int, string> answers, string facts, LlmQuotaUsage usage, LlmChoices choices, CancellationToken ct)
     {
-        const string note = "ответы не сверены с профилем";
         var none = new Dictionary<int, string>();
         if (!usage.TryTake(application.UserId))
-            return (none, note, null);
+            return (none, NotChecked, null);
 
         var text = string.Join("\n\n", answers.Values);
         var ask = new LlmAttempt(CoverLetterCheck.Purpose, application.VacancyId, application.UserId, CoverLetterCheck.BuildRequest(text, facts));
@@ -168,7 +186,7 @@ public class AnswerLetterRequestsCommandHandler(
             var claims = CoverLetterCheck.Parse(result.Content, text, facts);
             db.LlmCalls.Add(ask.Answer(result, claims is null ? LlmCall.Unparsed : null, clock.GetUtcNow()));
             return claims is null
-                ? (none, note, null)
+                ? (none, NotChecked, null)
                 : (answers.Select(a => (a.Key, Found: CoverLetterCheck.In(a.Value, claims))).Where(a => a.Found.Count > 0)
                     .ToDictionary(a => a.Key, a => string.Join(", ", a.Found.Select(c => $"«{c}»"))), null, null);
         }
@@ -176,7 +194,7 @@ public class AnswerLetterRequestsCommandHandler(
         {
             if (ask.Failure(e, clock.GetUtcNow()) is { } failure)
                 db.LlmCalls.Add(failure);
-            return (none, note, e.Message);
+            return (none, NotChecked, e.Message);
         }
     }
 }

@@ -21,9 +21,10 @@ public record LlmMessage(string Role, string Content)
 }
 
 // Json — попросить модель ответить JSON-объектом (response_format). Purpose — назначение запроса: по нему выбирается маршрут (#104).
+// Reasoning — сколько рассуждать перед ответом (low, medium, high), понимают только gpt-oss: лимит Groq считает и эти токены.
 // Provider — подключение, выбранное владельцем отклика (#107, Llm:Providers:<имя>); null или неизвестное — маршрут по умолчанию
 public record LlmRequest(IReadOnlyList<LlmMessage> Messages, double Temperature = 0.2, int MaxTokens = 800, bool Json = false, string? Purpose = null,
-    string? Provider = null);
+    string? Provider = null, string? Reasoning = null);
 
 // Модель — та, что ответила (провайдер может подставить версию), токены — для учёта расходов.
 // Connection — подключение пользователя, которое ответило (#107); null — маршрут по умолчанию
