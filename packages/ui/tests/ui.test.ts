@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ACCENTS, Agenda, Board, Button, Card, Bars, Checks, el, Facts, Funnel, Meta, Progress, safeUrl, SplitRow, SplitView, StackTable, Strong, Switch, Toast } from "../src/ui";
+import { ACCENTS, LOOKS, Agenda, Board, Button, Card, Bars, Checks, el, Facts, Funnel, Meta, Progress, safeUrl, SplitRow, SplitView, StackTable, Strong, Switch, Toast } from "../src/ui";
 import THEMES from "../src/themes.css?raw";
 import TOKENS from "../src/tokens.css?raw";
 import KIT from "../src/ui.ts?raw";
@@ -144,27 +144,30 @@ describe("Палитра", () => {
   });
 
   // Темы (#248): блоки с --bg из themes.css поверх базовых; главные цвета — свой цвет темы и выбор из «Аккаунта» (синего там нет)
-  const looks = () => {
-    const own = pairs(/\{([^{}]*--l-accent:[^{}]*)\}/.exec(THEMES)![1]);
+  const looks = (name: string) => {
+    // Правила одной темы: от её заголовка до следующего
+    const css = THEMES.split(/(?=\/\* ── «)/).find((part) => part.startsWith(`/* ── «${name}»`))!;
+    const own = pairs(/\{([^{}]*--l-accent:[^{}]*)\}/.exec(css)![1]);
     const [light, , dark] = bases;
-    const [bad, badWithBordeaux] = [...THEMES.matchAll(/\{([^{}]*--l-bad:[^{}]*)\}/g)].map((m) => pairs(m[1]));
-    return [...THEMES.matchAll(/\{([^{}]*--bg:[^{}]*)\}/g)].map((m) => pairs(m[1])).flatMap((look) => {
+    const [bad, badWithBordeaux] = [...css.matchAll(/\{([^{}]*--l-bad:[^{}]*)\}/g)].map((m) => pairs(m[1]));
+    return [...css.matchAll(/\{([^{}]*--bg:[^{}]*)\}/g)].map((m) => pairs(m[1])).flatMap((look) => {
       const side = luminance(look.bg) > 0.5 ? "l" : "d";
       return [own, ...accents.filter((_, i) => ACCENTS[i].value !== "blue")].map((accent) => {
         const all: Record<string, string> = { ...accents[0], ...accent };
-        return { ...(side === "l" ? light : dark), ...look, side, bad: (accent === accents[0] ? badWithBordeaux : bad)[`${side}-bad`], ...Object.fromEntries(["accent", "on-accent", "accent-soft", "src-habr"].map((k) => [k, all[`${side}-${k}`]])) } as Record<string, string>;
+        return { ...(side === "l" ? light : dark), ...look, side, bad: (accent === accents[0] ? badWithBordeaux : bad)[`${side}-bad`], ...Object.fromEntries(["accent", "on-accent", "accent-soft", "src-habr"].map((k) => [k, all[`${side}-${k}`]])),
+          "accent-fill": all[`${side}-accent-fill`] ?? all[`${side}-accent`] } as Record<string, string>;
       });
     });
   };
-  it("тема «Газета»: те же пороги контраста, метки на своём фоне, ошибка отличается от главного цвета", () => {
-    const all = looks();
+  it.each(LOOKS.map((l) => l.label))("тема «%s»: те же пороги контраста, метки на своём фоне, ошибка отличается от главного цвета", (look) => {
+    const all = looks(look);
     expect(all).toHaveLength(3 * ACCENTS.length);
     for (const t of all) {
       for (const text of ["text", "muted", "accent", "ok", "bad", "warn", "rej", "info"])
         for (const back of ["bg", "card", "card2"]) expect(contrast(t[text], t[back]), `${t.side} ${t.accent} ${text}/${back}`).toBeGreaterThanOrEqual(4.5);
       for (const tone of ["ok", "bad", "rej", "info"]) expect(contrast(t[tone], t[`${tone}-soft`]), `${t.side} ${tone}`).toBeGreaterThanOrEqual(4.5);
-      expect(contrast(t.warn, t["warn-bg"])).toBeGreaterThanOrEqual(4.5);
-      expect(contrast(t["on-accent"], t.accent)).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(t.warn, t["warn-bg"] === "transparent" ? t.card : t["warn-bg"])).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(t["on-accent"], t["accent-fill"])).toBeGreaterThanOrEqual(4.5);
       for (const mark of ["field", "step", "src-hh", "src-habr", "src-getmatch", "src-other"]) expect(contrast(t[mark], t.card), `${t.side} ${mark}`).toBeGreaterThanOrEqual(3);
       expect(distance(t.accent, t.bad), `${t.side} ${t.accent}`).toBeGreaterThanOrEqual(0.12);
     }

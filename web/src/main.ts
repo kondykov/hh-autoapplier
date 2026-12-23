@@ -50,6 +50,7 @@ function revealTab(row: HTMLElement | null) {
   const current = row?.querySelector<HTMLElement>("a.active");
   if (row && current && row.scrollWidth > row.clientWidth)
     row.scrollLeft += current.getBoundingClientRect().left - row.getBoundingClientRect().left - 40;
+  if (row && current && row.scrollHeight > row.clientHeight) current.scrollIntoView({ block: "nearest" });
 }
 
 function buildNav(route: RouteName) {

@@ -111,9 +111,9 @@ export function setAccent(node: HTMLElement, value: Accent): void {
 }
 
 // ── Темы оформления (#248): правила — в themes.css, выбор — атрибутом data-look на <html> ──
-export type Look = "gazette";
+export type Look = "gazette" | "conveyor";
 export const DEFAULT_LOOK: Look = "gazette";
-export const LOOKS: { value: Look; label: string }[] = [{ value: "gazette", label: "Газета" }];
+export const LOOKS: { value: Look; label: string }[] = [{ value: "gazette", label: "Газета" }, { value: "conveyor", label: "Конвейер" }];
 export const isLook = (value: unknown): value is Look => LOOKS.some((l) => l.value === value);
 
 // ── Button ────────────────────────────────────────────────────────────
@@ -237,9 +237,9 @@ export function PageHead(title: string, sub?: string | null, aside?: Node): Chil
 }
 // SectionHead — заголовок раздела страницы с линейкой; aside — справа (период, итог)
 export const SectionHead = (title: string, aside?: Child) => el("div", { className: "section-head" }, el("h2", { textContent: title }), aside ? el("div", { className: "section-aside" }, aside) : null);
-// Hero — первая полоса: надзаголовок, крупный заголовок, вводка
-export const Hero = (kicker: string, title: string, lead?: string | null) => el("div", { className: "hero" },
-  el("h3", { textContent: kicker }), el("h1", { textContent: title }), lead ? el("p", { textContent: lead }) : null);
+// Hero — первая полоса: надзаголовок, крупный заголовок, вводка. value — то же число, что в заголовке, крупно: его показывает «Конвейер»
+export const Hero = (kicker: string, title: string, lead?: string | null, { value }: { value?: number } = {}) => el("div", { className: "hero" },
+  el("h3", { textContent: kicker }), value ? el("b", { className: "hero-value", "aria-hidden": "true", textContent: String(value) }) : null, el("h1", { textContent: title }), lead ? el("p", { textContent: lead }) : null);
 // Paper — лист с текстом письма: note — строка над текстом, side — справа от неё
 export const Paper = (note: Child, side: Child, ...children: Child[]) => el("section", { className: "paper" },
   el("div", { className: "paper-note" }, el("span", {}, note), side ? el("span", {}, side) : null), children);
@@ -368,8 +368,8 @@ export function FilterSelect(label: string, options: ChoiceOption<string>[], val
 export const Filters = (...groups: Child[]) => el("div", { className: "filter-row" }, groups);
 
 // ── SplitView (#222): список слева, выбранная запись справа ───────────
-// Score — балл плашкой
-export const Score = (value: number | string) => el("span", { className: "score", textContent: String(value), title: `Балл ${value}` });
+// Score — балл плашкой; --p — его доля от 100 для кольца в теме «Конвейер»
+export const Score = (value: number | string) => el("span", { className: "score", style: `--p:${Number(value) || 0}`, textContent: String(value), title: `Балл ${value}` });
 
 // Facts — сведения подписанными колонками; пустые пропускаются
 export function Facts(items: ([label: string, value: string | null | undefined | false, title?: string] | null)[]): HTMLElement | null {

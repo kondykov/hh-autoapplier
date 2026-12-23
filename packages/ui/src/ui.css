@@ -48,7 +48,7 @@ button:hover:not(:disabled), a.button:hover { border-color: var(--muted); }
 button:disabled { opacity: .5; cursor: default; }
 button[aria-busy="true"] { cursor: progress; }
 /* Button: виды — только у кнопок: те же слова (ok, bad) — тоны тоста, метки и столбцов, а цвет текста кнопки на них нечитаем */
-button.primary, a.button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+button.primary, a.button.primary { background: var(--accent-fill); border-color: var(--accent-fill); color: var(--on-accent); font-weight: 600; }
 button.ok, a.button.ok { background: var(--ok); border-color: var(--ok); color: var(--on-ok); font-weight: 600; }
 button.danger, a.button.danger { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 55%, var(--border)); }
 button.ghost, a.button.ghost { background: transparent; border-color: transparent; color: var(--muted); }
@@ -69,7 +69,7 @@ button.with-icon, a.button.with-icon { display: inline-flex; align-items: center
 .tabs a:hover { color: var(--text); }
 .tabs a.active { color: var(--text); background: var(--card); border-color: var(--border); }
 /* Count — счётчик у раздела */
-.count { font: 600 var(--fs-2xs) var(--mono); color: var(--on-accent); background: var(--accent); border-radius: var(--r-pill); padding: 0 6px; margin-left: var(--sp-1); }
+.count { font: 600 var(--fs-2xs) var(--mono); color: var(--on-accent); background: var(--accent-fill); border-radius: var(--r-pill); padding: 0 6px; margin-left: var(--sp-1); }
 
 /* Alert — знак «!» у раздела (#128): warn — пауза, bad — сбой */
 .alert { display: inline-grid; place-items: center; width: 16px; height: 16px; margin-left: var(--sp-1); border-radius: 50%; font: 700 var(--fs-2xs) var(--mono); line-height: 1; border: 1px solid currentColor; vertical-align: 1px; }
@@ -199,7 +199,7 @@ button.with-icon, a.button.with-icon { display: inline-flex; align-items: center
 .split-side .track { height: 6px; margin: var(--sp-2) 0; }
 .steps { display: flex; gap: 4px; margin: var(--sp-2) 0; }
 .steps i { flex: 1; height: 6px; border-radius: var(--r); background: var(--track); }
-.steps i.on { background: var(--accent); }
+.steps i.on { background: var(--accent-fill); }
 .queue-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-2); font-size: var(--fs-sm); color: var(--muted); }
 .paper { background: var(--card); border: 1px solid var(--border); border-radius: var(--r-lg); padding: 24px 40px 28px; margin: var(--sp-4) 0; }
 .paper-note { display: flex; justify-content: space-between; gap: var(--sp-3); margin-bottom: var(--sp-4); padding-bottom: var(--sp-3); border-bottom: 1px dashed var(--border); font-size: var(--fs-xs); color: var(--muted); }
@@ -216,7 +216,7 @@ button[data-keys]::after { content: attr(data-keys); border: 1px solid currentCo
 .switch button, .switch button:disabled { position: relative; flex: none; width: 52px; height: 30px; min-height: 0 !important; padding: 0; border: 1.5px solid var(--muted) !important; border-radius: 15px; background: none; }
 .switch button::before { content: ""; position: absolute; inset: -8px 0; }
 .switch i { position: absolute; top: 4px; left: 4px; width: 19px; height: 19px; border-radius: 50%; background: var(--muted); }
-.switch button[aria-checked="true"] { background: var(--accent); border-color: var(--accent) !important; }
+.switch button[aria-checked="true"] { background: var(--accent-fill); border-color: var(--accent-fill) !important; }
 .switch button[aria-checked="true"] i { left: auto; right: 4px; background: var(--on-accent); }
 .section-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--sp-2) var(--sp-4); padding-bottom: 12px; border-bottom: 1px solid var(--border); }
 .section-head h2 { margin: 0; }
@@ -227,6 +227,8 @@ button[data-keys]::after { content: attr(data-keys); border: 1px solid currentCo
 .hero { display: grid; gap: 10px; margin: var(--sp-3) 0 var(--sp-6); }
 .hero h1 { margin: 0; font-size: 56px; line-height: 1.05; }
 .hero h3 { margin: 0; }
+/* Число дел отдельно от заголовка показывает только «Конвейер» */
+.hero-value { display: none; }
 .hero p { margin: 0; max-width: 760px; font-size: 18px; color: var(--muted); }
 .agenda { display: grid; grid-template-columns: 1.4fr 1fr 1fr 1fr; border-top: 2px solid var(--hair); border-bottom: 1px solid var(--border); }
 .agenda-item { display: flex; flex-direction: column; gap: 6px; padding: 22px 24px 24px; border-left: 1px solid var(--border); color: inherit; text-decoration: none; }
@@ -237,7 +239,7 @@ button[data-keys]::after { content: attr(data-keys); border: 1px solid currentCo
 .agenda-item em { display: inline-flex; align-items: center; gap: 8px; min-height: 48px; font-style: normal; font-weight: 600; color: var(--accent); }
 .agenda-item:hover em { text-decoration: underline; }
 .agenda-item.main b { color: var(--accent); }
-.agenda-item.main em { justify-content: center; background: var(--accent); color: var(--on-accent); border-radius: var(--r); }
+.agenda-item.main em { justify-content: center; background: var(--accent-fill); color: var(--on-accent); border-radius: var(--r); }
 .agenda-item.none :is(b, strong) { color: var(--muted); }
 .figures { display: grid; grid-template-columns: repeat(5, 1fr); margin-bottom: var(--sp-6); }
 .figure { display: flex; flex-direction: column; gap: 6px; padding: 18px 22px; border-left: 1px solid var(--border); color: inherit; text-decoration: none; }
@@ -311,7 +313,7 @@ a.figure:hover span { text-decoration: underline; }
 .src i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
 .kind { display: inline-block; border-radius: var(--r-sm); padding: 1px 8px; font: 600 var(--fs-xs) var(--mono); margin-right: 6px; border: 1px solid var(--border); }
 .kind.ok { background: var(--ok); border-color: var(--ok); color: var(--on-ok); }
-.kind.accent { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.kind.accent { background: var(--accent-fill); border-color: var(--accent-fill); color: var(--on-accent); }
 .kind.warn { background: var(--warn-bg); border-color: var(--warn); color: var(--warn); }
 .kind.rej, .kind.info { background: var(--card2); color: var(--rej); }
 .kind.bad { background: var(--bad); border-color: var(--bad); color: var(--on-accent); }
@@ -381,7 +383,7 @@ tr:has(select, button, a.button) > td { vertical-align: middle; }
 .card > .seg { margin-bottom: var(--sp-2); }
 .seg { display: inline-flex; border: 1px solid var(--border); border-radius: var(--r); overflow: hidden; font: var(--fs-xs) var(--mono); background: var(--card); }
 .seg button { border: 0; border-radius: 0; padding: 6px var(--sp-3); color: var(--muted); background: transparent; }
-.seg button.on { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+.seg button.on { background: var(--accent-fill); color: var(--on-accent); font-weight: 600; }
 
 /* Chips — фильтр с цветной точкой */
 .chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 14px; }
@@ -413,7 +415,7 @@ tr:has(select, button, a.button) > td { vertical-align: middle; }
 .bars { display: flex; align-items: flex-end; gap: var(--sp-1); height: 140px; padding-top: var(--sp-2); border-bottom: 1px solid var(--border); }
 .bars.dense { gap: 2px; }
 .bars > div { flex: 1; min-width: 3px; background: var(--bar); border-radius: 3px 3px 0 0; position: relative; display: flex; flex-direction: column-reverse; overflow: hidden; }
-.bars u { display: block; background: var(--accent); }
+.bars u { display: block; background: var(--accent-fill); }
 .bars u.ok { background: var(--ok); } .bars u.bad { background: var(--bad); } .bars u.rej { background: var(--rej); }
 .days { display: flex; justify-content: space-between; font: var(--fs-2xs) var(--mono); color: var(--muted); margin-top: var(--sp-1); }
 .legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: var(--fs-xs); color: var(--muted); margin-top: var(--sp-2); }

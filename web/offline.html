@@ -6,6 +6,7 @@
   <title>Нет связи · hh-autoapplier</title>
   <script>
     try { const t = localStorage.getItem("theme"); if (t === "dark" || t === "light") document.documentElement.dataset.theme = t; } catch {}
+    try { const l = localStorage.getItem("look"); if (l === "conveyor") document.documentElement.dataset.look = l; } catch {}
   </script>
   <style>
     {{css}}

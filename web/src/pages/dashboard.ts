@@ -82,8 +82,9 @@ export async function dashboard(): Promise<HTMLElement> {
     const rest = attentionItems(stats, telegram, readOnly(), openDialogs, links, own)
       .filter((i) => !shown.has(i.href) && !/^(С ошибкой|Откликнуться самому)/.test(i.text));
 
+    const todo = review + openDialogs + own + failed + links;
     root.replaceChildren(...nodes(
-      Hero(kicker(), headline(review + openDialogs + own + failed + links, t.invited + t.interviews), lead(d)),
+      Hero(kicker(), headline(todo, t.invited + t.interviews), lead(d), { value: todo }),
       Agenda(agenda, { label: "Ждёт вашего решения" }),
       rest.length ? el("p", { className: "attention-line" }, rest.map((i) => el("a", { href: i.href, title: i.link, textContent: i.text }))) : null,
       SectionHead(`Итоги за ${plural(d.period, "день", "дня", "дней")}`, Segmented(PERIODS.map((p) => ({ value: p as number, label: `${p} дн` })), state.period,

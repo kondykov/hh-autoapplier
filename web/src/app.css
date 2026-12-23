@@ -126,6 +126,40 @@ main [id] { scroll-margin-top: 72px; }
 [data-look="gazette"] #who { font: 500 var(--fs-sm) var(--sans); }
 .signed-in #theme { display: none; }
 
+/* ── Каркас темы «Конвейер» (#248): та же разметка меню столбцом слева, на телефоне — шапка и нижняя панель, как у всех ── */
+[data-look="conveyor"] header:has(> .top) { background: var(--bg); backdrop-filter: none; }
+[data-look="conveyor"] .brand .name { display: none; }
+@media (min-width: 721px) {
+  [data-look="conveyor"] { --split-top: 20px; }
+  [data-look="conveyor"] body { padding-left: 104px; }
+  [data-look="conveyor"] main [id] { scroll-margin-top: 20px; }
+  [data-look="conveyor"] main { padding-top: 28px; }
+  [data-look="conveyor"] header:has(> .top) { position: fixed; inset: 0 auto 0 0; width: 104px; background: var(--card); border: 0; border-right: 1px solid var(--border); }
+  [data-look="conveyor"] .top { flex-direction: column; align-items: stretch; height: 100%; padding: 16px 8px 12px; gap: 10px; }
+  [data-look="conveyor"] .brand { justify-content: center; padding-bottom: 6px; }
+  [data-look="conveyor"] .top > nav#nav { flex: 1 1 auto; min-height: 0; overflow: hidden auto; }
+  [data-look="conveyor"] nav#nav .tabs { flex-direction: column; gap: 4px; }
+  [data-look="conveyor"] nav#nav .tabs.second { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); }
+  [data-look="conveyor"] nav#nav .tabs a { position: relative; flex-direction: column; justify-content: center; gap: 5px; min-height: 58px; padding: 8px 2px; border: 0; border-radius: 12px; background: none; font-size: 11.5px; }
+  [data-look="conveyor"] nav#nav .tabs a:hover { background: var(--card2); }
+  [data-look="conveyor"] nav#nav .tabs a.active { background: var(--accent-fill); }
+  [data-look="conveyor"] nav#nav .tabs a > .ic { display: block; width: 20px; height: 20px; }
+  [data-look="conveyor"] nav#nav :is(.count, .alert) { position: absolute; top: 4px; left: calc(50% + 6px); margin: 0; }
+  [data-look="conveyor"] nav#nav a.active .count { background: var(--on-accent); color: var(--accent-fill); }
+  [data-look="conveyor"] nav#nav a.active .alert { background: var(--on-accent); color: var(--accent-fill); }
+  [data-look="conveyor"] .find { flex: none; min-width: 0; margin: 0; justify-content: center; }
+  [data-look="conveyor"] .find .search-button { width: 100%; min-height: 44px; justify-content: center; padding: 6px; }
+  [data-look="conveyor"] .find .search-button :is(.search-text, kbd) { display: none; }
+  [data-look="conveyor"] #viewing label { display: none; }
+  [data-look="conveyor"] #view-as { width: 100%; }
+  [data-look="conveyor"] .account .menu-trigger { width: 100%; justify-content: center; padding-inline: 4px; }
+  [data-look="conveyor"] .top #who { max-width: 62px; font: 500 var(--fs-xs) var(--sans); }
+  /* Меню аккаунта открывается вправо от столбца и растёт вверх */
+  [data-look="conveyor"] .account .menu-list { top: auto; right: auto; bottom: 0; left: calc(100% + 14px); max-height: calc(100vh - 24px); overflow-y: auto; }
+  /* Невысокое окно: пункты плотнее, чтобы меню реже прокручивалось */
+  @media (max-height: 860px) { [data-look="conveyor"] nav#nav .tabs a { min-height: 48px; padding-block: 5px; gap: 2px; } }
+}
+
 .login { max-width: 400px; margin: 10vh auto 0; }
 .login input, .login button { width: 100%; }
 .login button { margin-top: var(--sp-5); min-height: 48px; }
@@ -204,11 +238,45 @@ main [id] { scroll-margin-top: 72px; }
 .search-edit .form { grid-template-columns: minmax(0, 1fr); gap: 6px; }
 .search-edit .form > :is(label, .checks-title) { margin-top: 10px; font: 600 var(--fs-xs) var(--sans); }
 
+/* Разделы в «Конвейере»: панели вместо линеек */
+[data-look="conveyor"] #view > div:has(> .hero) { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 0 var(--sp-5); }
+[data-look="conveyor"] #view > div:has(> .hero) > :not(.hero, .agenda) { grid-column: 1 / -1; }
+[data-look="conveyor"] .dash-bars { padding: var(--sp-6); margin: 0; background: var(--card); border: 1px solid var(--border); border-radius: var(--r-lg); }
+[data-look="conveyor"] .split.letters .split-detail { border-radius: 0; }
+[data-look="conveyor"] .letter-card { padding: 0; border: 0; border-radius: 0; background: none; column-gap: var(--sp-5); }
+[data-look="conveyor"] .letter-main > .paper { margin-top: 0; padding: 20px 24px 24px; }
+[data-look="conveyor"] .letter-main > .callout { margin: 0 0 var(--sp-3); }
+[data-look="conveyor"] .letter-card > .card-top { padding: var(--sp-6) var(--sp-6) 0; background: var(--card); border: 1px solid var(--border); border-bottom: 0; border-radius: var(--r-lg) var(--r-lg) 0 0; }
+[data-look="conveyor"] .letter-side { padding: var(--sp-3) var(--sp-6) var(--sp-6); background: var(--card); border: 1px solid var(--border); border-top: 0; border-radius: 0 0 var(--r-lg) var(--r-lg); }
+[data-look="conveyor"] .letter-card > .card-top .score { display: grid; place-content: center; width: 104px; height: 104px; font-size: 30px; }
+[data-look="conveyor"] .letter-card > .card-top .score::after { font: 500 10px var(--mono); text-transform: uppercase; text-align: center; }
+[data-look="conveyor"] .talks .quote { font-size: 16.5px; width: fit-content; max-width: 600px; }
+[data-look="conveyor"] .talks .paper { background: none; border: 1.5px dashed var(--accent); border-radius: 20px 4px 20px 20px; padding: 18px 20px; }
+[data-look="conveyor"] .searches { gap: var(--sp-5); }
+[data-look="conveyor"] .search-list { display: grid; gap: 12px; }
+[data-look="conveyor"] .search-list > section { padding: 20px; background: var(--card); border: 1px solid var(--border); border-radius: var(--r-lg); }
+[data-look="conveyor"] .search-list > section[aria-current] { border-color: var(--accent); }
+[data-look="conveyor"] .search-list p { font-size: 16px; line-height: 1.9; }
+[data-look="conveyor"] .search-list p b { padding: 2px 9px; border-radius: 14px; background: var(--card2); font-weight: 500; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+[data-look="conveyor"] .board-page { gap: var(--sp-5); }
+[data-look="conveyor"] .board-detail .card { border: 1px solid var(--border); padding-top: var(--sp-6); }
+@media (max-width: 1180px) {
+  [data-look="conveyor"] .letter-card > .card-top { padding-bottom: var(--sp-4); border: 1px solid var(--border); border-radius: var(--r-lg); }
+  [data-look="conveyor"] .letter-side { margin-top: var(--sp-4); border: 1px solid var(--border); border-radius: var(--r-lg); }
+  [data-look="conveyor"] #view > div:has(> .hero) { grid-template-columns: minmax(0, 1fr); gap: 12px 0; }
+}
+
 @media (max-width: 1100px) {
   .board-page.open, .searches.editing { grid-template-columns: minmax(0, 1fr); }
   .board-page.open .board-detail, .searches.editing .search-edit { order: -1; }
 }
 @media (max-width: 720px) {
+  /* Шрифт темы шире: три кнопки «Ответов» умещаются мельче */
+  [data-look="conveyor"] .talks .decide { gap: 6px; background: var(--card); }
+  [data-look="conveyor"] .talks .decide > button:not(:first-child) { padding-inline: 6px; font-size: 11.5px; letter-spacing: -.02em; }
+  [data-look="conveyor"] .letter-main > .paper { padding: 14px 16px 16px; }
+  [data-look="conveyor"] .top { min-height: 54px; padding: 0 var(--gutter); justify-content: space-between; }
+  [data-look="conveyor"] .find .search-button { width: 44px; justify-content: center; padding: 6px; border-color: transparent; background: none; }
   [data-look="gazette"] .top { min-height: 54px; justify-content: space-between; }
   [data-look="gazette"] .top > nav#nav { display: none; }
   main { padding: 16px var(--gutter, var(--sp-3)) calc(96px + env(safe-area-inset-bottom)); }
