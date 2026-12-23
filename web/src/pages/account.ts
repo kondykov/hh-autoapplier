@@ -1,18 +1,20 @@
 // Аккаунт (#128 — из меню под именем, не из навигации): пароль, токены расширения, Telegram, отчёт.
-// ?section=appearance|password|tokens|telegram|report — прокрутить к блоку (пункты меню аккаунта)
+// ?section=appearance|password|tokens|telegram|notifications|report — прокрутить к блоку (пункты меню аккаунта)
 import { api, del, post } from "../api/http";
 import type { ApiToken, Telegram, TelegramLink } from "../api/types";
 import { date } from "../format";
 import { act, app, me } from "../state";
+import { notificationSettings } from "./notifications";
 import { browserNotifications } from "./web-push";
 import { chooseAccent, currentAccent } from "../theme";
 import { ACCENTS, Button, Card, Chips, Confirm, el, Field, Form, FormGrid, PageHead, safeUrl, Secret, StackTable, Toolbar, type Child } from "@hh-autoapplier/ui";
 
 export async function account(): Promise<Child> {
   const user = me();
-  const [tokens, telegram, webPush] = await Promise.all([
+  const [tokens, telegram, webPush, notifications] = await Promise.all([
     api<ApiToken[]>("/api/tokens"), api<Telegram>("/api/telegram"),
     user.viaApiKey ? null : browserNotifications(),
+    user.viaApiKey ? null : notificationSettings(),
   ]);
 
   // Пароль
@@ -84,6 +86,7 @@ export async function account(): Promise<Child> {
     Card({ title: "Токены расширения", id: "tokens" }, tokenForm, issued, tokensTable),
     Card({ title: "Telegram", id: "telegram" }, el("div", {}, telegramView(telegram))),
     webPush,
+    notifications,
     Card({ title: "Отчёт", id: "report" }, el("a", { href: "/api/report?format=csv", textContent: "Скачать отчёт по откликам (CSV)" })),
   ];
 }

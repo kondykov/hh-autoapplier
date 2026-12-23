@@ -60,7 +60,7 @@ export function paletteGroups(isAdmin: boolean, actions: CommandActions): Palett
       for (const sub of LLM_SUBS.filter((x) => (!x.admin || isAdmin) && !x.soon && x.id !== "overview"))
         sections.push({ label: `LLM · ${sub.label}`, icon: "llm", href: path("llm", {}, sub.id), keywords: sub.id });
   }
-  sections.push({ label: "Аккаунт", icon: "user", href: path("account"), keywords: "пароль токены telegram" });
+  sections.push({ label: "Аккаунт", icon: "user", href: path("account"), keywords: "пароль токены telegram уведомления тихие часы" });
   const commands: PaletteItem[] = [
     { label: actions.theme.label, icon: actions.theme.icon, hint: "сменить", onRun: actions.theme.run, keywords: "тема тёмная светлая" },
     ...(isAdmin ? [

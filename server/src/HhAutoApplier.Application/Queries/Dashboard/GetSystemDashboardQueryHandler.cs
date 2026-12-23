@@ -62,7 +62,7 @@ public class GetSystemDashboardQueryHandler(
             })
             .OrderByDescending(u => u.Sent).ThenByDescending(u => u.Collected).ThenBy(u => u.Email).ToList();
 
-        var unsent = db.Notifications.Where(n => n.SentAt == null && n.Error != Notification.NoTelegram);
+        var unsent = db.Notifications.Where(n => n.SentAt == null && n.Error != Notification.NoTelegram && n.Error != Notification.TelegramOff);
         var notifications = new SystemNotificationsDto(await unsent.CountAsync(ct), await unsent.CountAsync(n => n.Error != null, ct),
             await unsent.MinAsync(n => (DateTimeOffset?)n.CreatedAt, ct));
 

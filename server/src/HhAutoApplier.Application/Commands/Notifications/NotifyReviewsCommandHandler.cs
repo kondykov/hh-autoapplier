@@ -17,7 +17,7 @@ public class NotifyReviewsCommandHandler(IAppDbContext db, Notifier notifier, Ti
 
     public async Task<int> Handle(NotifyReviewsCommand command, CancellationToken ct = default)
     {
-        var linked = await notifier.Recipients(NotificationKind.Review).ToListAsync(ct);
+        var linked = await notifier.RecipientsAsync(NotificationKind.Review, ct);
         if (linked.Count == 0)
             return 0;
         var waiting = await db.AllApplications().AsNoTracking()
