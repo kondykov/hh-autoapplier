@@ -39,7 +39,7 @@ nav#nav .tabs a > .ic { display: none; width: 18px; height: 18px; }
   .top:has(#viewing:not([hidden])) .search-button { width: auto; padding: 6px; }
   .top:has(#viewing:not([hidden])) .search-button :is(.search-text, kbd) { display: none; }
 }
-main { max-width: var(--page); margin: 0 auto; padding: var(--sp-5) var(--sp-4) 64px; }
+main { max-width: var(--page); margin: 0 auto; padding: var(--sp-6) var(--gutter, var(--sp-4)) 64px; }
 #status { color: var(--muted); min-height: 1.5em; }
 #status.error { color: var(--bad); }
 #statusbar:has(#status:empty) { display: none; }
@@ -75,7 +75,7 @@ main { max-width: var(--page); margin: 0 auto; padding: var(--sp-5) var(--sp-4) 
 .kit-sec { margin-bottom: var(--sp-6); }
 .kit-row { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; margin-bottom: var(--sp-3); }
 .kit-row > .muted { font: var(--fs-2xs) var(--mono); min-width: 90px; }
-.kit-row > .track { flex: 1 1 200px; }
+.kit-row > :is(.track, .steps) { flex: 1 1 200px; }
 .kit-icons { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: var(--sp-2); }
 .kit-icons div { display: grid; justify-items: center; gap: var(--sp-1); padding: 10px 4px; border: 1px solid var(--border); border-radius: var(--r); font: var(--fs-2xs) var(--mono); color: var(--muted); }
 .kit-icons .ic { width: 24px; height: 24px; color: var(--text); }
@@ -100,3 +100,132 @@ main { max-width: var(--page); margin: 0 auto; padding: var(--sp-5) var(--sp-4) 
 .stage { background: var(--warn-bg); color: var(--warn); border-bottom: 2px solid var(--warn); padding: 6px var(--sp-4); text-align: center; font-size: var(--fs-sm, 14px); }
 /* Переход к блоку раздела (?section=): заголовок блока — под закреплённой шапкой, а не за ней */
 main [id] { scroll-margin-top: 72px; }
+
+/* ── Каркас темы «Газета» (#248): меню сверху, второстепенные разделы справа. Другая тема ставит меню иначе той же разметкой ── */
+[data-look="gazette"] header:has(> .top) { background: var(--bg); backdrop-filter: none; border-bottom: 2px solid var(--hair); }
+[data-look="gazette"] .top { max-width: var(--page); padding: 0 var(--gutter); gap: 28px; min-height: 66px; }
+[data-look="gazette"] .mark { font-family: var(--code); border-color: var(--border); }
+[data-look="gazette"] .brand .name { display: none; }
+[data-look="gazette"] .top > nav#nav { flex: 1 1 auto; display: flex; align-self: stretch; margin-bottom: -2px; }
+[data-look="gazette"] nav#nav .tabs { border: 0; gap: 26px; align-self: stretch; }
+[data-look="gazette"] nav#nav .tabs.second { margin-left: auto; padding-left: 26px; gap: 20px; }
+[data-look="gazette"] nav#nav .tabs a { padding: 4px 0 0; margin: 0; font-size: 16px; font-weight: 500; border-bottom: 4px solid transparent; }
+[data-look="gazette"] nav#nav .tabs.second a { font-size: var(--fs-sm); font-weight: 400; }
+[data-look="gazette"] nav#nav .tabs a.active { border-bottom-color: var(--accent); }
+[data-look="gazette"] .top:is(.tight, .icons, .mini) nav#nav .tabs { gap: 16px; }
+[data-look="gazette"] .top:is(.tight, .icons, .mini) nav#nav .tabs.second { gap: 14px; padding-left: 16px; }
+[data-look="gazette"] .top:is(.tight, .icons, .mini) nav#nav .tabs a { padding-inline: 0; font-size: 15px; }
+[data-look="gazette"] .top:is(.tight, .icons, .mini) { gap: 16px; }
+/* Тесно: сначала значками становятся второстепенные разделы, главные остаются словами */
+[data-look="gazette"] .top.icons nav#nav .tabs:not(.second) a > .ic { display: none; }
+[data-look="gazette"] .top.icons nav#nav .tabs:not(.second) a > .tab-label { position: static; width: auto; height: auto; overflow: visible; clip-path: none; }
+[data-look="gazette"] .find { flex: none; min-width: 0; margin: 0; }
+[data-look="gazette"] .find .search-button { width: 44px; justify-content: center; padding: 6px; border-color: transparent; background: none; }
+[data-look="gazette"] .find .search-button :is(.search-text, kbd) { display: none; }
+[data-look="gazette"] .find .search-button .ic { width: 20px; height: 20px; }
+[data-look="gazette"] #who { font: 500 var(--fs-sm) var(--sans); }
+.signed-in #theme { display: none; }
+
+.login { max-width: 400px; margin: 10vh auto 0; }
+.login input, .login button { width: 100%; }
+.login button { margin-top: var(--sp-5); min-height: 48px; }
+
+/* Сводка */
+.attention-line { display: flex; flex-wrap: wrap; gap: 6px 24px; margin: 14px 0 0; font-size: var(--fs-sm); }
+.attention-line a { color: var(--muted); }
+#view > div > .section-head { margin-top: 44px; }
+.dash-body .section-head { margin-top: 36px; }
+.dash-bars { margin: var(--sp-5) 0; }
+.section-aside .chips { margin: 0; }
+.dash-body > .section-head + .cols > .card { border-top: 0; }
+
+/* Письма: очередь · письмо · вакансия */
+.split.letters { grid-template-columns: 270px minmax(0, 1fr); }
+.split.letters .split-text > b { white-space: normal; line-height: 1.3; }
+.letter-card { display: grid; grid-template-columns: minmax(0, 1fr) 300px; grid-template-areas: "main head" "main side" "out side"; grid-template-rows: auto auto 1fr; column-gap: 36px; }
+.letter-card > .card-top { grid-area: head; display: block; }
+.letter-card > .card-top > * { display: block; }
+.letter-card > .card-top .score { margin-bottom: 14px; }
+.letter-card > .card-top .score::after { content: " из 100"; font: 400 var(--fs-xs) var(--sans); color: var(--muted); letter-spacing: 0; }
+.letter-card > .card-top > .aside { margin-top: var(--sp-2); }
+.letter-main { grid-area: main; min-width: 0; }
+.letter-main > .callout:first-child { margin-top: 0; }
+.letter-side { grid-area: side; min-width: 0; }
+.letter-card > .outcome { grid-area: out; align-self: start; }
+.letter-card > [data-live-draft] { grid-column: 1 / -1; }
+.letter-main > input { width: 100%; }
+.letter-main .decide > .primary { flex: 1 1 220px; }
+.letter-main .decide > button, .talks .decide > button { min-height: 48px; }
+/* Факты узкой колонкой: подпись слева, значение справа */
+:is(.letter-side, .split-detail .card, .board-detail .card) .facts { grid-template-columns: minmax(0, 1fr); gap: 0; padding: 0; border: 0; }
+:is(.letter-side, .split-detail .card, .board-detail .card) .facts > div { display: flex; justify-content: space-between; gap: var(--sp-4); padding: 8px 0; border-top: 1px solid var(--border); }
+:is(.letter-side, .split-detail .card, .board-detail .card) .facts dt { flex: none; font-size: var(--fs); }
+:is(.letter-side, .split-detail .card, .board-detail .card) .facts dd { font-weight: 500; text-align: right; }
+@media (max-width: 1180px) {
+  .split.letters { grid-template-columns: 230px minmax(0, 1fr); }
+  .letter-card { grid-template-columns: minmax(0, 1fr); grid-template-areas: "head" "main" "out" "side"; grid-template-rows: none; }
+}
+
+/* Вакансии */
+.vac-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); }
+.vac-tools input { width: 280px; }
+.board-page { display: grid; gap: 36px; }
+.board-page.open { grid-template-columns: minmax(0, 1fr) minmax(340px, 400px); align-items: start; }
+.board-detail:empty { display: none; }
+.board-detail .card { border-top: 0; padding-top: 14px; }
+.split.table .card-top, .board-detail .card-top { grid-template-columns: auto minmax(0, 1fr); }
+.split.table .card-top > .aside, .board-detail .card-top > .aside { grid-column: 2; }
+
+/* Формы и правка текста: строка не шире удобной для чтения */
+#view > .card > :is(.form, form), #view > form.card > * { max-width: 860px; }
+:is(#view, #view > div) > .card > :is(p, .muted) { max-width: 860px; }
+
+/* Ответы: список и переписка */
+.split.talks { grid-template-columns: 320px minmax(0, 800px); }
+.split.talks .split-text { grid-column: 1 / -1; }
+.split.talks .split-row > .split-text:first-child { padding-left: 0; }
+.split.talks .split-text > .meta { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; }
+.talks .quote { margin: var(--sp-4) 0; font: 400 20px/1.45 var(--letter); }
+.talks .summary { margin: 0 0 var(--sp-3); color: var(--muted); }
+.talks .decide > .primary { flex: 1 1 260px; }
+.tabs-aside { margin-left: auto; }
+
+/* Поиски */
+.searches { display: grid; gap: 40px; align-items: start; }
+.searches.editing { grid-template-columns: minmax(0, 1fr) 440px; }
+.search-list > section { padding: 20px 12px; border-bottom: 1px solid var(--border); border-left: 4px solid transparent; }
+.search-list > section:first-child { border-top: 1px solid var(--hair); }
+.search-list > section[aria-current] { border-left-color: var(--accent); background: var(--card); }
+.search-list > .off p { color: var(--muted); }
+.search-top { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); }
+.search-top h3 { margin: 0; }
+.search-list p { margin: var(--sp-2) 0 var(--sp-3); font: 400 19px/1.5 var(--letter); }
+.search-list b { font-weight: 600; }
+.search-edit .form { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+.search-edit .form > :is(label, .checks-title) { margin-top: 10px; font: 600 var(--fs-xs) var(--sans); }
+
+@media (max-width: 1100px) {
+  .board-page.open, .searches.editing { grid-template-columns: minmax(0, 1fr); }
+  .board-page.open .board-detail, .searches.editing .search-edit { order: -1; }
+}
+@media (max-width: 720px) {
+  [data-look="gazette"] .top { min-height: 54px; justify-content: space-between; }
+  [data-look="gazette"] .top > nav#nav { display: none; }
+  main { padding: 16px var(--gutter, var(--sp-3)) calc(96px + env(safe-area-inset-bottom)); }
+  .split.letters, .split.talks { grid-template-columns: minmax(0, 1fr); }
+  .split.letters.open, .split.talks.open { scroll-margin-top: 70px; }
+  .vac-tools, .vac-tools input { width: 100%; }
+  .page-head:has(.vac-tools) > div { width: 100%; }
+  .page-head .vac-tools .seg { flex: 1; } .page-head .vac-tools .seg button { flex: 1; justify-content: center; }
+  .views { margin-inline: calc(-1 * var(--gutter, var(--sp-3))) !important; padding-inline: var(--gutter, var(--sp-3)) !important; }
+  .tabs-aside { margin-left: 0; }
+  .search-list p { font-size: 17px; }
+  /* Решение всегда под рукой: кнопки закреплены над нижним меню */
+  :is(.letter-main, .talks) .decide { position: sticky; z-index: 5; bottom: calc(65px + env(safe-area-inset-bottom)); flex-wrap: nowrap; margin: var(--sp-3) calc(-1 * var(--gutter, 12px)) 0; padding: 10px var(--gutter, 12px); background: var(--bg); border-top: 1px solid var(--border); }
+  :is(.letter-main, .talks) .decide > button { flex: 1 1 auto; min-width: 48px; padding-inline: 12px; }
+  .talks .decide > button:first-child:not(:last-child) { flex: 0 0 48px; font-size: 0; gap: 0; }
+  /* Три действия в ряд: главное — без значка, чтобы подпись поместилась */
+  .talks .decide > button:not(:first-child) { padding-inline: 8px; font-size: 13px; white-space: nowrap; }
+  .talks .decide > .primary { flex: 1 1 auto; }
+  .talks .decide > .primary > .ic { display: none; }
+}

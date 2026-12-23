@@ -66,7 +66,8 @@ export function injectStyles(root: Document | ShadowRoot, cssTexts: string | str
 // setIconSprite(chrome.runtime.getURL(...))). В shadow root на чужом сайте внешний спрайт другого источника не грузится —
 // тогда injectIcons(root, svgText) встраивает спрайт в root, и Icon ссылается на #имя внутри него
 export const ICONS = ["dashboard", "review", "dialogs", "vacancies", "overview", "llm", "search", "resume", "user", "admin", "link", "external",
-  "clock", "check", "x", "undo", "more", "plus", "copy", "alert", "hash", "theme", "moon", "sun", "logout", "kit", "chevron", "download", "lock", "key", "send", "bell", "organization"] as const;
+  "clock", "check", "x", "undo", "more", "plus", "copy", "alert", "hash", "theme", "moon", "sun", "logout", "kit", "chevron", "download", "lock", "key", "send", "bell", "organization",
+  "star", "calendar", "minus", "pause", "hand", "arrow", "pencil", "table", "board"] as const;
 export type IconName = (typeof ICONS)[number];
 let sprite = "/ui/icons.svg";
 export function setIconSprite(url: string): void { sprite = url; }
@@ -109,6 +110,12 @@ export function setAccent(node: HTMLElement, value: Accent): void {
   else node.dataset.accent = value;
 }
 
+// ── Темы оформления (#248): правила — в themes.css, выбор — атрибутом data-look на <html> ──
+export type Look = "gazette";
+export const DEFAULT_LOOK: Look = "gazette";
+export const LOOKS: { value: Look; label: string }[] = [{ value: "gazette", label: "Газета" }];
+export const isLook = (value: unknown): value is Look => LOOKS.some((l) => l.value === value);
+
 // ── Button ────────────────────────────────────────────────────────────
 type Disableable = HTMLElement & { disabled: boolean };
 
@@ -136,14 +143,16 @@ export interface ButtonOptions {
   // Вернувший промис держит кнопку занятой до его завершения
   onClick?: (e: MouseEvent) => unknown;
   className?: string;
+  // Клавиша, которая делает то же: подпись справа на кнопке, на телефоне скрыта
+  keys?: string;
 }
 
 // kind: primary | ok | danger | ghost; danger — с крестиком: отличается от обычной не только цветом; size: sm | lg; icon — имя иконки слева (iconOnly — только иконка, text уходит в подпись)
-export function Button(text: string, { kind, size, icon = kind === "danger" ? "x" : undefined, iconOnly, type = "button", title, disabled, onClick, className }: ButtonOptions = {}): HTMLButtonElement {
+export function Button(text: string, { kind, size, icon = kind === "danger" ? "x" : undefined, iconOnly, type = "button", title, disabled, onClick, className, keys }: ButtonOptions = {}): HTMLButtonElement {
   const b = el("button", {
     type, title: title ?? (iconOnly ? text : undefined), disabled: !!disabled,
     className: cls(kind, size, iconOnly && "icon", icon && !iconOnly && "with-icon", className) || undefined,
-    "aria-label": iconOnly ? text : undefined,
+    "aria-label": iconOnly ? text : undefined, "data-keys": keys, "aria-keyshortcuts": keys,
   }, icon ? Icon(icon) : null, iconOnly ? null : text);
   if (onClick) b.onclick = (e) => {
     const result = onClick(e);
@@ -170,11 +179,13 @@ export const CardHead = (title: Node, ...pills: Child[]) => el("div", { classNam
 export const Result = (text = "") => el("span", { className: "result", textContent: text });
 
 // ── Pill, Badge, Count ────────────────────────────────────────────────
-export type Tone = "ok" | "warn" | "bad" | "accent";
-// Pill — статус моноширинной меткой; tone: ok | warn | bad | accent; dot — цвет точки (например, источник)
-export function Pill(text: string, { tone, dot, title }: { tone?: Tone; dot?: string; title?: string } = {}): HTMLSpanElement {
+// bad — ошибка, rej — отказ (итог, а не авария), info — идёт своим чередом
+export type Tone = "ok" | "warn" | "bad" | "accent" | "info" | "rej";
+// Pill — метка; tone — смысл; dot — цвет точки (например, источник); icon — значок: состояние видно не только по цвету
+export function Pill(text: string, { tone, dot, title, icon }: { tone?: Tone; dot?: string; title?: string; icon?: IconName } = {}): HTMLSpanElement {
   // Метка одной строкой: длинная (имя модели) обрезается многоточием по ширине — полный текст в подсказке
-  return el("span", { className: cls("pill", dot && "src", tone), title: title ?? text },
+  return el("span", { className: cls("pill", dot && "src", icon && "with-icon", tone), title: title ?? text },
+    icon ? Icon(icon) : null,
     dot ? el("i", { style: `background:${dot}` }) : null, text);
 }
 // Badge — залитая метка; tone: ok | warn | accent | bad
@@ -224,6 +235,14 @@ export function PageHead(title: string, sub?: string | null, aside?: Node): Chil
   return el("div", { className: "page-head" },
     el("div", {}, el("h1", { textContent: title }), sub ? el("div", { className: "muted", textContent: sub }) : null), aside);
 }
+// SectionHead — заголовок раздела страницы с линейкой; aside — справа (период, итог)
+export const SectionHead = (title: string, aside?: Child) => el("div", { className: "section-head" }, el("h2", { textContent: title }), aside ? el("div", { className: "section-aside" }, aside) : null);
+// Hero — первая полоса: надзаголовок, крупный заголовок, вводка
+export const Hero = (kicker: string, title: string, lead?: string | null) => el("div", { className: "hero" },
+  el("h3", { textContent: kicker }), el("h1", { textContent: title }), lead ? el("p", { textContent: lead }) : null);
+// Paper — лист с текстом письма: note — строка над текстом, side — справа от неё
+export const Paper = (note: Child, side: Child, ...children: Child[]) => el("section", { className: "paper" },
+  el("div", { className: "paper-note" }, el("span", {}, note), side ? el("span", {}, side) : null), children);
 // Подпись блока внутри карточки
 export const Caption = (text: string) => el("h3", { textContent: text });
 
@@ -256,6 +275,8 @@ export interface NavItem {
   icon?: IconName;
   active?: boolean;
   count?: number;
+  // Сколько всего — тихим числом (вид списка), в отличие от count: то, что ждёт решения
+  total?: number | null;
   // Знак «!» у раздела (#128): что-то требует внимания; title — что именно (подсказка и подпись для чтения с экрана)
   alert?: NavAlert | null;
 }
@@ -272,7 +293,7 @@ export const Alert = (a: NavAlert | null | undefined) => a
 // Tabs — ссылки разделов; со значком подпись — в .tab-label: шапка узкого компьютера может оставить только значок
 export const Tabs = (items: NavItem[], { label }: { label?: string } = {}) => el("div", { className: "tabs", role: label ? "group" : undefined, "aria-label": label },
   items.map((t) => el("a", { href: t.href, className: t.active ? "active" : "", "aria-current": t.active ? "page" : undefined, title: t.icon ? t.label : undefined },
-    t.icon ? Icon(t.icon) : null, t.icon ? el("span", { className: "tab-label", textContent: t.label }) : t.label, Count(t.count), Alert(t.alert))));
+    t.icon ? Icon(t.icon) : null, t.icon ? el("span", { className: "tab-label", textContent: t.label }) : t.label, t.total != null ? el("span", { className: "n", textContent: ` ${t.total}` }) : null, Count(t.count), Alert(t.alert))));
 
 // TabBar — пункты нижней панели телефона и, последним, свой узел (кнопка «Ещё»)
 export const TabBar = (items: NavItem[], more?: Node | null): Node[] => [
@@ -285,6 +306,7 @@ export interface ChoiceOption<T> {
   value: T;
   label: string;
   color?: string;
+  icon?: IconName;
   // Образец главного цвета: половина для светлой темы, половина для тёмной
   accent?: Accent;
   disabled?: boolean;
@@ -296,7 +318,7 @@ function choice<T>(options: ChoiceOption<T>[], value: T, onChange: (value: T) =>
   const buttons: HTMLButtonElement[] = options.map((o) => {
     const b = make(o);
     b.type = "button";
-    b.className = o.value === value ? "on" : "";
+    b.classList.toggle("on", o.value === value);
     b.setAttribute("aria-pressed", String(o.value === value));
     b.onclick = () => {
       buttons.forEach((x) => { x.classList.toggle("on", x === b); x.setAttribute("aria-pressed", String(x === b)); });
@@ -310,13 +332,27 @@ function choice<T>(options: ChoiceOption<T>[], value: T, onChange: (value: T) =>
 // Segmented — один из нескольких
 export const Segmented = <T>(options: ChoiceOption<T>[], value: T, onChange: (value: T) => void, { label }: { label?: string } = {}) =>
   el("div", { className: "seg", role: "group", "aria-label": label },
-    choice(options, value, onChange, (o) => el("button", { textContent: o.label })));
+    choice(options, value, onChange, (o) => el("button", { className: o.icon ? "with-icon" : "" }, o.icon ? Icon(o.icon) : null, o.label)));
 
 // Chips — фильтр кнопками с цветной точкой; label — подпись слева
 export const Chips = <T>(options: ChoiceOption<T>[], value: T, onChange: (value: T) => void, { label }: { label?: string } = {}) =>
   el("div", { className: "chips", role: "group", "aria-label": label },
     label ? el("span", { className: "muted", textContent: label }) : null,
     choice(options, value, onChange, (o) => el("button", { disabled: !!o.disabled, title: o.title ?? "" }, o.accent ? el("i", { "data-accent": o.accent }) : o.color ? el("i", { style: `background:${o.color}` }) : null, o.label)));
+
+// Switch — «включено / выключено» тумблером; состояние — и словом рядом
+export function Switch(on: boolean, { label, text = ["Включён", "Выключен"], disabled, onChange }: { label: string; text?: [string, string]; disabled?: boolean; onChange: (on: boolean) => unknown }): HTMLSpanElement {
+  const button = el("button", { type: "button", role: "switch", "aria-checked": String(on), "aria-label": label, disabled: !!disabled }, el("i"));
+  const word = el("span", { textContent: text[on ? 0 : 1] });
+  // Сервер отказал (false) — тумблер возвращается
+  button.onclick = () => busy(button, async () => {
+    const next = button.getAttribute("aria-checked") !== "true";
+    if (await onChange(next) === false) return;
+    button.setAttribute("aria-checked", String(next));
+    word.textContent = text[next ? 0 : 1];
+  });
+  return el("span", { className: "switch" }, word, button);
+}
 
 // Чип-переключатель: одно «да/нет» вместо пары вариантов
 export const ToggleChip = (text: string, on: boolean, onChange: (on: boolean) => void) =>
@@ -358,15 +394,25 @@ export interface SplitRowOptions {
   flag?: string | null;
   meta?: MetaParts;
   aside?: string | null;
+  // Почему строка здесь (сомнение робота, прежний отказ): под названием, со значком
+  note?: { text: string; tone?: "warn"; icon?: IconName } | null;
+  // Столбцы вида «таблица»: видны, когда списку хватает ширины; тогда meta и aside скрыты
+  cells?: Child[];
+  // Строка под названием в виде «таблица» (компания): остальное из meta — в столбцах
+  short?: string;
   onSelect: () => void;
 }
 
 // SplitRow — строка списка SplitView: ссылка, поэтому новая вкладка и средняя кнопка работают как обычно
-export function SplitRow({ href, title, score, flag, meta, aside, onSelect }: SplitRowOptions): HTMLAnchorElement {
+export function SplitRow({ href, title, score, flag, meta, aside, note, cells, short, onSelect }: SplitRowOptions): HTMLAnchorElement {
+  const full = Meta([flag ? el("em", { textContent: flag }) : null, ...(Array.isArray(meta) ? meta : [meta])]);
+  if (cells) full?.classList.add("full");
   const row = el("a", { className: "split-row", href }, score != null ? Score(score) : null,
     el("span", { className: "split-text" }, el("b", { textContent: title }),
-      Meta([flag ? el("em", { textContent: flag }) : null, ...(Array.isArray(meta) ? meta : [meta])]),
-      aside ? el("span", { className: "aside", textContent: aside }) : null));
+      full, cells && short ? el("span", { className: "meta short", textContent: short }) : null,
+      aside ? el("span", { className: "aside", textContent: aside }) : null,
+      note ? el("span", { className: cls("why", note.tone), title: note.text }, note.icon ? Icon(note.icon) : null, el("span", { textContent: note.text })) : null),
+    cells?.map((cell) => el("span", { className: "cell" }, cell)));
   row.addEventListener("click", (e) => {
     if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
     e.preventDefault();
@@ -383,12 +429,22 @@ export function SplitRow({ href, title, score, flag, meta, aside, onSelect }: Sp
   return row;
 }
 
+// SplitHead — подписи столбцов над списком-таблицей
+export const SplitHead = (titles: string[]) => el("div", { className: "split-cols", "aria-hidden": "true" }, titles.map((t) => el("span", { textContent: t })));
+
+// Progress — сколько уже разобрано: отрезками, а при длинном списке — полосой
+export function Progress(done: number, total: number): HTMLElement {
+  const label = `Разобрано ${done} из ${total}`;
+  if (total > 12) return Meter(done, total, { label, color: "var(--accent)" });
+  return el("div", { className: "steps", role: "img", "aria-label": label }, Array.from({ length: total }, (_, i) => el("i", { className: i < done ? "on" : "" })));
+}
+
 // SplitView — на телефоне видно одно: список, а с классом open — подробности с кнопкой «назад»
-export const SplitView = (rows: HTMLElement, detail: HTMLElement, { label, back, onBack }: { label: string; back: string; onBack: () => void }) => {
+export const SplitView = (rows: HTMLElement, detail: HTMLElement, { label, back, onBack, head }: { label: string; back: string; onBack: () => void; head?: Child }) => {
   rows.classList.add("split-list");
   rows.setAttribute("role", "navigation");
   rows.setAttribute("aria-label", label);
-  return el("div", { className: "split" }, rows,
+  return el("div", { className: "split" }, el("div", { className: "split-side" }, head, rows),
     el("div", { className: "split-detail" }, Button(back, { kind: "ghost", className: "split-back", onClick: onBack }), detail));
 };
 
@@ -411,6 +467,67 @@ export function Stat({ value, unit, label, note, trend, href }: StatOptions): HT
     note != null ? el("i", { className: trend ?? "", textContent: note }) : null);
 }
 export const Stats = (children: Child[], { tiles }: { tiles?: boolean } = {}) => el("div", { className: tiles ? "grid" : "kpis" }, children);
+
+export interface AgendaItem {
+  value: number;
+  label: string;
+  note: string;
+  link: string;
+  href: string;
+}
+// Agenda — что ждёт решения: крупное число, слово, пояснение, ссылка. Первое ненулевое — главное, с кнопкой; нули приглушены
+export function Agenda(items: AgendaItem[], { label }: { label?: string } = {}): HTMLElement {
+  const main = items.find((i) => i.value > 0);
+  return el("div", { className: "agenda", role: "group", "aria-label": label }, items.map((i) => el("a", { href: i.href, className: cls("agenda-item", i === main && "main", !i.value && "none") },
+    el("b", { textContent: String(i.value) }), el("strong", { textContent: i.label }), el("span", { textContent: i.note }),
+    i.value ? el("em", {}, i.link, " ", Icon("arrow")) : null)));
+}
+
+export interface Figure {
+  value: number | string;
+  label: string;
+  icon?: IconName;
+  note?: string | null;
+  trend?: "up" | "down" | null;
+  href?: string;
+}
+// Figures — итоги крупными числами в ряд, через линейку
+export const Figures = (items: Figure[]) => el("div", { className: "figures" }, items.map((f) => el(f.href ? "a" : "div", { className: "figure", ...(f.href ? { href: f.href } : {}) },
+  el("b", { textContent: String(f.value) }), el("span", {}, f.icon ? Icon(f.icon) : null, f.label), f.note ? el("i", { className: f.trend ?? "", textContent: f.note }) : null)));
+
+// ── Board: доска по состояниям ────────────────────────────────────────
+export interface BoardCardOptions {
+  href: string;
+  title: string;
+  score?: number | string | null;
+  lines: (string | null | undefined | false)[];
+  active?: boolean;
+  onSelect: () => void;
+}
+export interface BoardColumn {
+  title: string;
+  icon: IconName;
+  total: number;
+  cards: BoardCardOptions[];
+  // Весь список состояния, если карточек показано меньше
+  all: string;
+}
+// Board — колонка на состояние, листаются вбок; у колонки своя прокрутка. Карточка — ссылка
+export const Board = (columns: BoardColumn[], { label }: { label: string }) => el("div", { className: "board", role: "group", "aria-label": label, tabIndex: 0 },
+  columns.map((c) => el("section", { className: "board-col", "aria-label": c.title },
+    el("header", {}, Icon(c.icon), el("span", { textContent: c.title }), el("b", { textContent: String(c.total) })),
+    el("div", { className: "board-cards" }, c.cards.map((card) => {
+      const node = el("a", { className: "board-card", href: card.href, "aria-current": card.active ? "true" : undefined },
+        card.score != null ? Score(card.score) : null,
+        el("span", { className: "split-text" }, el("b", { textContent: card.title }), card.lines.filter(Boolean).map((line) => el("span", { className: "meta", textContent: String(line) }))));
+      node.addEventListener("click", (e) => {
+        if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+        e.preventDefault();
+        card.onSelect();
+      });
+      return node;
+    }), c.cards.length ? null : el("p", { className: "muted small", textContent: "Пусто" })),
+    c.total > c.cards.length ? el("a", { className: "board-all", href: c.all, textContent: `Показано ${c.cards.length} из ${c.total}. Все в таблице` }) : null)));
 
 // Meter — доля value из max полосой; color — цвет заполнения (токен), по умолчанию нейтральный
 export const Meter = (value: number, max: number, { color, label }: { color?: string; label?: string } = {}) => el("div", { className: "track", role: "meter",
@@ -438,7 +555,7 @@ export function Funnel(rows: FunnelRow[], { max, note }: { max?: number; note?: 
 
 export interface BarItem {
   total: number;
-  parts?: { value: number; tone?: "ok" | "bad" }[];
+  parts?: { value: number; tone?: "ok" | "bad" | "rej" }[];
   title?: string;
 }
 

@@ -1,18 +1,18 @@
-// Главный цвет (#222): выбор в «Аккаунте», запоминается в браузере, бордовый — без записи
+// Главный цвет (#222): выбор в «Аккаунте», запоминается в браузере, «Как в теме» — без записи
 import { afterEach, expect, it } from "vitest";
 import { chooseAccent, currentAccent } from "../src/theme";
 
-afterEach(() => chooseAccent("bordeaux"));
+afterEach(() => chooseAccent("theme"));
 
-it("выбор ставится на страницу и запоминается, бордовый — исходное состояние", () => {
-  expect(currentAccent()).toBe("bordeaux");
-  chooseAccent("blue");
-  expect([document.documentElement.dataset.accent, localStorage.getItem("accent"), currentAccent()]).toEqual(["blue", "blue", "blue"]);
+it("выбор ставится на страницу и запоминается, цвет темы — исходное состояние", () => {
+  expect(currentAccent()).toBe("theme");
   chooseAccent("bordeaux");
+  expect([document.documentElement.dataset.accent, localStorage.getItem("accent"), currentAccent()]).toEqual(["bordeaux", "bordeaux", "bordeaux"]);
+  chooseAccent("theme");
   expect([document.documentElement.dataset.accent, localStorage.getItem("accent")]).toEqual([undefined, null]);
 });
 
-it("неизвестный цвет из хранилища — бордовый", () => {
-  document.documentElement.dataset.accent = "red";
-  expect(currentAccent()).toBe("bordeaux");
+it.each(["red", "blue"])("неизвестный или убранный цвет (%s) — цвет темы", (value) => {
+  document.documentElement.dataset.accent = value;
+  expect(currentAccent()).toBe("theme");
 });

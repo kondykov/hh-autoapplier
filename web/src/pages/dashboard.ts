@@ -1,14 +1,15 @@
-// Дашборд (#121): числа — с сервера (GET /api/dashboard, администратору — ещё /api/dashboard/system), раскладка — dashboard-data.ts
+// Сводка (#248, до неё — «Дашборд», #121): что ждёт решения, итоги и разбор за период. Числа — с сервера (GET /api/dashboard, администратору — ещё /api/dashboard/system), раскладка — dashboard-data.ts
 import { api } from "../api/http";
 import type { CollectState, Dashboard, Dialog, Search, Stats as StatusStats, SystemDashboard, Telegram } from "../api/types";
-import { ago, date } from "../format";
+import { ago, date, plural } from "../format";
+import { path } from "../router";
 import { page, readOnly, scoped, session } from "../state";
-import { AttentionCard, attentionItems } from "./attention";
+import { attentionItems } from "./attention";
 import { awaitsReply } from "./dialogs";
 import { LLM_TASKS } from "./llm";
-import { Bars, Caption, Card, Chips, el, EmptyState, Funnel, Meter, Meta, nodes, Note, PageHead, pct, Pill, RankList, Segmented, Skeleton, StackTable, Stat, Stats,
+import { Agenda, Bars, Caption, Card, Chips, el, EmptyState, Figures, Funnel, Hero, Meter, Meta, nodes, Note, pct, Pill, RankList, SectionHead, Segmented, Skeleton, StackTable,
   type ChoiceOption } from "@hh-autoapplier/ui";
-import { COMPETITION_SLICES, competitionRows, delta, funnelRows, PERIODS, savedPeriod, savePeriod, seriesBars, type CompetitionSlice } from "./dashboard-data";
+import { COMPETITION_SLICES, competitionRows, dayLabel, delta, funnelRows, headline, kicker, lead, PERIODS, savedPeriod, savePeriod, seriesBars, type CompetitionSlice } from "./dashboard-data";
 
 export const AGGREGATORS: ChoiceOption<string>[] = [
   { value: "all", label: "Все" },
@@ -16,6 +17,9 @@ export const AGGREGATORS: ChoiceOption<string>[] = [
   { value: "habr", label: "Хабр Карьера", color: "var(--src-habr)" },
   { value: "getmatch", label: "getmatch", color: "var(--src-getmatch)", disabled: true, title: "После подключения (#32)" },
 ];
+// Слово без числа: число крупно стоит рядом
+const many = (n: number, one: string, few: string, other: string) => plural(n, one, few, other).replace(/^\d+ /, "");
+
 const state: { period: number; source: string; competition: CompetitionSlice } = { period: savedPeriod(), source: "hh", competition: "atApply" };
 
 const load = (period: number, source: string) => api<Dashboard>(scoped(`/api/dashboard?period=${period}&source=${source}`));
@@ -65,37 +69,53 @@ export async function dashboard(): Promise<HTMLElement> {
       ? `чаты синхронизированы ${ago(d.chats.syncedAt)}`
       : "чаты ещё не синхронизировались";
 
+    const links = d.chats.externalLinksPending ?? 0;
+    const review = stats.Review ?? 0, own = manual.Queued ?? 0, failed = stats.Failed ?? 0;
+    const agenda = [
+      { value: review, label: many(review, "письмо проверить", "письма проверить", "писем проверить"), note: review ? "Робот сомневается или ждёт вашего слова" : "Все письма разобраны", link: "Начать проверку", href: path("review") },
+      { value: openDialogs, label: many(openDialogs, "ответ компании", "ответа компаниям", "ответов компаниям"), note: openDialogs ? "Черновики готовы, осталось прочитать" : "Всем ответили", link: "Ответить", href: path("dialogs") },
+      { value: own, label: "откликнуться самому", note: own ? "Робот не может отправить отклик за вас" : "Таких вакансий нет", link: "Открыть", href: path("vacancies", { view: "manual" }) },
+      { value: failed, label: many(failed, "ошибка", "ошибки", "ошибок"), note: failed ? "Отклик не ушёл, можно повторить" : "Все отклики ушли", link: "Посмотреть", href: path("vacancies", { view: "failed" }) },
+    ];
+    // Остальное, что ждёт внимания: одной строкой под главными делами
+    const shown = new Set(agenda.map((a) => a.href.split("?")[0] + (new URLSearchParams(a.href.split("?")[1]).get("view") ?? "")));
+    const rest = attentionItems(stats, telegram, readOnly(), openDialogs, links, own)
+      .filter((i) => !shown.has(i.href) && !/^(С ошибкой|Откликнуться самому)/.test(i.text));
+
     root.replaceChildren(...nodes(
-      PageHead("Дашборд", [synced, lastCollect, d.llm.limit ? `LLM сегодня ${d.llm.requests} из ${d.llm.limit}` : null].filter(Boolean).join(" · "),
-        Segmented(PERIODS.map((p) => ({ value: p as number, label: `${p} дн` })), state.period, (p) => { state.period = p; savePeriod(p); void reload(); }, { label: "Период" })),
-      Chips(AGGREGATORS, state.source, (s) => { state.source = s; void reload(); }, { label: "Агрегатор" }),
-      AttentionCard(attentionItems(stats, telegram, readOnly(), openDialogs, d.chats.externalLinksPending, manual.Queued)),
+      Hero(kicker(), headline(review + openDialogs + own + failed + links, t.invited + t.interviews), lead(d)),
+      Agenda(agenda, { label: "Ждёт вашего решения" }),
+      rest.length ? el("p", { className: "attention-line" }, rest.map((i) => el("a", { href: i.href, title: i.link, textContent: i.text }))) : null,
+      SectionHead(`Итоги за ${plural(d.period, "день", "дня", "дней")}`, Segmented(PERIODS.map((p) => ({ value: p as number, label: `${p} дн` })), state.period,
+        (p) => { state.period = p; savePeriod(p); void reload(); }, { label: "Период" })),
       el("div", { className: "dash-body" },
-        Stats([
-          Stat({ value: t.collected, label: "собрано вакансий", ...delta(t.collected, t.prevCollected, d.period) }),
-          Stat({ value: t.sent, label: "откликов отправлено", ...delta(t.sent, t.prevSent, d.period) }),
-          Stat({ value: pct(t.invited, t.sent), unit: "%", label: "в приглашение", note: `${t.invited} приглашений · ${t.rejected} отказов` }),
-          Stat({ value: t.interviews, label: "собеседований", ...delta(t.interviews, t.prevInterviews, d.period) }),
+        Figures([
+          { value: t.collected, label: "найдено", icon: "search", ...delta(t.collected, t.prevCollected, d.period) },
+          { value: t.sent, label: "отправлено", icon: "send", ...delta(t.sent, t.prevSent, d.period) },
+          { value: t.rejected, label: many(t.rejected, "отказ", "отказа", "отказов"), icon: "minus", note: `${pct(t.rejected, t.sent)}% от отправленных` },
+          { value: t.invited, label: many(t.invited, "приглашение", "приглашения", "приглашений"), icon: "star", note: `${pct(t.invited, t.sent)}% от отправленных` },
+          { value: t.interviews, label: many(t.interviews, "собеседование", "собеседования", "собеседований"), icon: "calendar", ...delta(t.interviews, t.prevInterviews, d.period) },
         ]),
+        SectionHead(bars.week ? "Отклики по неделям" : "Отклики по дням", `${t.sent} за ${plural(d.period, "день", "дня", "дней")}`),
+        el("div", { className: "dash-bars" }, Bars(bars.items, {
+          from: bars.from, to: d.series.points.length ? dayLabel(d.to) : "",
+          legend: [{ label: "отправлено", color: "var(--bar)" }, { label: "ответили отказом", color: "var(--rej)" },
+            { label: "приглашение и собеседование", color: "var(--ok)" }],
+        })),
+        SectionHead("Подробности", Chips(AGGREGATORS, state.source, (s) => { state.source = s; void reload(); }, { label: "Сайт" })),
         el("div", { className: "cols" },
           Card({}, Caption(`Воронка за ${d.period} дней · ${sourceName}`),
             Funnel(funnelRows(d), { max: d.funnel[0]?.count, note: "% — от предыдущего шага; приглашение, собеседование и отказ — от отправленных" })),
-          Card({}, Caption(bars.week ? "Отклики по неделям" : "Отклики по дням"),
-            Bars(bars.items, {
-              from: bars.from, to: "сегодня",
-              legend: [{ label: "отправлено", color: "var(--bar)" }, { label: "ответили отказом", color: "var(--bad)" },
-                { label: "приглашение и собеседование", color: "var(--ok)" }],
-            }))),
-        el("div", { className: "cols wide-left" },
-          Card({}, Caption(`По поискам · ${sourceName}`),
+          Card({}, Caption("Почему отсеяно"),
+            d.reasons.length ? RankList(d.reasons.map((r) => [r.reason, r.count])) : EmptyState("Отсеянных за период нет."))),
+        Card({}, Caption(`По поискам · ${sourceName}`),
             searchRows.length
               ? StackTable([{ title: "Поиск" }, { title: "Собрано", num: true }, { title: "Отправлено", num: true }, { title: "Ответили", num: true },
                 { title: "Приглашения", num: true }, { title: "Собеседования", num: true }, { title: "Конверсия", num: true }], searchRows)
               : EmptyState("За период ничего не собрано."),
             el("p", { className: "muted small", style: "margin:8px 0 0", textContent: `Поисков включено: ${searchList.filter((s) => s.enabled).length} из ${searchList.length}` })),
-          Card({}, Caption("Почему отсеяно"),
-            d.reasons.length ? RankList(d.reasons.map((r) => [r.reason, r.count])) : EmptyState("Отсеянных за период нет."))),
         CompetitionCard(d),
+        Meta([synced, lastCollect, d.llm.limit ? `LLM сегодня ${d.llm.requests} из ${d.llm.limit}` : null]),
         Note("Ответы работодателей — на момент последней синхронизации чатов в расширении: время — по последнему новому сообщению."),
         sys ? SystemBlock(sys) : null)));
   }

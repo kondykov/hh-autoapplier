@@ -3,19 +3,71 @@ import { api, del, put } from "../api/http";
 import type { Search } from "../api/types";
 import { lines, SOURCES } from "../format";
 import { act, app, readOnly, scoped } from "../state";
-import { Button, Checks, Confirm, el, Field, Form, FormGrid, PageHead, Toolbar, type Child } from "@hh-autoapplier/ui";
+import { Button, Checks, Confirm, el, EmptyState, Field, Form, FormGrid, nodes, PageHead, Switch, Toolbar, type Child } from "@hh-autoapplier/ui";
 
 export async function searches(): Promise<Child> {
-  const items = await api<Search[]>(scoped("/api/searches"));
-  const list = items.map((s) => searchForm(s));
-  if (!readOnly()) list.push(searchForm(null));
+  let items = await api<Search[]>(scoped("/api/searches"));
+  const editable = !readOnly();
+  // Что правится: id поиска, "new" — новый, null — ничего
+  let edited: Search["id"] | "new" | null = items.length || !editable ? null : "new";
+  const rows = el("div", { className: "search-list" });
+  const side = el("div", { className: "search-edit" });
+  const root = el("div", { className: "searches" }, rows, side);
+  const summary = el("span", { className: "muted" });
+
+  const edit = (id: typeof edited) => {
+    edited = id;
+    draw();
+    if (id !== null) {
+      side.querySelector<HTMLElement>("input:not([type=checkbox])")?.focus({ preventScroll: true });
+      if (window.matchMedia?.("(max-width: 1100px)").matches) side.scrollIntoView?.({ block: "start" });
+    }
+  };
+  const row = (s: Search) => el("section", { className: s.enabled ? "" : "off", "aria-label": s.name, "aria-current": s.id === edited ? "true" : undefined },
+    el("div", { className: "search-top" }, el("h3", { textContent: s.name }),
+      Switch(s.enabled, { label: `Поиск «${s.name}» включён`, disabled: !editable, onChange: async (enabled) => {
+        const saved = await act(() => put<Search>("/api/searches", { ...s, enabled }), `Поиск «${s.name}» ${enabled ? "включён" : "выключен"}`);
+        if (!saved) return false;
+        items = items.map((x) => (x.id === s.id ? { ...x, enabled } : x));
+        draw();
+      } })),
+    el("p", {}, sentence(s)),
+    Button(editable ? "Изменить" : "Посмотреть", { size: "sm", icon: editable ? "pencil" : undefined, onClick: () => edit(s.id) }));
+  function draw() {
+    summary.textContent = items.length ? `Включены ${items.filter((s) => s.enabled).length} из ${items.length}` : "";
+    rows.replaceChildren(...nodes(items.length ? items.map(row) : EmptyState("Поисков пока нет: добавьте первый, и сервер начнёт собирать вакансии.", { icon: "search" })));
+    const current = edited === "new" ? null : items.find((s) => s.id === edited);
+    root.classList.toggle("editing", edited !== null);
+    side.replaceChildren(...nodes(edited === null ? null : searchForm(current ?? null, () => edit(null))));
+  }
+  draw();
   return [
-    PageHead("Поиски", "Сервер собирает вакансии по включённым поискам раз в час и отбирает по правилам; остальное оценивает LLM."),
-    list,
+    PageHead("Поиски", "Сервер собирает вакансии по включённым поискам раз в час и отбирает по правилам; остальное оценивает LLM.",
+      el("div", { className: "vac-tools" }, summary, editable ? Button("Новый поиск", { icon: "plus", onClick: () => edit("new") }) : null)),
+    root,
   ];
 }
 
-function searchForm(s: Search | null): HTMLFormElement {
+// Самые частые регионы hh.ru; остальные — номером, как в поле «Регион»
+const AREAS: Record<string, string> = { 113: "вся Россия", 1: "Москва", 2: "Санкт-Петербург", 88: "Казань", 4: "Новосибирск", 3: "Екатеринбург" };
+const joined = (list: string[], last: string) => (list.length > 1 ? `${list.slice(0, -1).join(", ")} ${last} ${list.at(-1)}` : list[0] ?? "");
+
+// Поиск одной фразой: «Ищу C# OR .NET, регион Москва, от 200 000 ₽, удалённо или гибрид, на hh.ru. Не нужны: 1С»
+export function sentence(s: Search): Child[] {
+  const r = s.rules ?? {};
+  const b = (text: string) => el("b", { textContent: text });
+  const area = s.area?.trim();
+  return [
+    "Ищу ", b(s.query),
+    area ? [", ", b(area in AREAS ? AREAS[area] : `регион ${area}`)] : ", регион любой",
+    r.minSalaryRub ? [", от ", b(`${r.minSalaryRub.toLocaleString("ru-RU")} ₽`)] : null,
+    r.allowedFormats?.length ? [", ", b(joined(r.allowedFormats.map((x) => x.toLowerCase()), "или"))] : null,
+    ", на ", b(joined((s.sources ?? ["hh"]).map((key) => SOURCES[key]?.name ?? key), "и")), ". ",
+    r.excludeKeywords?.length ? ["Не нужны: ", b(r.excludeKeywords.join(", ")), "."] : null,
+  ];
+}
+
+function searchForm(s: Search | null, close: () => void): HTMLFormElement {
   const r = s?.rules ?? {};
   const inputs = {
     name: el("input", { value: s?.name ?? "", required: true }),
@@ -65,5 +117,5 @@ function searchForm(s: Search | null): HTMLFormElement {
     Field("Нужные слова", inputs.includeKeywords), Field("Исключить слова", inputs.excludeKeywords), Field("Слова уровня (в названии)", inputs.levelKeywords),
     Field("Форматы работы", inputs.allowedFormats), Field("Зарплата от, ₽", inputs.minSalaryRub), Field("Откликов не больше", inputs.maxResponses), Field("Мин. балл", inputs.minScore),
     Checks("Дополнительно", [["Только с зарплатой", inputs.requireSalary], ["Пропускать с тестом", inputs.skipWithTest], ["Без ручной проверки", inputs.skipReview]])),
-  readOnly() ? null : Toolbar([save, remove], { after: true }));
+  readOnly() ? Toolbar([Button("Закрыть", { onClick: close })], { after: true }) : Toolbar([save, Button("Отменить", { onClick: close }), remove], { after: true }));
 }

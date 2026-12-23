@@ -73,7 +73,7 @@ describe("funnelRows", () => {
     expect(rows.map((r) => [r.label, r.value, r.base])).toEqual([
       ["Собрано", 10, null], ["Оценено LLM", 8, 10], ["В очередь", 5, 8], ["Отправлено", 4, 5],
       ["Приглашение", 2, 4], ["Собеседование", 1, 2], ["Отказ", 1, 4]]);
-    expect(rows.at(-1)?.color).toBe("var(--bad)");
+    expect(rows.at(-1)?.color).toBe("var(--rej)");
   });
 });
 
@@ -82,7 +82,7 @@ describe("seriesBars", () => {
     const bars = seriesBars(dashboard);
     expect(bars.week).toBe(false);
     expect(bars.items.map((i) => i.total)).toEqual([3, 2]);
-    expect(bars.items[1].parts).toEqual([{ value: 1, tone: "ok" }, { value: 1, tone: "bad" }]);
+    expect(bars.items[1].parts).toEqual([{ value: 1, tone: "ok" }, { value: 1, tone: "rej" }]);
     expect(bars.items[1].title).toContain("собеседований 1");
     expect(bars.from).toBe("16 нояб.");
   });

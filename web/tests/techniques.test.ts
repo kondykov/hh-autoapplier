@@ -27,7 +27,7 @@ describe("адрес «Вакансий»", () => {
   it.each([
     ["status=Queued", "queued", ""],
     ["status=Rejected", "rejected", ""],
-    ["status=Failed", "all", "Failed"],
+    ["status=Failed", "failed", ""],
     ["status=Нечто", "queued", ""],
     ["view=нет", "queued", ""],
   ])("старая ссылка %s → вид %s", (q, view, status) => {

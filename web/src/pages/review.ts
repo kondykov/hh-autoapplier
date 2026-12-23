@@ -7,12 +7,12 @@ import type { WatchView } from "../live-refresh";
 import { companyLink } from "./organizations";
 import { path, type Route } from "../router";
 import { act, app, readOnly, scoped, setStatus } from "../state";
-import { ActionGroups, Actions, Button, Callout, Card, CardTop, Disclosure, el, Facts, Field, KeyHints, Meta, nodes, PageHead, Pill, Pre, Result, safeUrl, type Child } from "@hh-autoapplier/ui";
+import { Actions, Button, Callout, Card, CardTop, Disclosure, el, Facts, Icon, KeyHints, Meta, nodes, PageHead, Paper, Pill, Pre, Progress, Result, safeUrl, type Child } from "@hh-autoapplier/ui";
 import { answerField } from "./answer-field";
 import { liveField } from "./live-vacancy-list";
 import { bindReviewKeys, REVIEW_KEY_HINTS } from "./review-keys";
 import { letterRequestLine, letterRequestsBlock, rejectionsBlock, rejectionsPill, vacancyPath } from "./vacancies";
-import { vacancySplit } from "./vacancy-split";
+import { rejectionsText, vacancySplit } from "./vacancy-split";
 
 export async function review(route: Route, watch: WatchView): Promise<Child> {
   const endpoint = scoped("/api/vacancies?status=Review&take=200");
@@ -20,7 +20,16 @@ export async function review(route: Route, watch: WatchView): Promise<Child> {
     (await api<Vacancy[]>(endpoint, { signal, cache: "no-store" })).sort((a, b) => b.score - a.score);
   const items = await load();
   const split = vacancySplit({ id: route.query.get("id") ?? undefined, link: (id) => path("review", { id }), card: (v) => reviewCard(v, next), score: (v) => v.score,
-    lead: (v) => v.questions?.length ? "анкета" : null, empty: "На проверке ничего нет.", keepDecided: true });
+    note: (v) => {
+      const why = rejectionsText(v) ?? (v.questions?.length ? "анкета" : v.statusReason ?? v.llmReason);
+      return why ? { text: why, tone: "warn", icon: "alert" } : { text: "без замечаний", icon: "check" };
+    },
+    head: (cards) => {
+      const done = cards.filter((card) => card.classList.contains("decided")).length;
+      return cards.length ? [el("div", { className: "queue-head" }, el("h3", { textContent: "Очередь" }), el("span", { textContent: `осталось ${cards.length - done}` })), Progress(done, cards.length)] : null;
+    },
+    empty: "Все письма разобраны. Новые появятся, когда робот найдёт подходящие вакансии.", keepDecided: true });
+  split.node.classList.add("letters");
   // К следующей нерешённой; фокус — на её карточку, чтобы клавиши и чтение с экрана продолжили с неё
   const open = (id: string | undefined) => {
     if (!id) return;
@@ -29,9 +38,9 @@ export async function review(route: Route, watch: WatchView): Promise<Child> {
   };
   const next: NextReview = { has: (id) => split.nextOpen(id) !== undefined, open: (id) => open(split.nextOpen(id)) };
   const summary = (count: number) =>
-    `Вакансии, в которых LLM сомневается, и анкеты с ответами LLM: ${count}. Письмо и текстовые ответы можно поправить перед одобрением.`;
+    count ? `Ждут решения: ${count}. Письмо и ответы анкеты можно поправить прямо здесь.` : "Сейчас ничего не ждёт решения.";
   const hints = readOnly() ? undefined : KeyHints(REVIEW_KEY_HINTS, { label: "Клавиши проверки" });
-  const head = nodes(PageHead("Проверка", summary(items.length), hints));
+  const head = nodes(PageHead("Письма", summary(items.length), hints));
   const subtitle = head[0] instanceof HTMLElement && hints
     ? head[0].querySelector(".muted")
     : head[1] instanceof HTMLElement ? head[1] : null;
@@ -125,39 +134,42 @@ function reviewCard(v: Vacancy, next: NextReview): HTMLElement {
 
   // Письмо уходит, только если его поправили: иначе остаётся письмо LLM с её моделью.
   // Ответы анкеты — все по порядку вопросов, если поправлен хоть один; вариант не из списка или пустой выбор сервер отклонит (409)
-  const approve = Button("Одобрить", { kind: "ok", onClick: () => {
+  const approve = Button("Одобрить", { kind: "primary", icon: "check", keys: "A", onClick: () => {
     const text = letter.value.trim();
     const edited = answerFields.some((f, i) => f && !sameAnswer(f.value(), questions[i]));
     const answers = edited ? questions.map((q, i) => answerFields[i]?.value() ?? q.answer) : null;
     void decide({ approve: true, coverLetter: text && text !== (v.coverLetter ?? "").trim() ? text : null, answers }, isManual(v) ? "одобрено, ждёт вашего отклика" : "одобрено, в очереди");
   } });
-  const decline = Button("Отклонить", { kind: "danger", onClick: () => { void decide({ approve: false, reason: reason.value.trim() || null }, "отклонено"); } });
+  const decline = Button("Отклонить", { icon: "x", keys: "X", onClick: () => { void decide({ approve: false, reason: reason.value.trim() || null }, "отклонено"); } });
 
   approve.dataset.key = "approve";
   decline.dataset.key = "decline";
   const onSite = responses(v);
   // tabIndex -1 — фокус на карточку переходит клавишами J/K и после решения
-  const node = Card({ as: "article", tabIndex: -1,
+  const node = Card({ as: "article", tabIndex: -1, className: "letter-card",
     head: CardTop({ score: v.score, sub: [v.company, vacancyRegions(v)].filter(Boolean).join(" · "), aside: salary(v) ?? "зарплата не указана",
       title: el("h2", {}, el("a", { href: safeUrl(v.url), target: "_blank", rel: "noopener", textContent: v.title, title: "Открыть вакансию" })),
       pills: [sourcePill(v), rejectionsPill(v), v.hasTest ? Pill("есть тест") : null] }) },
-  Facts([["Формат", v.workFormat], ["Опыт", v.workExperience], onSite && ["Откликов", onSite.text, onSite.title], ["Резюме", v.resumeProfile], ["Поиск", v.searchName], ["Стек", v.stack?.join(", ")]]),
-  companyLink(v.company),
-  Callout(v.statusReason ?? v.llmReason ?? "LLM сомневается"),
-  rejectionsBlock(v),
-  Disclosure("Описание вакансии", Pre(v.description || "описания нет", { scroll: true })),
-  questions.length ? Disclosure(`Анкета (${questions.length})`,
-    questions.map((q, i) => {
-      const f = answerFields[i];
-      return f
-        ? el("div", { className: "reason" }, f.label, q.remembered ? Meta("Из сохранённых: вы уже одобряли этот ответ") : null, f.node)
-        : el("div", { className: "reason" }, el("b", { textContent: q.question }), el("br"), q.answer.length ? q.answer.join("; ") : "ответа нет");
-    }), { open: answered }) : null,
-  v.letterRequestsState === "Failed" ? letterRequestsBlock(v) : null,
-  requestRows.length ? Disclosure(`Просьбы к письму (${requestRows.length})`, [requestRows, refresh ? Actions([refresh]) : null], { open: true }) : null,
-  Field(v.coverLetterModel ? `Письмо (${v.coverLetterModel === "manual" ? "ваше" : v.coverLetterModel})` : "Письмо", letter, { stacked: true }),
-  // «Отклонить» — рядом со своей причиной, отдельно от «Одобрить»
-  readOnly() ? null : ActionGroups([approve], [reason, decline]));
+  el("div", { className: "letter-main" },
+    Callout(v.statusReason ?? v.llmReason ?? "LLM сомневается"),
+    v.letterRequestsState === "Failed" ? letterRequestsBlock(v) : null,
+    requestRows.length ? Disclosure(`Просьбы к письму (${requestRows.length})`, [requestRows, refresh ? Actions([refresh]) : null], { open: true }) : null,
+    Paper([Icon("pencil"), el("label", { for: letter.id, textContent: readOnly() ? "Письмо" : "Письмо: текст можно править прямо здесь" })],
+      v.coverLetterModel ? (v.coverLetterModel === "manual" ? "ваше" : v.coverLetterModel) : null, letter),
+    questions.length ? Disclosure(`Анкета (${questions.length})`,
+      questions.map((q, i) => {
+        const f = answerFields[i];
+        return f
+          ? el("div", { className: "reason" }, f.label, q.remembered ? Meta("Из сохранённых: вы уже одобряли этот ответ") : null, f.node)
+          : el("div", { className: "reason" }, el("b", { textContent: q.question }), el("br"), q.answer.length ? q.answer.join("; ") : "ответа нет");
+      }), { open: answered }) : null,
+    // Причина — отдельной строкой: на телефоне кнопки закреплены внизу экрана без неё
+    readOnly() ? null : [reason, el("div", { className: "decide" }, decline, approve)]),
+  el("div", { className: "letter-side" },
+    Facts([["Формат", v.workFormat], ["Опыт", v.workExperience], onSite && ["Откликов", onSite.text, onSite.title], ["Резюме", v.resumeProfile], ["Поиск", v.searchName], ["Стек", v.stack?.join(", ")]]),
+    companyLink(v.company),
+    rejectionsBlock(v),
+    Disclosure("Описание вакансии", Pre(v.description || "описания нет"), { open: !window.matchMedia?.("(max-width: 720px)").matches })));
   node.dataset.liveVacancy = v.id;
   return node;
 }

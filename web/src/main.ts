@@ -56,7 +56,9 @@ function buildNav(route: RouteName) {
   const visible = visibleSections(session.me?.role === "Admin");
   const item = (s: Section): NavItem => ({ href: path(s.route), label: s.title, icon: s.icon, active: s.route === route,
     count: s.count ? counts[s.count] : 0, alert: alerts[s.route] });
-  nav.replaceChildren(Tabs(visible.map(item)));
+  const second = Tabs(visible.filter((s) => s.second).map(item), { label: "Другие разделы" });
+  second.classList.add("second");
+  nav.replaceChildren(Tabs(visible.filter((s) => !s.second).map(item)), second);
   // Узкий компьютер: ряд разделов прокручивается — активный держим в виду
   revealTab(nav);
   const rest = visible.filter((s) => !s.tab);

@@ -34,7 +34,7 @@ it("показывает готовое письмо, модель и ответ
   expect(before.value).toBe("");
   expect(await refresh(new AbortController().signal)).toBe(true);
   expect(document.querySelector<HTMLTextAreaElement>("#letter-42")!.value).toBe("Готовое письмо");
-  expect(document.querySelector('label[for="letter-42"]')?.textContent).toBe("Письмо (Gemini)");
+  expect(document.querySelector('label[for="letter-42"]')?.closest(".paper-note")?.textContent).toContain("Gemini");
   expect(document.querySelector<HTMLTextAreaElement>("#answer-42-0")!.value).toBe("Три года");
 });
 
@@ -48,7 +48,9 @@ it("сохраняет черновик, ответ, раскрытие и фо�
   letter.focus();
   letter.setSelectionRange(1, 4);
   document.querySelector<HTMLTextAreaElement>("#answer-42-0")!.value = "Мой ответ";
-  document.querySelectorAll<HTMLDetailsElement>("article details")[1].open = false;
+  const description = () => [...document.querySelectorAll<HTMLDetailsElement>("article details")].find((d) => d.textContent!.startsWith("Описание"))!;
+  expect(description().open).toBe(true);
+  description().open = false;
 
   await refresh(new AbortController().signal);
   const current = document.querySelector<HTMLTextAreaElement>("#letter-42")!;
@@ -56,7 +58,7 @@ it("сохраняет черновик, ответ, раскрытие и фо�
   expect(document.activeElement).toBe(current);
   expect([current.selectionStart, current.selectionEnd]).toEqual([1, 4]);
   expect(document.querySelector<HTMLTextAreaElement>("#answer-42-0")!.value).toBe("Мой ответ");
-  expect(document.querySelectorAll<HTMLDetailsElement>("article details")[1].open).toBe(false);
+  expect(description().open).toBe(false);
   expect(document.body.textContent).toContain("Письмо с сервера");
   const useServer = [...document.querySelectorAll("button")].find((button) => button.textContent === "Подставить версию с сервера")!;
   useServer.click();
@@ -92,13 +94,13 @@ it("отражает уход с проверки и сохраняет несо
   const refresh = await mountReview(vi.fn().mockResolvedValueOnce(json([vacancy])).mockResolvedValueOnce(json([])));
   document.querySelector<HTMLTextAreaElement>("#letter-42")!.value = "Черновик";
   expect(await refresh(new AbortController().signal)).toBe(true);
-  expect(document.body.textContent).toContain("ответами LLM: 0");
+  expect(document.body.textContent).toContain("Сейчас ничего не ждёт решения");
   expect(document.body.textContent).toContain("Карточка вышла из этого списка");
   expect(document.querySelector<HTMLTextAreaElement>("#letter-42")!.value).toBe("Черновик");
   expect(document.querySelector<HTMLButtonElement>('[data-key="approve"]')!.disabled).toBe(true);
   [...document.querySelectorAll("button")].find((button) => button.textContent === "Закрыть карточку")!.click();
   expect(document.querySelector("article")).toBeNull();
-  expect(document.body.textContent).toContain("На проверке ничего нет");
+  expect(document.body.textContent).toContain("Все письма разобраны");
 });
 
 it("запаздывающий ответ опроса не возвращает кнопки уже одобренной карточке", async () => {
@@ -122,7 +124,7 @@ it("запаздывающий ответ опроса не возвращает
 
 it("держит фильтры и страницу, показывая изменение статуса вакансии", async () => {
   const fetchMock = vi.fn().mockResolvedValueOnce(json([])).mockResolvedValueOnce(json([vacancy]))
-    .mockResolvedValueOnce(json({ providers: [] })).mockResolvedValueOnce(json([{ ...vacancy, status: "Applied" }]));
+    .mockResolvedValueOnce(json({ providers: [] })).mockResolvedValueOnce(json({})).mockResolvedValueOnce(json({})).mockResolvedValueOnce(json([{ ...vacancy, status: "Applied" }]));
   vi.stubGlobal("fetch", fetchMock);
   let refresh!: RefreshView;
   const content = await vacancies(parseRoute("/vacancies", "?view=all&search=dotnet&skip=50"), (update) => { refresh = update; });
@@ -131,9 +133,9 @@ it("держит фильтры и страницу, показывая изме
   await refresh(new AbortController().signal);
   expect(document.querySelector(".views")).toBe(tabs);
   expect(document.querySelector("article")?.textContent).toContain("отклик отправлен");
-  expect(fetchMock.mock.calls[3][0]).toBe(fetchMock.mock.calls[1][0]);
-  expect(fetchMock.mock.calls[3][0]).toContain("skip=50");
-  expect(fetchMock.mock.calls[3][0]).toContain("search=dotnet");
+  expect(fetchMock.mock.calls[5][0]).toBe(fetchMock.mock.calls[1][0]);
+  expect(fetchMock.mock.calls[5][0]).toContain("skip=50");
+  expect(fetchMock.mock.calls[5][0]).toContain("search=dotnet");
 });
 
 it("отклоняет пришедший после смены пользователя ответ и читает обновления в новой области", async () => {

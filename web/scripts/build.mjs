@@ -27,7 +27,7 @@ const result = await build({
   assetNames: "[name].[hash]",
   // Абсолютные адреса: страница открывается на любом пути (/vacancies, /kit/frame)
   publicPath: "/",
-  loader: { ".svg": "file" },
+  loader: { ".svg": "file", ".woff2": "file" },
   bundle: true,
   format: "esm",
   target: "es2022",
