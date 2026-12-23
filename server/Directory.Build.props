@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <!-- Версия backend, своя, не связана с версией расширения. Как поднимать — AGENTS.md, «Версии» -->
-    <Version>0.12.0</Version>
+    <Version>0.13.0</Version>
   </PropertyGroup>
 
 </Project>
