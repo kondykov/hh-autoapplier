@@ -1,0 +1,68 @@
+// Одноразовая проверка промптов: dotnet run -- input.json report.md [id,id]. Базу и LLM берёт из окружения (ConnectionStrings__Default, Llm__*)
+using System.Text; using System.Text.Json;
+using HhAutoApplier.Application; using HhAutoApplier.Application.Commands.Llm;
+using HhAutoApplier.Domain.Applications; using HhAutoApplier.Domain.Candidates; using HhAutoApplier.Domain.Resumes; using HhAutoApplier.Domain.Searches;
+using HhAutoApplier.Domain.Services; using HhAutoApplier.Domain.Vacancies;
+using HhAutoApplier.Infrastructure; using HhAutoApplier.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore; using Microsoft.Extensions.Hosting;
+var input = JsonDocument.Parse(File.ReadAllText(args[0])).RootElement;
+var only = args.Length > 2 ? args[2].Split(',') : null;
+string? S(JsonElement e, string n) => e.TryGetProperty(n, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+string[] L(JsonElement e, string n) => e.TryGetProperty(n, out var v) && v.ValueKind == JsonValueKind.Array ? v.EnumerateArray().Select(x => x.GetString()!).ToArray() : [];
+var b = WebApplication.CreateBuilder();
+b.Services.AddHttpContextAccessor(); b.Services.AddAuthentication(); b.Services.AddDataProtection(); b.Services.AddApplication(); b.Services.AddInfrastructure(b.Configuration);
+foreach (var d in b.Services.Where(d => d.ServiceType == typeof(IHostedService)).ToList()) b.Services.Remove(d);
+var app = b.Build();
+var now = DateTimeOffset.UtcNow;
+using (var s = app.Services.CreateScope())
+{
+    var db = s.ServiceProvider.GetRequiredService<AppDbContext>();
+    if (db.Database.GetDbConnection() is not { DataSource: var host, Database: "probe" } || !(host.Contains("probe-db") || host.Contains("127.0.0.1"))) throw new InvalidOperationException("Только одноразовая база probe");
+    await db.Database.EnsureDeletedAsync(); await db.Database.MigrateAsync();
+    var user = new HhAutoApplier.Infrastructure.Identity.AppUser { UserName = "probe@test.local", Email = "probe@test.local", NormalizedUserName = "PROBE@TEST.LOCAL", NormalizedEmail = "PROBE@TEST.LOCAL" };
+    db.Users.Add(user); await db.SaveChangesAsync();
+    var resumes = input.GetProperty("resumes").EnumerateArray().Select(r => ResumeProfile.Create(S(r, "name")!, S(r, "match") ?? "x", L(r, "keywords"), S(r, "summary"), S(r, "template"), user.Id)).ToList();
+    db.Resumes.AddRange(resumes);
+    var p = input.GetProperty("profile"); var profile = CandidateProfile.Create(user.Id);
+    profile.Update(S(p, "general"), p.GetProperty("skills").EnumerateArray().Select(x => new SkillFact { Skill = S(x, "skill")!, Facts = S(x, "facts")! }));
+    db.CandidateProfiles.Add(profile); await db.SaveChangesAsync();
+    foreach (var v in input.GetProperty("vacancies").EnumerateArray().Where(v => only is null || only.Contains(S(v, "id"))))
+    {
+        var vac = Vacancy.Create(S(v, "id")!, S(v, "title")!, "https://hh.ru/vacancy/" + S(v, "id"), "probe", now);
+        vac.UpdateCard(S(v, "company"), null, null, null, null, now); vac.UpdateDetails(S(v, "title"), S(v, "description")!, L(v, "stack"));
+        var a = JobApplication.Create(vac, user.Id, now);
+        a.Evaluate(new VacancyEvaluator(), new FilterRules(), resumes, now, awaitLlm: true);
+        db.Vacancies.Add(vac); db.JobApplications.Add(a);
+    }
+    await db.SaveChangesAsync();
+}
+async Task<object> Run<H>(Func<H, Task<object>> f) where H : notnull { using var s = app.Services.CreateScope(); return await f(s.ServiceProvider.GetRequiredService<H>()); }
+for (var i = 0; i < 6; i++)
+{
+    Console.WriteLine(await Run<EvaluatePendingVacanciesCommandHandler>(async h => (await h.Handle(new EvaluatePendingVacanciesCommand { Limit = 20 })).Value));
+    Console.WriteLine(await Run<WriteCoverLettersCommandHandler>(async h => (await h.Handle(new WriteCoverLettersCommand { Limit = 20 })).Value));
+    Console.WriteLine(await Run<AnswerLetterRequestsCommandHandler>(async h => (await h.Handle(new AnswerLetterRequestsCommand { Limit = 20 })).Value));
+    using var s = app.Services.CreateScope(); var db = s.ServiceProvider.GetRequiredService<AppDbContext>();
+    // Остановил провайдер — ждём минуту: лимит Groq поминутный
+    var wait = await db.JobApplications.AnyAsync(a => a.Status == VacancyStatus.Pending || (a.CoverLetter == null && (a.Status == VacancyStatus.Queued || a.Status == VacancyStatus.Review)));
+    var stopped = await db.LlmCalls.AnyAsync(c => c.Model == "" && c.CreatedAt > DateTimeOffset.UtcNow.AddSeconds(-30));
+    if (!wait && !stopped) break;
+    await Task.Delay(65000);
+}
+{
+    using var s = app.Services.CreateScope(); var db = s.ServiceProvider.GetRequiredService<AppDbContext>(); var o = new StringBuilder();
+    var old = input.GetProperty("vacancies").EnumerateArray().ToDictionary(v => S(v, "id")!, v => S(v, "oldLetter"));
+    foreach (var a in await db.JobApplications.Include(a => a.Vacancy).ToListAsync())
+    {
+        o.AppendLine($"## {a.VacancyId} {a.Vacancy.Title} — {a.Vacancy.Company}\nСтатус {a.Status}: {a.StatusReason}\nПросьбы {a.LetterRequestsState}:");
+        foreach (var r in a.LetterRequests) o.AppendLine($"- {r.Type} закрыта={r.Closed} «{r.Text}»");
+        o.AppendLine($"\n### Было\n{old[a.VacancyId]}\n\n### Стало ({a.CoverLetterModel})\n{a.CoverLetter}\n\n### Вызовы");
+        foreach (var c in await db.LlmCalls.Where(c => c.VacancyId == a.VacancyId).OrderBy(c => c.Id).ToListAsync())
+        {
+            o.AppendLine($"- {c.Purpose} {c.Model} токены {c.PromptTokens}+{c.CompletionTokens} ошибка: {c.Error ?? "нет"}");
+            if (c.Purpose != "vacancy-evaluation") o.AppendLine($"  ответ: {c.Response?.Replace("\n", " / ")}");
+        }
+        o.AppendLine();
+    }
+    File.WriteAllText(args[1], o.ToString());
+}
