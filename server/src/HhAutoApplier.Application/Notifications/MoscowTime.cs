@@ -7,4 +7,7 @@ public static class MoscowTime
     private static readonly TimeSpan Offset = TimeSpan.FromHours(3);
 
     public static string Format(DateTimeOffset time) => $"{time.ToOffset(Offset):HH:mm} МСК";
+
+    // Время суток — для тихих часов (#240)
+    public static TimeOnly TimeOfDay(DateTimeOffset time) => TimeOnly.FromDateTime(time.ToOffset(Offset).DateTime);
 }

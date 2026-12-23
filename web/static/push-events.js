@@ -1,5 +1,6 @@
 // Подключается из общего service worker. Push открывает только известные разделы приложения.
-const pushPaths = new Set(["/review", "/dialogs", "/dialogs?tab=external", "/vacancies?status=Queued"]);
+const pushPaths = new Set(["/review", "/dialogs", "/dialogs?tab=external", "/vacancies?status=Queued",
+  "/vacancies?status=Skipped", "/llm", "/system"]);
 
 self.addEventListener("push", event => {
   let payload;
@@ -8,7 +9,7 @@ self.addEventListener("push", event => {
     return;
   // Значок приложения и монохромный badge (#159): без них Android и Windows показывают значок браузера
   event.waitUntil(self.registration.showNotification(payload.title, {
-    body: payload.body, tag: payload.tag, data: { path: payload.path },
+    body: payload.body, silent: payload.silent === true, tag: payload.tag, data: { path: payload.path },
     icon: "/pwa/app-192.png", badge: "/pwa/badge-96.png", lang: "ru", timestamp: Date.now(),
   }));
 });

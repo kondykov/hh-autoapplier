@@ -552,6 +552,22 @@ namespace HhAutoApplier.Infrastructure.Persistence.Migrations
                     b.ToTable("Notifications");
                 });
 
+            modelBuilder.Entity("HhAutoApplier.Domain.Notifications.NotificationSettings", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<TimeOnly?>("QuietFrom")
+                        .HasColumnType("time without time zone");
+
+                    b.Property<TimeOnly?>("QuietTo")
+                        .HasColumnType("time without time zone");
+
+                    b.HasKey("UserId");
+
+                    b.ToTable("NotificationSettings", (string)null);
+                });
+
             modelBuilder.Entity("HhAutoApplier.Domain.Notifications.WebPushDelivery", b =>
                 {
                     b.Property<long>("NotificationId")
@@ -1450,6 +1466,45 @@ namespace HhAutoApplier.Infrastructure.Persistence.Migrations
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("HhAutoApplier.Domain.Notifications.NotificationSettings", b =>
+                {
+                    b.HasOne("HhAutoApplier.Infrastructure.Identity.AppUser", null)
+                        .WithOne()
+                        .HasForeignKey("HhAutoApplier.Domain.Notifications.NotificationSettings", "UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.OwnsMany("HhAutoApplier.Domain.Notifications.NotificationRule", "Rules", b1 =>
+                        {
+                            b1.Property<Guid>("NotificationSettingsUserId");
+
+                            b1.Property<int>("__synthesizedOrdinal")
+                                .ValueGeneratedOnAdd();
+
+                            b1.Property<string>("Kind")
+                                .IsRequired();
+
+                            b1.Property<string>("Push")
+                                .IsRequired();
+
+                            b1.Property<string>("Telegram")
+                                .IsRequired();
+
+                            b1.HasKey("NotificationSettingsUserId", "__synthesizedOrdinal");
+
+                            b1.ToTable("NotificationSettings");
+
+                            b1
+                                .ToJson("Rules")
+                                .HasColumnType("jsonb");
+
+                            b1.WithOwner()
+                                .HasForeignKey("NotificationSettingsUserId");
+                        });
+
+                    b.Navigation("Rules");
                 });
 
             modelBuilder.Entity("HhAutoApplier.Domain.Notifications.WebPushDelivery", b =>

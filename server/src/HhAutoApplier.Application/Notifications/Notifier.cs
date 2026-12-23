@@ -12,12 +12,19 @@ namespace HhAutoApplier.Application.Notifications;
 public class Notifier(IAppDbContext db, IUserService users, ITelegramBot bot,
     IOptions<WebPushOptions> webPush, TimeProvider clock, ILogger<Notifier> logger)
 {
-    public IQueryable<Guid> Recipients(NotificationKind kind)
+    // Кому событие есть куда прислать: канал подключён и не отключён для этого вида в настройках (#240)
+    public async Task<List<Guid>> RecipientsAsync(NotificationKind kind, CancellationToken ct = default)
     {
-        var telegram = db.TelegramChats.Where(chat => bot.IsConfigured && chat.ChatId != null).Select(chat => chat.UserId);
-        return webPush.Value.Configured && WebPushContent.For(kind) is not null
-            ? telegram.Union(db.WebPushSubscriptions.Select(subscription => subscription.UserId))
-            : telegram;
+        var telegram = bot.IsConfigured
+            ? await db.TelegramChats.Where(chat => chat.ChatId != null).Select(chat => chat.UserId).ToListAsync(ct)
+            : [];
+        var push = webPush.Value.Configured && WebPushContent.For(kind) is not null
+            ? await db.WebPushSubscriptions.Select(subscription => subscription.UserId).Distinct().ToListAsync(ct)
+            : [];
+        var settings = await db.NotificationSettings.AsNoTracking().ToDictionaryAsync(s => s.UserId, ct);
+        NotificationSettings Of(Guid id) => settings.GetValueOrDefault(id) ?? NotificationSettings.Create(id);
+        return [.. telegram.Where(id => Of(id).Telegram(kind) != NotificationMode.Off)
+            .Union(push.Where(id => Of(id).Push(kind) != NotificationMode.Off))];
     }
 
     // Возвращает, записано ли уведомление
@@ -26,8 +33,10 @@ public class Notifier(IAppDbContext db, IUserService users, ITelegramBot bot,
         if (userId is not { } id)
             return false;
 
-        var telegram = bot.IsConfigured && await db.TelegramChats.AnyAsync(c => c.UserId == id && c.ChatId != null, ct);
-        var push = webPush.Value.Configured && WebPushContent.For(kind) is not null;
+        var settings = await db.NotificationSettings.AsNoTracking().FirstOrDefaultAsync(s => s.UserId == id, ct) ?? NotificationSettings.Create(id);
+        var linked = bot.IsConfigured && await db.TelegramChats.AnyAsync(c => c.UserId == id && c.ChatId != null, ct);
+        var telegram = linked && settings.Telegram(kind) != NotificationMode.Off;
+        var push = webPush.Value.Configured && WebPushContent.For(kind) is not null && settings.Push(kind) != NotificationMode.Off;
         if (!telegram && !push)
             return false;
 
@@ -49,7 +58,7 @@ public class Notifier(IAppDbContext db, IUserService users, ITelegramBot bot,
 
             var notification = Notification.Create(id, kind, key, text, createdAt, vacancyId);
             if (!telegram)
-                notification.Cancel(Notification.NoTelegram);
+                notification.Cancel(linked ? Notification.TelegramOff : Notification.NoTelegram);
             notification.AddWebPushDeliveries(subscriptionIds);
             db.Notifications.Add(notification);
             try
@@ -74,10 +83,10 @@ public class Notifier(IAppDbContext db, IUserService users, ITelegramBot bot,
         }
     }
 
-    // Сбои сервера — администраторам (незаблокированным, с привязанным чатом)
+    // Сбои сервера — администраторам (незаблокированным, с доступным каналом)
     public async Task NotifyAdminsAsync(NotificationKind kind, string key, string text, CancellationToken ct = default)
     {
-        if (!bot.IsConfigured)
+        if (!bot.IsConfigured && !webPush.Value.Configured)
             return;
 
         foreach (var admin in (await users.GetAllAsync(ct)).Where(u => u.Role == Roles.Admin && !u.Blocked))

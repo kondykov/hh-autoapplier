@@ -20,6 +20,8 @@ public class ResumeWaitingNotificationsCommandHandler(IAppDbContext db, TimeProv
         if (waiting.Count == 0)
             return new ResumeWaitingNotificationsResult(0, 0, 0);
 
+        var userIds = waiting.Select(n => n.UserId).Distinct().ToList();
+        var settings = await db.NotificationSettings.AsNoTracking().Where(s => userIds.Contains(s.UserId)).ToDictionaryAsync(s => s.UserId, ct);
         var now = clock.GetUtcNow();
         int resumed = 0, digested = 0, expired = 0;
         var digests = new Dictionary<Guid, List<Notification>>();
@@ -30,6 +32,9 @@ public class ResumeWaitingNotificationsCommandHandler(IAppDbContext db, TimeProv
                 notification.Resume(now);
                 expired++;
             }
+            // Пока связи не было, этот вид отключили в настройках (#240)
+            else if (settings.GetValueOrDefault(notification.UserId)?.Telegram(notification.Kind) == NotificationMode.Off)
+                notification.Cancel(Notification.TelegramOff);
             else if (BotTexts.Delivery(notification.Kind) == NotificationDelivery.Digest)
             {
                 if (!digests.TryGetValue(notification.UserId, out var lines))

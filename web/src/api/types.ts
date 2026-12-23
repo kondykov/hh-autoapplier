@@ -207,6 +207,17 @@ export interface TelegramLink {
   link?: string | null;
 }
 
+export type NotificationMode = "Off" | "Silent" | "Sound";
+
+// Настройки уведомлений (#240); telegram и push — настроен ли канал на сервере, время — «ЧЧ:ММ» по Москве
+export interface NotificationSettings {
+  telegram: boolean;
+  push: boolean;
+  events: { kind: string; telegram: NotificationMode; push: NotificationMode }[];
+  quietFrom?: string | null;
+  quietTo?: string | null;
+}
+
 export interface CollectCounts {
   seen: number;
   added: number;
