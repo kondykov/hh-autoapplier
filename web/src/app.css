@@ -1,5 +1,11 @@
 /* Каркас веба (#46, #120): шапка, навигация, main, строка статуса и витрина /kit. Компоненты и токены — UI kit (packages/ui) */
 
+/* Место под полосу прокрутки занято всегда: иначе она появляется и пропадает вместе с высотой содержимого (другая вакансия,
+   раскрытый блок, соседний раздел), и вся страница сдвигается вбок. Правила здесь, а не в kit: в боковой панели расширения
+   прокручивается не документ, и у края осталась бы пустая полоса */
+html, .split-detail, .palette-list { scrollbar-gutter: stable; }
+.split-detail, .palette-list { scrollbar-width: thin; }
+
 header { position: sticky; top: 0; z-index: 20; background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(6px); border-bottom: 1px solid var(--border); }
 /* Шапка в одну строку (#128): логотип · разделы · поиск · аккаунт · тема. Разделы не переносятся — ряд прокручивается вбок */
 .top { margin: 0 auto; padding: 10px var(--sp-5); display: flex; flex-wrap: nowrap; gap: 12px; align-items: center; }
