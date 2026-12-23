@@ -1,6 +1,6 @@
 // Одноразовая проверка промптов: dotnet run -- input.json report.md [id,id]. Базу и LLM берёт из окружения (ConnectionStrings__Default, Llm__*)
 using System.Text; using System.Text.Json;
-using HhAutoApplier.Application; using HhAutoApplier.Application.Commands.Llm;
+using HhAutoApplier.Application; using HhAutoApplier.Application.Abstractions; using HhAutoApplier.Application.Commands.Llm;
 using HhAutoApplier.Domain.Applications; using HhAutoApplier.Domain.Candidates; using HhAutoApplier.Domain.Resumes; using HhAutoApplier.Domain.Searches;
 using HhAutoApplier.Domain.Services; using HhAutoApplier.Domain.Vacancies;
 using HhAutoApplier.Infrastructure; using HhAutoApplier.Infrastructure.Persistence;
@@ -12,6 +12,9 @@ string[] L(JsonElement e, string n) => e.TryGetProperty(n, out var v) && v.Value
 var b = WebApplication.CreateBuilder();
 b.Services.AddHttpContextAccessor(); b.Services.AddAuthentication(); b.Services.AddDataProtection(); b.Services.AddApplication(); b.Services.AddInfrastructure(b.Configuration);
 foreach (var d in b.Services.Where(d => d.ServiceType == typeof(IHostedService)).ToList()) b.Services.Remove(d);
+// Лимит Groq — 8000 токенов в минуту вместе с запасом на ответ: между запросами к нему пауза
+var real = b.Services.Last(d => d.ServiceType == typeof(ILlmClient)); b.Services.Remove(real);
+b.Services.AddSingleton<ILlmClient>(sp => new Paced(() => (ILlmClient)real.ImplementationFactory!(sp)));
 var app = b.Build();
 var now = DateTimeOffset.UtcNow;
 using (var s = app.Services.CreateScope())
@@ -65,4 +68,18 @@ for (var i = 0; i < 6; i++)
         o.AppendLine();
     }
     File.WriteAllText(args[1], o.ToString());
+}
+
+class Paced(Func<ILlmClient> real) : ILlmClient
+{
+    static readonly int Gap = int.Parse(Environment.GetEnvironmentVariable("PROBE_GAP") ?? "50");
+    DateTimeOffset _next = DateTimeOffset.MinValue;
+    public bool IsConfigured => real().IsConfigured;
+    public async Task<LlmResult> CompleteAsync(LlmRequest request, CancellationToken ct)
+    {
+        if (request.Purpose is "vacancy-evaluation" or "letter-requests") return await real().CompleteAsync(request, ct);
+        if (_next - DateTimeOffset.UtcNow is { Ticks: > 0 } wait) await Task.Delay(wait, ct);
+        try { return await real().CompleteAsync(request, ct); }
+        finally { _next = DateTimeOffset.UtcNow.AddSeconds(Gap); }
+    }
 }

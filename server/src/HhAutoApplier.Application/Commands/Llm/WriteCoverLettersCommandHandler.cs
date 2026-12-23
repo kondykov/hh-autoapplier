@@ -74,13 +74,13 @@ public class WriteCoverLettersCommandHandler(
 
             var resume = application.ResumeProfile is { } name ? resumes.GetValueOrDefault((application.UserId, name)) : null;
             var profile = profiles.FirstOrDefault(p => p.UserId == application.UserId);
-            var first = CoverLetterWriting.BuildRequest(application.Vacancy, resume, profile);
+            var first = CoverLetterWriting.BuildRequest(application.Vacancy, resume, profile, application.LetterRequests);
             var facts = CoverLetterWriting.Facts(application.Vacancy, resume, profile);
             var request = first;
             var done = false;
             string? rejected = null;
             var styled = 0;
-            (string Letter, string Model)? spare = null;
+            (string Letter, string Model, int Problems)? spare = null;
             for (var attempt = 1; attempt <= MaxAttempts && !done; attempt++)
             {
                 if (!usage.TryTake(application.UserId))
@@ -112,6 +112,8 @@ public class WriteCoverLettersCommandHandler(
                     break;
                 }
 
+                letter = LetterStyle.Polish(letter);
+
                 // Письмо сверяется только с фактами о кандидате: ни текст вакансии, ни неверное письмо в повторном запросе фактами не считаются
                 var figures = CoverLetterWriting.UnsupportedFigures(letter, facts, application.Vacancy);
                 var placeholders = CoverLetterWriting.Placeholders(letter, facts);
@@ -125,12 +127,13 @@ public class WriteCoverLettersCommandHandler(
                     continue;
                 }
 
-                var style = LetterStyle.Problems(letter, CoverLetterWriting.MaxLength);
+                var style = CoverLetterWriting.StyleProblems(letter);
                 if (style.Count > 0 && styled < MaxStyleAttempts)
                 {
                     db.LlmCalls.Add(ask.Answer(result, $"{LetterStyle.Error}: {string.Join("; ", style)}", clock.GetUtcNow()));
                     request = CoverLetterWriting.Retry(first, letter, [], style: style);
-                    spare = (letter, result.Model);
+                    if (spare is null || style.Count <= spare.Value.Problems)
+                        spare = (letter, result.Model, style.Count);
                     styled++;
                     attempt--;
                     continue;
@@ -140,7 +143,12 @@ public class WriteCoverLettersCommandHandler(
                 var check = options.Value.CheckLetters
                     ? await CheckAsync(application, letter, facts, usage, choices, ct)
                     : new LetterCheck([], null, null);
-                if (check.Claims is not { Count: 0 } && check.Unchecked is null)
+                if (check.Claims is { Count: > 0 } wrong && CoverLetterCheck.Cut(letter, wrong) is { } cut)
+                {
+                    letter = cut;
+                    style = CoverLetterWriting.StyleProblems(letter);
+                }
+                else if (check.Claims is not { Count: 0 } && check.Unchecked is null)
                 {
                     rejected = check.Claims is { } claims
                         ? CoverLetterWriting.Problem([], [], claims: claims)
@@ -164,13 +172,29 @@ public class WriteCoverLettersCommandHandler(
                 done = true;
             }
 
-            // Переписывая ради стиля, модель выдумала факты или провайдер перестал отвечать: остаётся прежний текст, его правит человек
+            // Переписывая ради стиля, модель выдумала факты или провайдер перестал отвечать: остаётся прежний текст, его правит человек.
+            // Утверждения сверяются и в нём, если есть кому
             if (!done && spare is { } kept)
             {
-                application.SetCoverLetter(kept.Letter, kept.Model, clock.GetUtcNow());
-                application.CloseLetterRequests(profile, resume?.LetterTemplate, clock.GetUtcNow());
-                NoteStyle(application, LetterStyle.Problems(kept.Letter, CoverLetterWriting.MaxLength), "; утверждения не сверены с резюме");
-                done = true;
+                var check = !options.Value.CheckLetters ? new LetterCheck([], null, null)
+                    : stoppedBy is not null ? new LetterCheck([], stoppedBy, stoppedBy)
+                    : await CheckAsync(application, kept.Letter, facts, usage, choices, ct);
+                stoppedBy ??= check.StoppedBy;
+                var unverified = check.Unchecked is not null || check.Claims is null;
+                if ((check.Claims is { Count: > 0 } wrong ? CoverLetterCheck.Cut(kept.Letter, wrong) : kept.Letter) is { } letter)
+                {
+                    application.SetCoverLetter(letter, kept.Model, clock.GetUtcNow());
+                    application.CloseLetterRequests(profile, resume?.LetterTemplate, clock.GetUtcNow());
+                    if (CoverLetterWriting.StyleProblems(letter) is { Count: > 0 } style)
+                        NoteStyle(application, style, unverified ? "; утверждения не сверены с резюме" : "");
+                    else if (unverified && application.Status == VacancyStatus.Queued)
+                        application.RequireLetterReview("утверждения не сверены с резюме", clock.GetUtcNow());
+                    done = true;
+                }
+                else
+                {
+                    rejected = CoverLetterWriting.Problem([], [], claims: check.Claims);
+                }
             }
 
             // Письмо не прошло проверку и после повтора: решает человек, черновик — в журнале LlmCalls. Письмо с заглушками

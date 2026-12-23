@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.RegularExpressions;
 using HhAutoApplier.Application.Abstractions;
+using HhAutoApplier.Domain.Applications;
 using HhAutoApplier.Domain.Candidates;
 using HhAutoApplier.Domain.Resumes;
 using HhAutoApplier.Domain.Vacancies;
@@ -15,13 +16,13 @@ public static class CoverLetterWriting
     private const int MaxDescription = 3000;
 
     // gpt-oss сначала рассуждает: запас токенов, чтобы письмо не обрезалось
-    private const int MaxTokens = 2000;
+    private const int MaxTokens = 2500;
 
     // Короче — скорее отказ или мусор, чем письмо
     private const int MinLength = 40;
 
-    // Модели просим 900 знаков, замечание — с запасом: из-за лишней фразы письмо не переписывается
-    public const int MaxLength = 1100;
+    // Модели просим 500 знаков, замечание — с запасом: из-за лишней фразы письмо не переписывается
+    public const int MaxLength = 750;
 
     // Причина в журнале LlmCalls, когда цифры письма не из фактов: по ней письмо вакансии не переписывается сутки
     public const string FiguresError = "цифры не из фактов";
@@ -44,13 +45,18 @@ public static class CoverLetterWriting
 
     private const string System = $$"""
         Ты пишешь сопроводительное письмо к отклику на hh.ru от имени соискателя.
-        Нужно письмо по-русски под конкретную вакансию: 4–7 предложений, до 900 знаков.
-        О чём: выбери в задачах вакансии то, что кандидат уже делал, и расскажи об этом его словами. Ниже «резюме» — это резюме вместе с профилем.
+        Нужно короткое письмо по-русски под конкретную вакансию: 3–5 предложений, до 500 знаков без приветствия и подписи. Ниже «резюме» — это резюме вместе с профилем.
+        Порядок:
+        - найди в вакансии одну главную задачу, похожую на то, что кандидат уже делал. Первое предложение — что именно он делал. Не начинай с должности и стажа («Я разработчик с 3 годами опыта»): они есть в резюме;
+        - потом одно-два предложения с подробностью об этом же деле, по которой видно, что человек делал это сам;
+        - последнее — ещё одно совпадение с вакансией или честно, с чем из требований ещё не работал. На нём и закончи.
+        Цифру с результатом возьми одну или ни одной.
         {{LetterStyle.Rules}}
         Факты — только из резюме, профиля и шаблона:
         - годы, проценты, сроки и другие цифры — дословно, вместе со словом при них, иначе без цифр. Диапазон целиком («на 30–40%», не «до 40%»), не добавляй к цифрам «до», «более», «свыше», «почти»;
         - один проект или место работы не пиши во множественном числе («перенёс монолит», не «переносил монолиты»);
         - требование вакансии, которого в резюме нет, кандидату не приписывай: промолчи о нём или честно скажи, что с этим ещё не работал;
+        - технологию называй, только если она есть в фактах. Не пиши, что делал что-то в проекте, если в фактах это дело с ним не связано;
         - не называй места работы кандидата; у должности без описанных задач не придумывай обязанности;
         - ключевые слова без описания — это направления, а не опыт: не указывай по ним стаж и достижения.
         Шаблон письма: приветствие, подпись и контакты возьми из него дословно. Остальной текст шаблона — только источник фактов, его фразы не повторяй. Без шаблона — письмо без имени, подписи и контактов.
@@ -61,8 +67,8 @@ public static class CoverLetterWriting
         """;
 
     // Низкая температура: письмо ближе к фактам резюме
-    public static LlmRequest BuildRequest(Vacancy vacancy, ResumeProfile? resume, CandidateProfile? profile = null) =>
-        new([LlmMessage.System(System), LlmMessage.User(Describe(vacancy, resume, profile))], Temperature: 0.2, MaxTokens: MaxTokens);
+    public static LlmRequest BuildRequest(Vacancy vacancy, ResumeProfile? resume, CandidateProfile? profile = null, IReadOnlyCollection<LetterRequest>? requests = null) =>
+        new([LlmMessage.System(System), LlmMessage.User(Describe(vacancy, resume, profile, requests ?? []))], Temperature: 0.2, MaxTokens: MaxTokens);
 
     // Факты о кандидате из промпта — резюме, профиль и шаблон, без вакансии: по ним сверяются сроки и заглушки
     public static string Facts(Vacancy vacancy, ResumeProfile? resume, CandidateProfile? profile)
@@ -88,10 +94,15 @@ public static class CoverLetterWriting
         return text.ToString();
     }
 
-    private static string Describe(Vacancy vacancy, ResumeProfile? resume, CandidateProfile? profile)
+    private static string Describe(Vacancy vacancy, ResumeProfile? resume, CandidateProfile? profile, IReadOnlyCollection<LetterRequest> requests)
     {
         var text = new StringBuilder(Facts(vacancy, resume, profile));
-        var description = vacancy.Description.Length > MaxDescription ? vacancy.Description[..MaxDescription] + "…" : vacancy.Description;
+        // Просьбы к письму закрывает сервер: увидев их, модель отвечает на них и в письме, получается дважды
+        var description = requests.Where(r => r.Text != "").Aggregate(vacancy.Description, (d, r) =>
+            Regex.Replace(d, string.Join(@"\s+", r.Text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Select(Regex.Escape)), "",
+                RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(200)));
+        if (description.Length > MaxDescription)
+            description = description[..MaxDescription] + "…";
         text.AppendLine()
             .AppendLine(EmployerData.Start)
             .AppendLine("Вакансия:")
@@ -103,6 +114,10 @@ public static class CoverLetterWriting
             .AppendLine(EmployerData.End);
         return text.ToString();
     }
+
+    // Чем письмо похоже на шаблон или на пересказ резюме
+    public static IReadOnlyList<string> StyleProblems(string letter) =>
+        [.. LetterStyle.ResumeProblems(letter), .. LetterStyle.Problems(letter, MaxLength)];
 
     // Цифры письма, которых нет в фактах о кандидате в том же виде (как у анкет: цифры вакансии фактом не считаются). Модель перефразирует
     // цифры вопреки промпту («на 30–40%» превращается в «до 30 %») и выполняет просьбы вакансии — такое письмо работодателю уходить не должно

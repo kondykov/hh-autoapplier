@@ -57,7 +57,12 @@ public static class CoverLetterCheck
 
     // Какие отрывки относятся к этому тексту: ответы на просьбы проверяются одним запросом
     public static IReadOnlyList<string> In(string text, IReadOnlyList<string> claims) =>
-        claims.Where(c => Plain(EmployerData.Escape(text)).Contains(Plain(c), StringComparison.Ordinal)).ToList();
+        claims.Where(c => Contains(text, c)).ToList();
+
+    // Письмо без предложений, которые не подтвердились: дешевле и надёжнее, чем просить модель переписать. null — письмо пишется заново
+    public static string? Cut(string letter, IReadOnlyList<string> claims) => LetterStyle.Without(letter, claims, Contains);
+
+    private static bool Contains(string text, string quote) => Plain(EmployerData.Escape(text)).Contains(Plain(quote), StringComparison.Ordinal);
 
     private static string? Quote(JsonElement item) =>
         item.ValueKind == JsonValueKind.String ? item.GetString()

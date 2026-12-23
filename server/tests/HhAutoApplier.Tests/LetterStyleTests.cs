@@ -1,4 +1,5 @@
 using HhAutoApplier.Application.Llm;
+using HhAutoApplier.Domain.Applications;
 using HhAutoApplier.Domain.Vacancies;
 
 namespace HhAutoApplier.Tests;
@@ -75,5 +76,63 @@ public class LetterStyleTests
         Assert.Null(answers[2]);
         Assert.Equal(2, answers.Count);
         Assert.Null(LetterAnswering.Parse("не JSON", [1]));
+    }
+
+    // Примеры — из прогона на настоящей модели 2026-12-23
+    [Fact]
+    public void Polish_removes_empty_words_and_keeps_facts_and_signature()
+    {
+        const string letter = "Здравствуйте!\nМеня заинтересовала ваша вакансия.\nСтроил Docker\u2011сети и деплой через GitLab, что позволило быстро поднимать стенды.  \n"
+                              + "Опыт с SQL помогает эффективно решать такие задачи, так что готов быстро включиться в работу.\nБуду рад обсудить детали.\n\nС уважением,\nИван\n@ivan";
+
+        Assert.Equal("Здравствуйте!\n\nСтроил Docker-сети и деплой через GitLab. Опыт с SQL помогает решать такие задачи.\n\nС уважением,\nИван\n@ivan",
+            LetterStyle.Polish(letter));
+    }
+
+    [Theory]
+    [InlineData("Здравствуйте!\n\nПишу на C#.\n\nПоследний год переносил API с PHP на .NET.\n\nС уважением,\nИван")]
+    [InlineData("Ускоряя запросы, переписал индексы и убрал лишние JOIN.")]
+    [InlineData("Буду рад обсудить.")]
+    public void Polish_leaves_the_rest(string letter) => Assert.Equal(letter, LetterStyle.Polish(letter));
+
+    [Fact]
+    public void Unconfirmed_sentences_are_cut_unless_letter_falls_apart()
+    {
+        const string letter = "Здравствуйте!\n\nНастраивал GitLab CI. Делал копии через restic. Веду свой сервер на Debian.\n\nС уважением,\nИван";
+
+        Assert.Equal("Здравствуйте!\n\nНастраивал GitLab CI. Веду свой сервер на Debian.\n\nС уважением,\nИван", CoverLetterCheck.Cut(letter, ["копии через restic"]));
+        Assert.Null(CoverLetterCheck.Cut(letter, ["копии через restic", "Настраивал GitLab CI"]));
+        Assert.Null(CoverLetterCheck.Cut(letter, ["restic. Веду свой сервер"]));
+        Assert.Null(CoverLetterCheck.Cut("Пишу на C#. Делал копии через restic. Поэтому сбоев не боюсь. Веду сервер.", ["копии через restic"]));
+    }
+
+    [Fact]
+    public void Retold_resume_is_noticed()
+    {
+        Assert.Contains(LetterStyle.ResumeProblems("Здравствуйте!\n\nЯ C#/.NET backend-разработчик с более чем 3-летним опытом."), p => p.Contains("должность и стаж"));
+        Assert.Contains(LetterStyle.ResumeProblems("Снизил нагрузку на 30%, время ответа до 70 мс, трафик на 40%."), p => p.Contains("цифр"));
+        Assert.Contains(LetterStyle.ResumeProblems("Брал C#, PostgreSQL, Redis. Ещё RabbitMQ, Docker, GitLab. Потом PHP, Laravel, Kafka."), p => p.Contains("технологий"));
+        Assert.Empty(LetterStyle.ResumeProblems("Здравствуйте!\n\nПереносил API с PHP на .NET, сервис при этом не останавливали."));
+    }
+
+    [Theory]
+    [InlineData("Делал резервные копии через restic.", "restic")]
+    [InlineData("Верстал страницы по макетам из Figma.", "Figma")]
+    [InlineData("С Terraform пока не работал.", null)]
+    [InlineData("У вас, судя по описанию, Magento.", null)]
+    [InlineData("Пишу backend и API на C#, веду сервер на Debian.", null)]
+    public void Names_outside_dictionary_need_facts(string letter, string? unknown) =>
+        Assert.Equal(unknown is null ? [] : [unknown], CoverLetterClaims.Technologies(letter, "C#, свой сервер на Debian 13", Card("")));
+
+    [Fact]
+    public void Letter_prompt_hides_requests_answered_separately()
+    {
+        var vacancy = Card("Пишем на C#.\nНапишите в отклике,\n  почему вы подходите. Удалёнка.");
+        var request = LetterRequest.Extracted(LetterRequestType.Other, "Напишите в отклике, почему вы подходите.", null, vacancy.Description);
+
+        var text = CoverLetterWriting.BuildRequest(vacancy, null, null, [request]).Messages[^1].Content;
+
+        Assert.DoesNotContain("почему вы подходите", text);
+        Assert.Contains("Удалёнка", text);
     }
 }

@@ -25,12 +25,13 @@ public static class LetterAnswering
     public const int MaxAnswer = 1200;
 
     // Текст вакансии от первой просьбы: задание стоит рядом с ней. Целиком описание не помещается в поминутный лимит бесплатного Groq
-    private const int MaxContext = 4500;
+    // (8000 токенов, MaxTokens в него входит)
+    private const int MaxContext = 3500;
 
     private const int ContextBefore = 300;
 
     // Рассуждающие модели тратят токены до ответа: запас, чтобы JSON не обрезался
-    private const int MaxTokens = 3000;
+    private const int MaxTokens = 2800;
 
     private const string System = $$"""
         Ты помогаешь соискателю ответить на просьбы работодателя из вакансии. Письмо уже написано, твои ответы сервер добавит в него отдельными абзацами.
@@ -90,7 +91,7 @@ public static class LetterAnswering
 
                 var text = item.TryGetProperty("answer", out var a) && a.ValueKind == JsonValueKind.String ? a.GetString()!.Trim() : "";
                 var task = item.TryGetProperty("kind", out var k) && k.ValueKind == JsonValueKind.String && k.GetString() == "task";
-                answers[number] = text is "" or "null" ? null : new LetterAnswer(text.Replace("https://", "").Replace("http://", ""), task);
+                answers[number] = text is "" or "null" ? null : new LetterAnswer(LetterStyle.Polish(text.Replace("https://", "").Replace("http://", "")), task);
             }
 
             return answers;

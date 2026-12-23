@@ -372,7 +372,7 @@ public class LetterRequestsApiTests(ApiFactory factory) : IAsyncLifetime
     public async Task Templated_letter_is_rewritten_twice_then_goes_to_review_with_note()
     {
         await Import("trusted", "Разработка на C#.");
-        const string templated = "Здравствуйте! Меня заинтересовала ваша вакансия, пишу backend на C#. Буду рад обсудить детали.";
+        const string templated = "Здравствуйте!\n\nПишу backend на C#, активно использую новые версии языка.";
         Answers(Fit, templated, templated, templated);
         await Evaluate();
         await WriteLetters();
@@ -381,7 +381,7 @@ public class LetterRequestsApiTests(ApiFactory factory) : IAsyncLifetime
         Assert.Equal("Review", v.GetProperty("status").GetString());
         Assert.Contains("похоже на шаблон", v.GetProperty("statusReason").GetString());
         Assert.Equal(templated, v.GetProperty("coverLetter").GetString());
-        Assert.Contains("штамп «Меня заинтересовала»", factory.Llm.Requests[^1].Messages[^1].Content);
+        Assert.Contains("штамп «активно использую»", factory.Llm.Requests[^1].Messages[^1].Content);
     }
 
     [Fact]
