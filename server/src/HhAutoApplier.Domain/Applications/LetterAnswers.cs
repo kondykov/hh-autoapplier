@@ -2,42 +2,34 @@ using System.Text.RegularExpressions;
 
 namespace HhAutoApplier.Domain.Applications;
 
-// Блок проверенных значений в письме (#72, В7): модель их не видит, письмо с ними не переписывает, проверки #82 идут по письму без блока.
-// Строится только из Answer: текст работодателя сюда не попадает. Чистые функции
+// Ответы на просьбы в письме (#72): модель письма их не видит, проверки #82 идут по письму без них.
+// Собираются только из Answer: текст работодателя сюда не попадает. Чистые функции
 public static class LetterAnswers
 {
-    private const string Heading = "Ответы на вопросы из вакансии:";
-
     // Подпись — последний абзац шаблона; длиннее — скорее обычный абзац
     private const int MaxSignature = 200;
 
     private const int MaxSignatureLines = 4;
 
-    public static string Block(IEnumerable<LetterRequest> requests)
+    // Кодовое слово в начале, остальное — перед подписью шаблона, если письмо ей заканчивается: иначе подпись оказалась бы в середине
+    public static string Compose(string letter, IReadOnlyCollection<LetterRequest> requests, string? template)
     {
-        var lines = requests.Where(r => r.Answer is not null).Select(Line).Distinct().ToList();
-        return lines.Count == 0 ? "" : $"{Heading}\n{string.Join("\n", lines.Select(l => $"— {l}"))}";
-    }
-
-    // Блок перед подписью шаблона, если письмо ей заканчивается: иначе подпись оказалась бы в середине
-    public static string Compose(string letter, string block, string? template)
-    {
-        if (block == "")
-            return letter;
-
         var body = letter.TrimEnd();
-        if (Signature(template) is { } signature && body.EndsWith(signature, StringComparison.Ordinal) && body.Length > signature.Length)
-            return $"{body[..^signature.Length].TrimEnd()}\n\n{block}\n\n{signature}";
-        return $"{body}\n\n{block}";
+        if (Block(requests) is { Length: > 0 } block)
+            body = Signature(template) is { } signature && body.EndsWith(signature, StringComparison.Ordinal) && body.Length > signature.Length
+                ? $"{body[..^signature.Length].TrimEnd()}\n\n{block}\n\n{signature}"
+                : $"{body}\n\n{block}";
+        return $"{Opening(requests)}{body}";
     }
 
-    // Прежний блок при обновлении значений; человек его поправил — блока не найти, письмо остаётся как есть
-    public static string Strip(string letter, string block)
+    // Прежние ответы при обновлении значений; человек их поправил — не найти, письмо остаётся как есть
+    public static string Strip(string letter, IReadOnlyCollection<LetterRequest> requests)
     {
-        if (block == "")
-            return letter;
+        if (Opening(requests) is { Length: > 0 } opening && letter.StartsWith(opening, StringComparison.Ordinal))
+            letter = letter[opening.Length..];
 
-        var index = letter.LastIndexOf(block, StringComparison.Ordinal);
+        var block = Block(requests);
+        var index = block == "" ? -1 : letter.LastIndexOf(block, StringComparison.Ordinal);
         if (index < 0)
             return letter;
 
@@ -46,12 +38,23 @@ public static class LetterAnswers
         return after == "" ? before : $"{before}\n\n{after}";
     }
 
-    private static string Line(LetterRequest request) => request.Type switch
+    private static string Opening(IEnumerable<LetterRequest> requests) =>
+        requests.FirstOrDefault(r => r is { OpensLetter: true, Answer: not null }) is { } word ? $"{word.Answer}.\n\n" : "";
+
+    // Короткие значения — одним абзацем без заголовка, ответы LLM — каждый своим
+    private static string Block(IEnumerable<LetterRequest> requests)
     {
-        LetterRequestType.Arithmetic => $"Результат примера: {request.Value} = {request.Answer}",
-        LetterRequestType.Salary => $"Желаемая зарплата на руки: {request.Answer}",
-        LetterRequestType.CodeWord => $"Кодовое слово: {request.Answer}",
-        _ => request.Answer!,
+        var answered = requests.Where(r => r is { Answer: not null, OpensLetter: false }).ToList();
+        var values = string.Join(" ", answered.Where(r => r.Type != LetterRequestType.Other).Select(Sentence).Distinct());
+        return string.Join("\n\n", new[] { values }.Concat(answered.Where(r => r.Type == LetterRequestType.Other).Select(r => r.Answer!).Distinct()).Where(p => p != ""));
+    }
+
+    private static string Sentence(LetterRequest request) => request.Type switch
+    {
+        LetterRequestType.Arithmetic => $"Результат примера: {request.Value} = {request.Answer}.",
+        LetterRequestType.Salary => $"Желаемая зарплата на руки: {request.Answer}.",
+        LetterRequestType.CodeWord => $"Кодовое слово: {request.Answer}.",
+        _ => $"{request.Answer}.",
     };
 
     private static string? Signature(string? template)

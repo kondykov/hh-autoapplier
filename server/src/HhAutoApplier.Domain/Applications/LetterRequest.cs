@@ -1,9 +1,11 @@
+using System.Text.RegularExpressions;
 using HhAutoApplier.Domain.Candidates;
 using HhAutoApplier.Domain.Services;
 
 namespace HhAutoApplier.Domain.Applications;
 
-// Что работодатель просит написать в письме (#72). Прочее — ссылки, контакты, внешние действия: сервер это не выполняет, решает человек
+// Что работодатель просит написать в письме (#72). Прочее — рассказ об опыте, ссылки, задания: ответ готовит LLM по фактам профиля,
+// внешние действия сервер не выполняет
 public enum LetterRequestType
 {
     Arithmetic = 0,
@@ -25,12 +27,19 @@ public enum LetterRequestsState
 }
 
 // Просьба работодателя к письму; хранится в отклике JSON-ом. Text — цитата только для показа человеку: в письмо идёт лишь Answer.
-// Answer появляется из проверенного источника: калькулятор, профиль кандидата, подтверждение человеком
+// Answer появляется из проверенного источника (калькулятор, профиль кандидата, дословное кодовое слово) или от LLM для прочих просьб.
+// Отклик с просьбами в очередь сам не уходит: письмо с ответами одобряет человек (решение владельца 2026-12-23)
 public class LetterRequest
 {
     public const int MaxText = 300;
 
     public const int MaxCodeWord = 30;
+
+    private static readonly TimeSpan Timeout = TimeSpan.FromMilliseconds(200);
+
+    // «начинается со слова «Бэкап»»: модель часто относит это к прочим просьбам
+    private static readonly Regex StartsWithWord = new(@"(?<!\p{L})нач(?:н|ин|ать)\p{L}*[^.!?\n]{0,40}?(?<!\p{L})сл[оа]в\p{L}*\s*:?\s*(?:[«""“„'](?<word>[^«»""“”„']{1,30})[»""”“'])?",
+        RegexOptions.CultureInvariant | RegexOptions.IgnoreCase, Timeout);
 
     public LetterRequestType Type { get; init; }
 
@@ -56,10 +65,30 @@ public class LetterRequest
             LetterRequestType.Arithmetic when Occurs(source, candidate) && ArithmeticCalculator.Evaluate(candidate) is { } result =>
                 new LetterRequest { Type = type, Text = Short(quote), Value = result.Expression, Answer = result.Value },
             LetterRequestType.CodeWord when Occurs(source, candidate) && IsCodeWord(candidate) =>
-                new LetterRequest { Type = type, Text = Short(quote), Value = candidate },
+                new LetterRequest { Type = type, Text = Short(quote), Value = candidate, Answer = candidate },
+            _ when StartWord(quote) is { } word && Occurs(source, word) && IsCodeWord(word) =>
+                new LetterRequest { Type = LetterRequestType.CodeWord, Text = Short(quote), Value = word, Answer = word },
+            // Фраза вместо слова («Дочитал до конца») — прочая просьба: в письмо её вписывает модель, проверяет человек
+            LetterRequestType.CodeWord when quote != "" => new LetterRequest { Type = LetterRequestType.Other, Text = Short(quote) },
             _ => new LetterRequest { Type = type, Text = Short(quote) },
         };
     }
+
+    // Список просьб без вводных фраз («В отклике пришлите:»), за которыми сразу идёт следующая просьба, и с распознанными кодовыми словами.
+    // Нужен и для просьб, извлечённых раньше
+    public static List<LetterRequest> Normalized(IEnumerable<LetterRequest> requests, string vacancyText)
+    {
+        var source = Collapse(vacancyText);
+        var list = requests.Select(r => r is { Type: LetterRequestType.Other, Closed: false, Answer: null } ? Extracted(r.Type, r.Text, null, vacancyText) : r).ToList();
+        return list.Where((r, i) => r.Closed || r.Type != LetterRequestType.Other || !r.Text.EndsWith(':')
+            || !list.Skip(i + 1).Any(next => source.Contains($"{r.Text} {next.Text}", StringComparison.Ordinal) || source.Contains($"{r.Text} - {next.Text}", StringComparison.Ordinal))).ToList();
+    }
+
+    // Кодовое слово, с которого письмо должно начинаться
+    public bool OpensLetter => Type == LetterRequestType.CodeWord && StartsWithWord.IsMatch(Text);
+
+    private static string? StartWord(string quote) =>
+        StartsWithWord.Match(quote) is { Success: true } m && m.Groups["word"].Success ? m.Groups["word"].Value.Trim() : null;
 
     public bool CanClose => Answer is not null;
 
@@ -73,10 +102,10 @@ public class LetterRequest
             LetterRequestType.TestTask => "в профиле не указана готовность к тестовому",
             LetterRequestType.CodeWord when Value is null => "кодовое слово не прошло проверку",
             LetterRequestType.CodeWord => "кодовое слово ждёт подтверждения",
-            _ => "прочая просьба — решает человек",
+            _ => "прочая просьба — нет ответа из профиля, решает человек",
         };
 
-    // Кодовое слово — только по подтверждению человека (#72, В8)
+    // Просьбы, извлечённые до 2026-12-23, ждут кнопки «Вставить слово»; новые слова вписываются сразу, письмо одобряет человек
     public LetterRequest ConfirmCodeWord()
     {
         if (Type != LetterRequestType.CodeWord || Value is null)
@@ -92,6 +121,14 @@ public class LetterRequest
         LetterRequestType.TestTask => Copy(profile?.TestTaskText, Closed),
         _ => this,
     };
+
+    // Ответ LLM на прочую просьбу, прошедший проверки
+    public LetterRequest WithAnswer(string answer) => Type == LetterRequestType.Other && !string.IsNullOrWhiteSpace(answer)
+        ? Copy(answer.Trim(), Closed)
+        : throw new DomainException("LLM отвечает только на прочие просьбы");
+
+    // Письмо пишется заново: ответ LLM тоже
+    public LetterRequest Reopened() => Copy(Type == LetterRequestType.Other ? null : Answer, false);
 
     public LetterRequest WithClosed(bool closed) => Copy(Answer, closed);
 

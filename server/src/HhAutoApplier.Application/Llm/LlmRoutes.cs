@@ -25,6 +25,7 @@ public static class LlmRoutes
         [LetterRequestExtraction.Purpose] = Evaluation,
         [CoverLetterWriting.Purpose] = Letters,
         [CoverLetterCheck.Purpose] = Letters,
+        [LetterAnswering.Purpose] = Letters,
         [QuestionnaireAnswering.Purpose] = Questionnaires,
         [DialogAnalysis.Purpose] = Dialogs,
         [OrganizationResearch.Purpose] = Organizations,

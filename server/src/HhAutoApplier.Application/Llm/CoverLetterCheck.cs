@@ -55,6 +55,10 @@ public static class CoverLetterCheck
                 .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         });
 
+    // Какие отрывки относятся к этому тексту: ответы на просьбы проверяются одним запросом
+    public static IReadOnlyList<string> In(string text, IReadOnlyList<string> claims) =>
+        claims.Where(c => Plain(EmployerData.Escape(text)).Contains(Plain(c), StringComparison.Ordinal)).ToList();
+
     private static string? Quote(JsonElement item) =>
         item.ValueKind == JsonValueKind.String ? item.GetString()
         : item.ValueKind == JsonValueKind.Object && item.TryGetProperty("quote", out var q) && q.ValueKind == JsonValueKind.String ? q.GetString()?.Trim()

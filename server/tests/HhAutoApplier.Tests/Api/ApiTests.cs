@@ -671,7 +671,7 @@ public class ApiTests(ApiFactory factory) : IAsyncLifetime
         factory.Llm.Configured = true;
 
         const string bad = "Здравствуйте! Снизил нагрузку на базу данных до 30 %, буду рад работать у вас.";
-        const string good = "Здравствуйте! Снизил нагрузку на базу данных на 30–40%, буду рад работать у вас.";
+        const string good = "Здравствуйте! Снизил нагрузку на базу данных на 30–40%, похожие задачи есть и у вас.";
         factory.Llm.Answers.Enqueue(bad);
         factory.Llm.Answers.Enqueue(good);
         factory.Llm.Answers.Enqueue(bad);
