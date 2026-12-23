@@ -11,7 +11,8 @@ const PAGE = 100;
 
 // Назначения вызовов (LlmCall.Purpose) — подписи как задачи
 export const PURPOSES: Record<string, string> = {
-  "vacancy-evaluation": "Оценка", "letter-requests": "Просьбы к письму", "cover-letter": "Письмо", "letter-check": "Проверка письма", questionnaire: "Анкета",
+  "vacancy-evaluation": "Оценка", "letter-requests": "Просьбы к письму", "cover-letter": "Письмо", "letter-check": "Проверка письма",
+  "letter-answers": "Ответы на просьбы", questionnaire: "Анкета",
   "dialog-analysis": "Ответ работодателя", "organization-research": "Досье компании", check: "Проверка связи",
 };
 const purposeTitle = (p: string) => PURPOSES[p] ?? p;

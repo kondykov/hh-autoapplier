@@ -218,6 +218,20 @@ describe("Проверка", () => {
     expect(document.querySelector<HTMLTextAreaElement>("#letter-1")!.value).toBe("Моё письмо");
   });
 
+  it("просьба без ответа: письмо можно написать заново", async () => {
+    const letterRequests = [{ type: "Other", text: "Пришлите ссылку на код", value: null, answer: null, closed: false }] as unknown as Vacancy["letterRequests"];
+    await open({ ...vacancy, coverLetter: "Письмо", coverLetterModel: "model", letterRequests, letterRequestsState: "Found" });
+    routes["POST /api/llm/letters/42/rewrite"] = { written: 1, failed: 0, stoppedBy: null };
+    press("Написать письмо заново");
+    await vi.waitFor(() => expect(posts()).toEqual([{ method: "POST", path: "/api/llm/letters/42/rewrite" }]));
+  });
+
+  it("просьба без ответа: письмо, поправленное человеком, заново не пишется", async () => {
+    const letterRequests = [{ type: "Other", text: "Пришлите ссылку на код", value: null, answer: null, closed: false }] as unknown as Vacancy["letterRequests"];
+    await open({ ...vacancy, coverLetter: "Моё", coverLetterModel: "manual", letterRequests, letterRequestsState: "Found" });
+    expect(document.querySelector("#view")!.textContent).not.toContain("Написать письмо заново");
+  });
+
   it("кодовое слово вставляется в письмо только по кнопке", async () => {
     const letterRequests = [{ type: "CodeWord", text: "Напишите слово", value: "кактус", closed: false }] as unknown as Vacancy["letterRequests"];
     await open({ ...vacancy, letterRequests, letterRequestsState: "Found" });
