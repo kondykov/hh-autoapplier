@@ -165,9 +165,9 @@ public class WriteCoverLettersCommandHandler(
                 application.SetCoverLetter(letter, result.Model, clock.GetUtcNow());
                 // Просьбы к письму (#72): проверки выше видели письмо модели, значения дописывает сервер
                 application.CloseLetterRequests(profile, resume?.LetterTemplate, clock.GetUtcNow());
-                // Проверить не удалось: письмо не теряется, но само не уходит. Отклик уже на проверке остаётся со своей причиной
-                if (check.Unchecked is { } why && application.Status == VacancyStatus.Queued)
-                    application.RequireLetterReview($"утверждения не сверены с резюме: {why}", clock.GetUtcNow());
+                // Проверить не удалось: письмо не теряется, но само не уходит. Отклику уже на проверке пометка дописывается к его причине
+                if (check.Unchecked is { } why)
+                    Note(application, $"утверждения не сверены с резюме: {why}");
                 if (style.Count > 0)
                     NoteStyle(application, style, "");
                 stoppedBy = check.StoppedBy;
@@ -189,8 +189,8 @@ public class WriteCoverLettersCommandHandler(
                     application.CloseLetterRequests(profile, resume?.LetterTemplate, clock.GetUtcNow());
                     if (CoverLetterWriting.StyleProblems(letter) is { Count: > 0 } style)
                         NoteStyle(application, style, unverified ? "; утверждения не сверены с резюме" : "");
-                    else if (unverified && application.Status == VacancyStatus.Queued)
-                        application.RequireLetterReview("утверждения не сверены с резюме", clock.GetUtcNow());
+                    else if (unverified)
+                        Note(application, "утверждения не сверены с резюме");
                     done = true;
                 }
                 else
@@ -225,9 +225,11 @@ public class WriteCoverLettersCommandHandler(
     }
 
     // Повторы не помогли: письмо верно по фактам, но звучит как шаблон — на проверку с пометкой
-    private void NoteStyle(JobApplication application, IReadOnlyList<string> style, string suffix)
+    private void NoteStyle(JobApplication application, IReadOnlyList<string> style, string suffix) =>
+        Note(application, $"{LetterStyle.Error}: {string.Join("; ", style)}{suffix}");
+
+    private void Note(JobApplication application, string note)
     {
-        var note = $"{LetterStyle.Error}: {string.Join("; ", style)}{suffix}";
         if (application.Status == VacancyStatus.Queued)
             application.RequireLetterReview(note, clock.GetUtcNow());
         else

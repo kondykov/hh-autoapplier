@@ -78,6 +78,10 @@ public class LetterStyleTests
         Assert.Null(LetterAnswering.Parse("не JSON", [1]));
     }
 
+    [Fact]
+    public void Polish_cuts_explaining_clause() =>
+        Assert.Equal("Собрал дашборды в Grafana.", LetterStyle.Polish("Собрал дашборды в Grafana, которые позволяют быстро обнаруживать падения."));
+
     // Примеры — из прогона на настоящей модели 2026-12-23
     [Fact]
     public void Polish_removes_empty_words_and_keeps_facts_and_signature()
@@ -93,6 +97,7 @@ public class LetterStyleTests
     [InlineData("Здравствуйте!\n\nПишу на C#.\n\nПоследний год переносил API с PHP на .NET.\n\nС уважением,\nИван")]
     [InlineData("Ускоряя запросы, переписал индексы и убрал лишние JOIN.")]
     [InlineData("Буду рад обсудить.")]
+    [InlineData("Поднял мониторинг, которым пользуется вся команда.")]
     public void Polish_leaves_the_rest(string letter) => Assert.Equal(letter, LetterStyle.Polish(letter));
 
     [Fact]

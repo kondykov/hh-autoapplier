@@ -350,6 +350,21 @@ public class LetterRequestsApiTests(ApiFactory factory) : IAsyncLifetime
         Assert.Equal(calls, factory.Llm.Calls);
     }
 
+    // Отклик уже на проверке из-за просьбы: пометка о несверенном письме дописывается к причине
+    [Fact]
+    public async Task Unchecked_letter_is_noted_when_already_in_review()
+    {
+        factory.CheckLetters = true;
+        await Import("trusted", "Расскажите в письме о проекте на C#.");
+        Answers(Fit, """{"requests":[{"type":"other","quote":"Расскажите в письме о проекте на C#."}]}""", Letter);
+        await Evaluate();
+        await WriteLetters();
+
+        var v = await Vacancy();
+        Assert.Equal(Letter, v.GetProperty("coverLetter").GetString());
+        Assert.Contains("не сверены с резюме", v.GetProperty("statusReason").GetString());
+    }
+
     // Сверить рассказ о кандидате некому — в письмо он не попадает, даже если модель назвала его разбором задания
     [Fact]
     public async Task Unchecked_story_about_candidate_is_not_inserted()
