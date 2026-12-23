@@ -415,7 +415,7 @@ export function SplitRow({ href, title, score, flag, meta, aside, note, cells, s
   const full = Meta([flag ? el("em", { textContent: flag }) : null, ...(Array.isArray(meta) ? meta : [meta])]);
   if (cells) full?.classList.add("full");
   const row = el("a", { className: "split-row", href }, score != null ? Score(score) : null,
-    el("span", { className: "split-text" }, el("b", { textContent: title }),
+    el("span", { className: "split-text" }, el("b", { textContent: title, title }),
       full, cells && short ? el("span", { className: "meta short", textContent: short }) : null,
       aside ? el("span", { className: "aside", textContent: aside }) : null,
       note ? el("span", { className: cls("why", note.tone), title: note.text }, note.icon ? Icon(note.icon) : null, el("span", { textContent: note.text })) : null),
@@ -526,7 +526,7 @@ export const Board = (columns: BoardColumn[], { label }: { label: string }) => e
     el("div", { className: "board-cards" }, c.cards.map((card) => {
       const node = el("a", { className: "board-card", href: card.href, "aria-current": card.active ? "true" : undefined },
         card.score != null ? Score(card.score) : null,
-        el("span", { className: "split-text" }, el("b", { textContent: card.title }), card.lines.filter(Boolean).map((line) => el("span", { className: "meta", textContent: String(line) }))));
+        el("span", { className: "split-text" }, el("b", { textContent: card.title, title: card.title }), card.lines.filter(Boolean).map((line) => el("span", { className: "meta", textContent: String(line) }))));
       node.addEventListener("click", (e) => {
         if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
         e.preventDefault();
