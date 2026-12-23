@@ -80,6 +80,7 @@ function accountItems(route?: RouteName): MenuEntry[] {
     { label: "Пароль", icon: "lock", href: account("password") },
     { label: "Токены расширения", icon: "key", href: account("tokens") },
     { label: "Telegram", icon: "send", href: account("telegram") },
+    { label: "Уведомления", icon: "bell", href: account("notifications") },
     { label: "Отчёт CSV", icon: "download", href: scoped("/api/report?format=csv"), download: true },
     "sep",
     { label: theme.label, icon: theme.icon, keepOpen: true, onClick: (node) => {

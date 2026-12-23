@@ -37,6 +37,7 @@ internal sealed class WebPushTransport(IHttpClientFactory clients, IOptions<WebP
             title = content.Title,
             body = content.Body,
             path = content.Path,
+            silent = content.Silent,
             tag = $"hh-{notificationId}",
         }))
         { TimeToLive = (int)ttl.TotalSeconds };

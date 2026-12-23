@@ -4,7 +4,10 @@ using System.Text;
 using System.Text.Json;
 using HhAutoApplier.Application;
 using HhAutoApplier.Application.Telegram;
+using HhAutoApplier.Domain.Notifications;
+using HhAutoApplier.Domain.Telegram;
 using HhAutoApplier.Infrastructure.Telegram;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -139,6 +142,40 @@ public class TelegramWebhookTests(ApiFactory factory) : IAsyncLifetime
 
         Assert.Contains(api.Calls, c => c.Method == "deleteWebhook");
         Assert.DoesNotContain(api.Calls, c => c.Method == "setWebhook");
+    }
+
+    // #240: режим события действует при отправке — без звука, со звуком и «не присылать» для уже записанного
+    [Fact]
+    public async Task Notifications_FollowSettingsOnSend()
+    {
+        await factory.WithDbAsync(async db =>
+        {
+            var id = await db.Users.Where(u => u.Email == ApiFactory.AdminEmail).Select(u => u.Id).SingleAsync();
+            var chat = TelegramChat.Create(id);
+            chat.IssueCode(DateTimeOffset.UtcNow);
+            chat.Link(151, "owner", DateTimeOffset.UtcNow);
+            db.TelegramChats.Add(chat);
+            var settings = NotificationSettings.Create(id);
+            settings.Change([new() { Kind = NotificationKind.Captcha, Telegram = NotificationMode.Off },
+                new() { Kind = NotificationKind.DailyLimit, Telegram = NotificationMode.Silent },
+                new() { Kind = NotificationKind.Review, Telegram = NotificationMode.Silent }], null, null);
+            db.NotificationSettings.Add(settings);
+            foreach (var kind in new[] { NotificationKind.Captcha, NotificationKind.DailyLimit, NotificationKind.Review, NotificationKind.SignedOut })
+                db.Notifications.Add(Notification.Create(id, kind, $"{kind}", $"{kind}", DateTimeOffset.UtcNow));
+            return await db.SaveChangesAsync();
+        });
+
+        var api = new FakeBotApi();
+        var options = Options(TelegramMode.Polling);
+        await using (await RunAsync(api, options, Webhook(options)))
+            for (var i = 0; i < 200 && await factory.WithDbAsync(db => db.Notifications.AnyAsync(n => n.SentAt == null && n.Error == null)); i++)
+                await Task.Delay(50);
+
+        var sent = api.Calls.Where(c => c.Method == "sendMessage").ToDictionary(c => c.Body.GetProperty("text").GetString()!,
+            c => c.Body.TryGetProperty("disable_notification", out var silent) && silent.GetBoolean());
+        Assert.Equal(new Dictionary<string, bool> { ["DailyLimit"] = true, ["🔔 Новое\nReview"] = true, ["SignedOut"] = false }, sent);
+        Assert.Equal(Notification.TelegramOff, await factory.WithDbAsync(db =>
+            db.Notifications.Where(n => n.Kind == NotificationKind.Captcha).Select(n => n.Error).SingleAsync()));
     }
 
     [Theory]

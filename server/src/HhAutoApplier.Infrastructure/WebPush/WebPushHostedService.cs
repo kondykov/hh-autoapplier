@@ -62,15 +62,19 @@ internal sealed class WebPushHostedService(
         var delivery = await db.WebPushDeliveries.Where(d => d.SubscriptionId == device.Id && d.NextAttemptAt <= now)
             .OrderBy(d => d.NextAttemptAt).ThenBy(d => d.NotificationId).FirstAsync(ct);
         var notification = await db.Notifications.AsNoTracking().SingleAsync(n => n.Id == delivery.NotificationId, ct);
+        var preferences = await db.NotificationSettings.AsNoTracking().FirstOrDefaultAsync(s => s.UserId == notification.UserId, ct)
+            ?? NotificationSettings.Create(notification.UserId);
+        var mode = preferences.Push(notification.Kind);
         var expiresAt = notification.CreatedAt + Notification.MaxWait;
         if (now >= expiresAt)
             delivery.Cancel(Notification.Expired);
-        else if (blocked.Contains(notification.UserId) || device.UserId != notification.UserId
+        else if (mode == NotificationMode.Off || blocked.Contains(notification.UserId) || device.UserId != notification.UserId
             || WebPushContent.For(notification.Kind) is not { } content)
             delivery.Cancel("доставка отключена");
         else
         {
-            var outcome = await transport.SendAsync(device, content, notification.Id, expiresAt - now, ct);
+            var outcome = await transport.SendAsync(device,
+                content with { Silent = mode == NotificationMode.Silent || preferences.IsQuiet(MoscowTime.TimeOfDay(now)) }, notification.Id, expiresAt - now, ct);
             switch (outcome)
             {
                 case WebPushOutcome.Sent:

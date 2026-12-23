@@ -152,6 +152,7 @@ public class Notification
 
     public const string Expired = "устарело";
     public const string NoTelegram = "Telegram не подключён";
+    public const string TelegramOff = "отключено в настройках";
 
     public const string InMissedDigest = "в сводке пропущенного";
 
