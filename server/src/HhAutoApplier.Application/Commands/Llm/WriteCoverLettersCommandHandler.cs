@@ -119,6 +119,8 @@ public class WriteCoverLettersCommandHandler(
                 var placeholders = CoverLetterWriting.Placeholders(letter, facts);
                 var promises = CoverLetterClaims.Promises(letter, facts);
                 var technologies = CoverLetterClaims.Technologies(letter, facts, application.Vacancy);
+                if (technologies.Count > 0 && figures.Count + placeholders.Count + promises.Count == 0 && CoverLetterClaims.Cut(letter, technologies) is { } clean)
+                    (letter, technologies) = (clean, []);
                 if (figures.Count > 0 || placeholders.Count > 0 || promises.Count > 0 || technologies.Count > 0)
                 {
                     rejected = CoverLetterWriting.Problem(figures, placeholders, promises, technologies);

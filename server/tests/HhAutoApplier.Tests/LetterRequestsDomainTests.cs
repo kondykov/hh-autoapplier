@@ -115,7 +115,7 @@ public class LetterRequestsDomainTests
     [Theory]
     [InlineData(LetterRequestType.Salary, "в профиле нет желаемой зарплаты")]
     [InlineData(LetterRequestType.TestTask, "в профиле не указана готовность к тестовому")]
-    [InlineData(LetterRequestType.Other, "прочая просьба — нет ответа из профиля")]
+    [InlineData(LetterRequestType.Other, "прочая просьба — ответа пока нет")]
     public void Open_request_goes_to_review_even_when_search_skips_it(LetterRequestType type, string reason)
     {
         var application = Pending();

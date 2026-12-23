@@ -111,6 +111,30 @@ public static class CoverLetterClaims
             .OrderBy(t => t.Index).Select(t => t.Name).Distinct().ToList();
     }
 
+    // Технологии вакансии, которых в фактах нет: список уходит в промпт, иначе недорогая модель приписывает их кандидату.
+    // Названия вне словаря — только с большой буквы: строчная латиница в описании — обычно команды и куски конфигурации
+    public static IReadOnlyList<string> Missing(Vacancy vacancy, string facts)
+    {
+        var known = StackExtractor.Extract(facts).ToHashSet();
+        foreach (var (from, to) in Implied.Where(i => known.Contains(i.From)).ToList())
+            known.Add(to);
+
+        var text = WithoutNames(vacancy.Description, vacancy);
+        var found = StackExtractor.Find(text).ToList();
+        var names = LatinWord.Matches(text)
+            .Where(m => char.IsUpper(m.Value[0]) && !found.Any(t => m.Index < t.Index + t.Length && t.Index < m.Index + m.Length)
+                        && !CommonWords.Contains(m.Value) && !facts.Contains(m.Value, StringComparison.OrdinalIgnoreCase))
+            .Select(m => (m.Index, Name: m.Value));
+        return found.Where(t => !known.Contains(t.Name)).Select(t => (t.Index, t.Name)).Concat(names)
+            .OrderBy(t => t.Index).Select(t => t.Name).Distinct(StringComparer.OrdinalIgnoreCase).Take(MaxMissing).ToList();
+    }
+
+    private const int MaxMissing = 15;
+
+    // Предложения письма с технологиями не из фактов вырезаются: это дешевле второго запроса. null — письмо пишется заново
+    public static string? Cut(string letter, IReadOnlyList<string> technologies) =>
+        LetterStyle.Without(letter, technologies, (sentence, name) => Bounded(Regex.Escape(name)).IsMatch(sentence));
+
     // «У вас, судя по описанию, Magento» — о работодателе; «у вас, как и я делал в Magento» — уже об опыте
     private static bool AboutEmployer(string text, int index)
     {

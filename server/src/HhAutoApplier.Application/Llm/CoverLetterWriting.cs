@@ -55,7 +55,7 @@ public static class CoverLetterWriting
         Факты — только из резюме, профиля и шаблона:
         - годы, проценты, сроки и другие цифры — дословно, вместе со словом при них, иначе без цифр. Диапазон целиком («на 30–40%», не «до 40%»), не добавляй к цифрам «до», «более», «свыше», «почти»;
         - один проект или место работы не пиши во множественном числе («перенёс монолит», не «переносил монолиты»);
-        - требование вакансии, которого в резюме нет, кандидату не приписывай: промолчи о нём или честно скажи, что с этим ещё не работал;
+        - требование вакансии, которого в резюме нет, кандидату не приписывай: промолчи о нём или честно скажи, что с этим ещё не работал. То же со всем из списка «Нет в фактах»: слов «знаком», «немного работал» о нём тоже не пиши;
         - технологию называй, только если она есть в фактах. Не пиши, что делал что-то в проекте, если в фактах это дело с ним не связано;
         - не называй места работы кандидата; у должности без описанных задач не придумывай обязанности;
         - ключевые слова без описания — это направления, а не опыт: не указывай по ним стаж и достижения.
@@ -97,6 +97,8 @@ public static class CoverLetterWriting
     private static string Describe(Vacancy vacancy, ResumeProfile? resume, CandidateProfile? profile, IReadOnlyCollection<LetterRequest> requests)
     {
         var text = new StringBuilder(Facts(vacancy, resume, profile));
+        if (CoverLetterClaims.Missing(vacancy, text.ToString()) is { Count: > 0 } missing)
+            text.AppendLine().AppendLine($"Нет в фактах, хотя есть в вакансии (опыта с этим у кандидата нет, даже небольшого): {EmployerData.Escape(string.Join(", ", missing))}.");
         // Просьбы к письму закрывает сервер: увидев их, модель отвечает на них и в письме, получается дважды
         var description = requests.Where(r => r.Text != "").Aggregate(vacancy.Description, (d, r) =>
             Regex.Replace(d, string.Join(@"\s+", r.Text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Select(Regex.Escape)), "",

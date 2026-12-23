@@ -135,4 +135,15 @@ public class LetterStyleTests
         Assert.DoesNotContain("почему вы подходите", text);
         Assert.Contains("Удалёнка", text);
     }
+
+    // Прогон 2026-12-23: модель приписала кандидату Trivy и Terraform из вакансии
+    [Fact]
+    public void Vacancy_technologies_missing_in_facts_are_listed_and_cut()
+    {
+        var vacancy = Card("Нужны Docker, Terraform и Trivy. Команда: kubectl apply.");
+
+        Assert.Equal(["Terraform", "Trivy"], CoverLetterClaims.Missing(vacancy, "Docker, GitLab CI"));
+        Assert.Contains("Нет в фактах", CoverLetterWriting.BuildRequest(vacancy, null).Messages[^1].Content);
+        Assert.Equal("Собирал образы в GitLab. Веду свой сервер.", CoverLetterClaims.Cut("Собирал образы в GitLab. Добавил проверку Trivy. Веду свой сервер.", ["Trivy"]));
+    }
 }
