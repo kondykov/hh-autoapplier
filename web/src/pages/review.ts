@@ -20,9 +20,11 @@ export async function review(route: Route, watch: WatchView): Promise<Child> {
     (await api<Vacancy[]>(endpoint, { signal, cache: "no-store" })).sort((a, b) => b.score - a.score);
   const items = await load();
   const split = vacancySplit({ id: route.query.get("id") ?? undefined, link: (id) => path("review", { id }), card: (v) => reviewCard(v, next), score: (v) => v.score,
+    // Почему письмо ждёт человека; прошлые отказы работодателя — меткой в карточке
     note: (v) => {
-      const why = rejectionsText(v) ?? (v.questions?.length ? "анкета" : v.statusReason ?? v.llmReason);
-      return why ? { text: why, tone: "warn", icon: "alert" } : { text: "без замечаний", icon: "check" };
+      const why = v.statusReason ?? v.llmReason ?? (v.questions?.length ? "анкета" : rejectionsText(v));
+      // Общее начало причины в списке лишнее: места на две строки
+      return why ? { text: why.replace(/^(?:LLM сомневается: |письмо: проверить — )/, ""), tone: "warn", icon: "alert" } : { text: "без замечаний", icon: "check" };
     },
     head: (cards) => {
       const done = cards.filter((card) => card.classList.contains("decided")).length;

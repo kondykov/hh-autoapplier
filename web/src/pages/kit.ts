@@ -5,7 +5,7 @@ import { path, type Route } from "../router";
 import { me } from "../state";
 import { currentTheme, setTheme, type Theme } from "../theme";
 import {
-  ActionGroups, Actions, Badge, Bars, Button, Callout, Caption, Card, CardHead, CardTop, Checks, Chips, Confirm, Count, Disclosure, el, EmptyState, Facts, Field, Filters, Form, FormGrid, Funnel, Icon, ICONS, KeyHints, LinkButton, Meta, Meter,
+  ActionGroups, Actions, Badge, Bars, Button, Callout, Caption, Card, CardHead, CardTop, Checks, Chips, Confirm, Count, Disclosure, el, EmptyState, Facts, Field, Filters, FilterSelect, Form, FormGrid, Funnel, Icon, ICONS, KeyHints, LinkButton, Meta, Meter,
   Menu, Note, PageHead, Pill, Pre, Quote, RankList, Result, SandboxFrame, Secret, Segmented, Sheet, SheetLinks, Skeleton, SplitRow, SplitView, StackTable, Stat, Stats, Strong, Tabs, Toast, ToggleChip,
   Agenda, Board, Figures, Hero, Paper, Progress, SectionHead, SplitHead, Switch,
   FilterList, PickRow, SelectionBar, type PickElement, Alert, CommandPalette, SearchButton,
@@ -97,7 +97,9 @@ function kitGallery(): HTMLElement {
       row("Segmented", Segmented(PERIODS.map((p) => ({ value: p as number, label: `${p} дн` })), segValue.v, (v) => { segValue.v = v; }, { label: "Период" })),
       Chips(AGGREGATORS, chipValue.v, (v) => { chipValue.v = v; }, { label: "Агрегатор" }),
       Filters(Chips([{ value: "", label: "все" }, { value: "dotnet", label: "dotnet" }], "", () => {}, { label: "Поиск" }),
-        Chips([{ value: "", label: "все" }, { value: "hh", label: "hh.ru", color: "var(--src-hh)" }], "", () => {}, { label: "Сайт" }), ToggleChip("Показать скрытые", false, () => {}))),
+        Chips([{ value: "", label: "все" }, { value: "hh", label: "hh.ru", color: "var(--src-hh)" }], "", () => {}, { label: "Сайт" }), ToggleChip("Показать скрытые", false, () => {})),
+      Filters(FilterSelect("Поиск", [{ value: "", label: "все" }, { value: "dotnet", label: "dotnet" }], "dotnet", () => {}), FilterSelect("Сайт", [{ value: "", label: "все" }, { value: "hh", label: "hh.ru" }], "", () => {}),
+        ToggleChip("Показать скрытые", false, () => {}))),
     sec("CardHead, ActionGroups",
       Card({ head: CardHead(el("a", { href: KIT, textContent: "Разработчик .NET" }), Pill("ждёт вашего отклика"), Pill("Хабр Карьера", { dot: "var(--src-habr)" })), meta: ["Компания", "Удалённо"] },
         ActionGroups([LinkButton("Открыть вакансию", KIT, { kind: "primary" }), Button("Скопировать письмо", { icon: "copy" }), Button("Я откликнулся", { kind: "ok" })],

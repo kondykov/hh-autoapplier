@@ -176,7 +176,9 @@ button.with-icon, a.button.with-icon { display: inline-flex; align-items: center
 .split-text > .why { display: flex; align-items: center; gap: 6px; padding-top: 3px; font-size: var(--fs-xs); color: var(--muted); }
 .split-text > .why.warn { color: var(--warn); font-weight: 500; }
 .split-text > .why > .ic { width: 14px; height: 14px; }
-.split-text > .why > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.split-text > .why > .ic { flex: none; }
+/* Причина — до двух строк */
+.split-text > .why > span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .split-row > .cell, .split-cols { display: none; }
 /* Вид «таблица»: столбцы появляются, когда списку хватает места, а не по ширине окна */
 .split.table { grid-template-columns: minmax(0, 1fr) minmax(360px, 420px); }
@@ -184,6 +186,7 @@ button.with-icon, a.button.with-icon { display: inline-flex; align-items: center
 @container (min-width: 700px) {
   .split.table .split-row, .split-cols { display: grid; grid-template-columns: var(--cols); gap: var(--sp-3); }
   .split.table .split-row { align-items: start; }
+  .split.table .split-text > b { white-space: normal; line-height: 1.35; }
   .split.table .split-text > :is(.meta.full, .aside, .why) { display: none; }
   .split.table .split-row > .cell { display: block; font-size: var(--fs); line-height: 24px; min-width: 0; }
   .split-cols { padding: 0 12px 10px 16px; border-bottom: 1px solid var(--hair); font: 600 var(--fs-2xs)/1.3 var(--sans); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
@@ -383,6 +386,9 @@ tr:has(select, button, a.button) > td { vertical-align: middle; }
 /* Подпись — в своей колонке: перенесённые чипы и соседние строки стоят ровно под первым чипом */
 .filter-row .chips:has(> span) { padding-left: 58px; }
 .filter-row .chips > span { width: 52px; margin-left: -58px; }
+.filter-select { display: inline-flex; align-items: center; gap: var(--sp-2); min-width: 0; font-size: var(--fs-xs); color: var(--muted); }
+.filter-select select { min-width: 0; max-width: 240px; text-overflow: ellipsis; }
+.filter-select.on select { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 600; }
 .chips i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
 
 /* Meter, Funnel */
@@ -475,6 +481,10 @@ tr:has(select, button, a.button) > td { vertical-align: middle; }
   .filter-row .chips:has(> span) { padding-left: 0; }
   .filter-row > .seg { justify-self: start; }
   .filter-row .chips > span { flex: none; margin-left: 0; order: -2; }
+  /* Списки — по два в ряд, подпись над полем */
+  .filter-row:has(> .filter-select) { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; }
+  .filter-select { display: grid; gap: var(--sp-1); }
+  .filter-select select { width: 100%; max-width: none; }
   .filter-row .chips button { flex: none; white-space: nowrap; }
   .filter-row .chips button.on { order: -1; }
   .seg button { min-height: 44px; min-width: 44px; }

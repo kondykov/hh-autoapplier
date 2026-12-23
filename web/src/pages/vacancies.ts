@@ -8,7 +8,7 @@ import type { WatchView } from "../live-refresh";
 import { companyLink } from "./organizations";
 import { path, type Route } from "../router";
 import { act, app, readOnly, scoped } from "../state";
-import { ActionGroups, Actions, Board, Button, Card, CardTop, Chips, Confirm, Disclosure, el, Facts, Filters, LinkButton, Menu, Meta, PageHead, Pill, Pre, Result, safeUrl, Segmented, StackTable, Tabs, Toast, ToggleChip, Toolbar, type Child } from "@hh-autoapplier/ui";
+import { ActionGroups, Actions, Board, Button, Card, CardTop, Chips, Confirm, Disclosure, el, Facts, Filters, FilterSelect, LinkButton, Menu, Meta, PageHead, Pill, Pre, Result, safeUrl, Segmented, StackTable, Tabs, Toast, ToggleChip, Toolbar, type Child } from "@hh-autoapplier/ui";
 import { undoable } from "../undo";
 import { liveField } from "./live-vacancy-list";
 import { rejectionsText, vacancySplit } from "./vacancy-split";
@@ -124,13 +124,14 @@ export async function vacancies(route: Route, watch: WatchView): Promise<Child> 
   views.classList.add("views");
   const siteOptions = Object.entries(SOURCES).filter(([value]) => f.view !== "manual" || value !== "hh");
   const chips = Filters(
-    f.view === "all" ? Chips([{ value: "", label: "любой" }, ...Object.entries(STATUSES).map(([value, label]) => ({ value, label }))], f.status,
-      (status) => go({ status }), { label: "Статус" }) : null,
-    searches.length ? Chips([{ value: "", label: "все" }, ...searches.map((s) => ({ value: s.name, label: s.name }))], f.search,
-      (search) => go({ search }), { label: "Поиск" }) : null,
+    // Состояния со своей вкладкой в списке не повторяются; выбранное ссылкой — остаётся
+    f.view === "all" ? FilterSelect("Состояние", [{ value: "", label: "любое" }, ...Object.entries(STATUSES)
+      .filter(([value]) => value === f.status || !VIEWS.some((v) => v.status === value)).map(([value, label]) => ({ value, label }))], f.status, (status) => go({ status })) : null,
+    searches.length ? FilterSelect("Поиск", [{ value: "", label: "все" }, ...searches.map((s) => ({ value: s.name, label: s.name }))], f.search,
+      (search) => go({ search })) : null,
     // Выбирать не из чего — фильтра нет: в «Откликнуться самому» сайт пока один
-    otherSites && f.view !== "queued" && (siteOptions.length > 1 || f.source) ? Chips([{ value: "", label: "все" }, ...siteOptions
-      .map(([value, { name, color }]) => ({ value, label: name, color }))], f.source ?? "", (source) => go({ source: source || undefined }), { label: "Сайт" }) : null,
+    otherSites && f.view !== "queued" && (siteOptions.length > 1 || f.source) ? FilterSelect("Сайт", [{ value: "", label: "все" }, ...siteOptions
+      .map(([value, { name }]) => ({ value, label: name }))], f.source ?? "", (source) => go({ source: source || undefined })) : null,
     // Текст из палитры: снять — чип «любой»
     f.q ? Chips([{ value: "", label: "любой" }, { value: f.q, label: `«${f.q}»` }], f.q, (q) => go({ q: q || undefined }), { label: "Текст" }) : null,
     ToggleChip("Показать скрытые", f.hidden, (hidden) => go({ hidden })));

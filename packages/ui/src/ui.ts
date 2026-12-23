@@ -357,7 +357,14 @@ export function Switch(on: boolean, { label, text = ["Включён", "Выкл
 // Чип-переключатель: одно «да/нет» вместо пары вариантов
 export const ToggleChip = (text: string, on: boolean, onChange: (on: boolean) => void) =>
   el("div", { className: "chips" }, el("button", { type: "button", className: on ? "on" : "", "aria-pressed": String(on), onclick: () => onChange(!on) }, text));
-// Filters — группы Chips в одну строку с переносом; на телефоне каждая — своя строка с прокруткой
+// FilterSelect — фильтр списком с подписью: когда вариантов много, а место нужно содержимому. Выбранный не «все» выделен
+export function FilterSelect(label: string, options: ChoiceOption<string>[], value: string, onChange: (value: string) => void): HTMLLabelElement {
+  const select = el("select", {}, options.map((o) => el("option", { value: o.value, textContent: o.label })));
+  select.value = value;
+  select.onchange = () => onChange(select.value);
+  return el("label", { className: cls("filter-select", value !== options[0]?.value && "on") }, el("span", { textContent: label }), select);
+}
+// Filters — FilterSelect и группы Chips в одну строку с переносом; на телефоне каждая — своя строка с прокруткой
 export const Filters = (...groups: Child[]) => el("div", { className: "filter-row" }, groups);
 
 // ── SplitView (#222): список слева, выбранная запись справа ───────────

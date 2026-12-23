@@ -164,6 +164,7 @@ main [id] { scroll-margin-top: 72px; }
 @media (max-width: 1180px) {
   .split.letters { grid-template-columns: 230px minmax(0, 1fr); }
   .letter-card { grid-template-columns: minmax(0, 1fr); grid-template-areas: "head" "main" "out" "side"; grid-template-rows: none; }
+  .letter-main { margin-top: var(--sp-4); }
 }
 
 /* Вакансии */

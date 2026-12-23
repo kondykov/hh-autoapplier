@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Dialog, Search, Vacancy } from "../src/api/types";
 import { headline, kicker, lead } from "../src/pages/dashboard-data";
 import { dialogs } from "../src/pages/dialogs";
+import { review } from "../src/pages/review";
 import { sentence } from "../src/pages/searches";
 import { vacancies } from "../src/pages/vacancies";
 import { parseRoute } from "../src/router";
@@ -84,5 +85,25 @@ describe("Ответы", () => {
     rows[0].click();
     expect(shown()).toEqual(["1"]);
     expect(document.querySelector<HTMLTextAreaElement>("article textarea")!.value).toBe("Мой ответ");
+  });
+});
+
+describe("правки по снимкам", () => {
+  const item = { id: "42", url: "https://hh.ru/vacancy/42", title: "Backend", company: "Acme", score: 50, status: "Review" } as Vacancy;
+  it("в очереди писем видна причина проверки, а не прошлые отказы", async () => {
+    serve(() => [{ ...item, statusReason: "LLM сомневается: офис в другом городе", employerRejections: { count: 2, items: [] } }]);
+    document.body.append(...nodes(await review(parseRoute("/review"), () => {})));
+    expect(document.querySelector(".split-row .why")?.textContent).toBe("офис в другом городе");
+  });
+
+  it("список состояний не повторяет вкладки, но выбранное ссылкой показывает", async () => {
+    serve(() => []);
+    const states = async (query: string) => {
+      document.body.replaceChildren(...nodes(await vacancies(parseRoute("/vacancies", query), () => {})));
+      return [...document.querySelectorAll<HTMLOptionElement>(".filter-select option")].map((o) => o.value);
+    };
+    expect(await states("?view=all")).not.toContain("Applied");
+    expect(await states("?view=all&status=Applied")).toContain("Applied");
+    expect(document.querySelector<HTMLSelectElement>(".filter-select select")!.value).toBe("Applied");
   });
 });
