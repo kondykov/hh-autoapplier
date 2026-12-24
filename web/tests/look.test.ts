@@ -1,6 +1,9 @@
 // Тема оформления (#248): выбор в «Аккаунте», запоминается в браузере, «Газета» — основная, без записи
 import { LOOKS } from "@hh-autoapplier/ui";
 import { afterEach, expect, it } from "vitest";
+import indexHtml from "../index.html?raw";
+import { isAppLink as oldIsAppLink } from "../old/src/router";
+import { isAppLink } from "../src/router";
 import { fitNav } from "../src/fit-nav";
 import { chooseLook, currentLook, setTheme } from "../src/theme";
 import offline from "../offline.html?raw";
@@ -46,4 +49,15 @@ it("меню столбцом по ширине не подгоняется", ()
   top.style.flexDirection = "column";
   fitNav(top, nav);
   expect(top.className).toBe("");
+});
+
+// Прежний интерфейс на время перехода: переключает сервер, поэтому ссылки не должны перехватываться внутренними переходами
+it("/ui/old и /ui/new — обычные ссылки, а в странице есть запасной выход без скриптов", () => {
+  const click = (href: string) => ({ href, target: "", download: false, button: 0, modified: false });
+  for (const [isLink, name] of [[isAppLink, "new"], [oldIsAppLink, "old"]] as const) {
+    expect(isLink(click("/ui/old"), "http://localhost"), name).toBe(false);
+    expect(isLink(click("/ui/new"), "http://localhost"), name).toBe(false);
+    expect(isLink(click("/review"), "http://localhost"), name).toBe(true);
+  }
+  expect(indexHtml).toContain('<a href="/ui/old">');
 });

@@ -71,6 +71,10 @@ main { max-width: var(--page); margin: 0 auto; padding: var(--sp-6) var(--gutter
   main { padding: 14px var(--sp-3) calc(96px + env(safe-area-inset-bottom)); }
 }
 
+/* Запасная ссылка index.html: появляется, только если скрипт страницы не запустился */
+#boot-help { animation: boot-help 0s 5s both; }
+@keyframes boot-help { from { visibility: hidden; } to { visibility: visible; } }
+
 /* Витрина /kit (#129) */
 .kit-sec { margin-bottom: var(--sp-6); }
 .kit-row { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; margin-bottom: var(--sp-3); }

@@ -73,6 +73,9 @@ function buildNav(route: RouteName) {
   more.close();
 }
 
+// Прежний интерфейс (#248) на время перехода: сервер запоминает выбор и возвращает в тот же раздел (WebInterface.cs)
+const OLD_UI = "/ui/old";
+
 // Меню аккаунта (#128): под именем в шапке, на телефоне — в листе «Ещё». Пункты страницы /account ведут к её блокам
 function accountItems(route?: RouteName): MenuEntry[] {
   const account = (section?: string) => path("account", { section });
@@ -85,6 +88,7 @@ function accountItems(route?: RouteName): MenuEntry[] {
     { label: "Telegram", icon: "send", href: account("telegram") },
     { label: "Уведомления", icon: "bell", href: account("notifications") },
     { label: "Отчёт CSV", icon: "download", href: scoped("/api/report?format=csv"), download: true },
+    { label: "Прежний интерфейс", icon: "clock", href: OLD_UI },
     "sep",
     { label: theme.label, icon: theme.icon, keepOpen: true, onClick: (node) => {
       cycleTheme();
@@ -238,7 +242,7 @@ async function render() {
       showOffline(render);
       return;
     }
-    view.replaceChildren();
+    view.replaceChildren(...e instanceof Unauthorized ? [] : [el("p", {}, "Раздел не открылся. ", el("a", { href: OLD_UI, textContent: "Открыть его в прежнем интерфейсе" }))]);
     shownRoute = null;
     if (e instanceof Unauthorized) showLogin();
     setStatus((e as Error).message, true);
@@ -359,6 +363,8 @@ api<{ stage?: string | null }>("/api/version").then((v) => {
 
 // Сессия могла остаться с прошлого раза
 async function restoreSession() {
+  // Страница ожила: запасная ссылка из index.html не нужна
+  document.getElementById("boot-help")?.remove();
   try {
     await showSession(await api<Me>("/api/auth/me"));
   } catch (error) {

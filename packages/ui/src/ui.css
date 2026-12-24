@@ -80,7 +80,7 @@ button.with-icon, a.button.with-icon { display: inline-flex; align-items: center
 .tabbar { display: none; }
 
 /* Sheet — нижний лист (на телефоне — над нижней панелью) */
-.sheet { position: fixed; z-index: 40; left: var(--sp-2); right: var(--sp-2); bottom: calc(72px + env(safe-area-inset-bottom)); background: var(--card); border: 1px solid var(--border); border-radius: var(--r-xl); padding: 6px; box-shadow: var(--shadow-pop); }
+.sheet { position: fixed; z-index: 40; left: var(--sp-2); right: var(--sp-2); bottom: calc(72px + env(safe-area-inset-bottom)); background: var(--card); border: 1px solid var(--border); border-radius: var(--r-xl); padding: 6px; max-height: calc(100dvh - 84px - env(safe-area-inset-bottom)); overflow-y: auto; box-shadow: var(--shadow-pop); }
 .sheet h3 { margin: 6px 8px 8px; }
 .sheet a { display: flex; align-items: center; gap: 10px; min-height: var(--tap); padding: 0 14px; border-radius: var(--r-md); color: var(--text); text-decoration: none; }
 .sheet a.active { background: var(--accent-soft); }

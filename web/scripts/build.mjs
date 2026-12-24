@@ -18,15 +18,11 @@ process.chdir(webDir);
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 
-const result = await build({
+const options = {
   // esbuild запоминает каталог запуска при импорте, до chdir: рабочий каталог — явно
   absWorkingDir: webDir,
-  entryPoints: { app: "src/main.ts" },
-  outdir: out,
   entryNames: "[name].[hash]",
   assetNames: "[name].[hash]",
-  // Абсолютные адреса: страница открывается на любом пути (/vacancies, /kit/frame)
-  publicPath: "/",
   loader: { ".svg": "file", ".woff2": "file" },
   bundle: true,
   format: "esm",
@@ -36,17 +32,32 @@ const result = await build({
   legalComments: "none",
   metafile: true,
   logLevel: "warning",
-});
+};
 
-// Адрес файла сборки от корня сайта
-const url = (file) => `/${relative(out, resolve(file)).replaceAll("\\", "/")}`;
-const [jsFile, js] = Object.entries(result.metafile.outputs).find(([file, o]) => o.entryPoint && file.endsWith(".js")) ?? [];
-if (!jsFile || !js.cssBundle) throw new Error("сборка веба: нет app.[hash].js или app.[hash].css");
+// Страница из шаблона: src/main.ts и index.html каталога from → каталог to
+async function page(from, to, extra = {}) {
+  const result = await build({ ...options, ...extra, entryPoints: { app: join(from, "src/main.ts") }, outdir: to,
+    // Абсолютные адреса: страница открывается на любом пути (/vacancies, /kit/frame)
+    publicPath: `/${relative(out, to)}` });
+  // Адрес файла сборки от корня сайта
+  const url = (file) => `/${relative(out, resolve(file)).replaceAll("\\", "/")}`;
+  const [jsFile, js] = Object.entries(result.metafile.outputs).find(([file, o]) => o.entryPoint && file.endsWith(".js")) ?? [];
+  if (!jsFile || !js.cssBundle) throw new Error("сборка веба: нет app.[hash].js или app.[hash].css");
+  const html = readFileSync(join(from, "index.html"), "utf8").replace("{{css}}", url(js.cssBundle)).replace("{{js}}", url(jsFile));
+  if (html.includes("{{")) throw new Error(`${from}/index.html: осталась неподставленная метка`);
+  writeFileSync(join(to, "index.html"), html);
+  return { jsFile, js };
+}
 
-const html = readFileSync("index.html", "utf8").replace("{{css}}", url(js.cssBundle)).replace("{{js}}", url(jsFile));
-if (html.includes("{{")) throw new Error("web/index.html: осталась неподставленная метка");
-writeFileSync(join(out, "index.html"), html);
+const { jsFile, js } = await page(".", out);
 if (existsSync("static")) cpSync("static", out, { recursive: true });
+
+// Прежний интерфейс (#248): исходники и свой UI kit — в web/old, отдаёт его сервер по cookie (WebInterface.cs)
+const oldKit = (file) => join(webDir, "old/ui", file);
+const old = join(out, "old");
+await page("old", old, { alias: { "@hh-autoapplier/ui/icons.svg": oldKit("icons.svg"), "@hh-autoapplier/ui/tokens.css": oldKit("tokens.css"),
+  "@hh-autoapplier/ui/ui.css": oldKit("ui.css"), "@hh-autoapplier/ui": oldKit("ui.ts") } });
+cpSync("old/theme.js", join(old, "theme.js"));
 
 // Заглушка и её стили доступны даже при первом офлайн-переходе: worker отдаёт их одним документом.
 const offline = readFileSync("offline.html", "utf8").replace("{{css}}", () => readFileSync(js.cssBundle, "utf8"));
