@@ -160,10 +160,16 @@ public static class LetterStyle
         string.Join("\n\n", signature == "" ? paragraphs : paragraphs.Append(signature));
 
     // Замечания к тексту — они же подсказки модели на повторе. Подпись с контактами не проверяется
-    public static IReadOnlyList<string> Problems(string text, int maxLength)
+    // Technical — разбор конфигурации или кода: нумерация, тире и названия подряд там обычны, проверяются только штампы и длина
+    public static IReadOnlyList<string> Problems(string text, int maxLength, bool technical = false)
     {
         var body = Split(text.Replace("\r\n", "\n")).Body;
         var problems = Cliche.Matches(body).Select(m => $"штамп «{m.Value.Trim(' ', ',')}»").Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        if (body.Length > maxLength)
+            problems.Add($"длина {body.Length} знаков, нужно до {maxLength}");
+        if (technical)
+            return problems;
+
         if (ListItem.IsMatch(body))
             problems.Add("список вместо обычного текста");
         if (Label.Matches(body).Count > 1)
@@ -182,8 +188,6 @@ public static class LetterStyle
                 break;
             }
 
-        if (body.Length > maxLength)
-            problems.Add($"длина {body.Length} знаков, нужно до {maxLength}");
         return problems;
     }
 

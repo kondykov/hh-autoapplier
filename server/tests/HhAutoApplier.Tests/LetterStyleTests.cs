@@ -171,4 +171,13 @@ public class LetterStyleTests
         Assert.Equal("Добрый день! Переносил API.\n\nС уважением,\nИ.", LetterStyle.WithFrame("Добрый день! Переносил API.\n\nС уважением,\nИ.", template));
         Assert.Equal("Переносил API.", LetterStyle.WithFrame("Переносил API.", null));
     }
+
+    [Fact]
+    public void Technical_answer_may_be_a_list()
+    {
+        const string text = "1. Нет тома – данные пропадут. Исправление – добавить том.\n2. Порт 3306 открыт – закрыть.";
+
+        Assert.NotEmpty(LetterStyle.Problems(text, 500));
+        Assert.Empty(LetterStyle.Problems(text, 500, technical: true));
+    }
 }

@@ -109,7 +109,7 @@ public class AnswerLetterRequestsCommandHandler(
                 var last = attempt + 1 >= LetterAnswering.MaxAttempts;
                 var styled = false;
                 foreach (var (number, found) in bad.Where(b => b.Value.Count == 0).ToList())
-                    if (LetterStyle.Problems(answers[number]!.Text, LetterAnswering.MaxAnswer) is { Count: > 0 } style)
+                    if (LetterStyle.Problems(answers[number]!.Text, LetterAnswering.MaxAnswer, technical: answers[number]!.Task) is { Count: > 0 } style)
                         (bad[number], styled) = last ? (found, true) : (style, styled);
                 if (styled)
                     note = $"ответы: {LetterStyle.Error}";
