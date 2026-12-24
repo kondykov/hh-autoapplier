@@ -109,7 +109,7 @@ export async function journal(route: Route): Promise<Child> {
       "aria-label": `Промпт и ответ вызова ${e.id}` }),
   ]);
   const more = data.matched > data.items.length && f.n < 500
-    ? el("p", {}, el("a", { href: journalPath(f, { n: f.n + PAGE }), textContent: `Показать ещё (${data.items.length} из ${data.matched})` }))
+    ? el("p", {}, el("a", { href: journalPath(f, { n: f.n + PAGE }), "data-stay": "", textContent: `Показать ещё (${data.items.length} из ${data.matched})` }))
     : el("p", { className: "muted small", textContent: `Показано ${data.items.length} из ${data.matched} строк` });
 
   // Открытый вызов — над списком на всю ширину: промпты длинные, в колонке рядом с таблицей им тесно

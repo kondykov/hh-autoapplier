@@ -12,7 +12,7 @@ export const page = { renders: 0 };
 export const app = {
   render: (): Promise<void> => Promise.resolve(),
   showLogin: (): void => {},
-  navigate: (_url: string, _options?: { replace?: boolean; render?: boolean }): void => {},
+  navigate: (_url: string, _options?: { replace?: boolean; render?: boolean; top?: boolean }): void => {},
   loadUsers: (): Promise<void> => Promise.resolve(),
 };
 
@@ -22,11 +22,17 @@ export const me = (): Me => {
 };
 export const readOnly = () => session.viewedUser !== null;
 
+// Итог действия гаснет сам; ошибка, ход («…») и «только просмотр» остаются до следующего перехода
+const STATUS_MS = 6_000;
+let hide: ReturnType<typeof setTimeout> | undefined;
+
 export function setStatus(text: string, error = false): void {
+  clearTimeout(hide);
   const status = document.getElementById("status");
   if (!status) return;
   status.textContent = text;
   status.className = error ? "error" : "";
+  if (text && !error && !session.viewedUser && !text.endsWith("…")) hide = setTimeout(() => { status.textContent = ""; }, STATUS_MS);
 }
 
 // Чтение с учётом выбранного пользователя

@@ -43,6 +43,15 @@ main { max-width: var(--page); margin: 0 auto; padding: var(--sp-6) var(--gutter
 #status { color: var(--muted); min-height: 1.5em; }
 #status.error { color: var(--bad); }
 #statusbar:has(#status:empty) { display: none; }
+/* Строка статуса — поверх страницы: появляется и гаснет, не сдвигая содержимое. На компьютере — снизу слева,
+   на телефоне — под шапкой: снизу там меню и кнопки решения */
+.signed-in #statusbar { position: fixed; z-index: 45; bottom: var(--sp-5); max-width: min(480px, 45vw); margin: 0; }
+.signed-in #status { padding: 9px 14px; min-height: 0; border: 1px solid var(--border); border-radius: var(--r); background: var(--card); color: var(--text); box-shadow: var(--shadow-pop); font-size: var(--fs-sm); }
+.signed-in #status.error { color: var(--bad); }
+@media (max-width: 720px) { .signed-in #statusbar { top: 62px; bottom: auto; right: var(--gutter, 12px); left: var(--gutter, 12px); max-width: none; } }
+/* Ждём новые данные: прежние остаются, гаснут, только если ответ задержался */
+#view, .dash-body { transition: opacity .15s; }
+:is(#view, .dash-body)[aria-busy="true"] { opacity: .55; transition-delay: .25s; }
 
 /* Узкий компьютер: поиск — значком, без подписи «autoapplier» */
 @media (max-width: 1140px) {
