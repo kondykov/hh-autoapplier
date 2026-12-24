@@ -49,7 +49,8 @@ async function page(from, to, extra = {}) {
   return { jsFile, js };
 }
 
-const { jsFile, js } = await page(".", out);
+// Значки — текстом внутри скрипта: main.ts вставляет спрайт в страницу
+const { jsFile, js } = await page(".", out, { loader: { ...options.loader, ".svg": "text" } });
 if (existsSync("static")) cpSync("static", out, { recursive: true });
 
 // Прежний интерфейс (#248): исходники и свой UI kit — в web/old, отдаёт его сервер по cookie (WebInterface.cs)

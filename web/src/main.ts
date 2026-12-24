@@ -1,7 +1,7 @@
 // Единый веб-интерфейс (#46, на TS — #130): разделы по пути адреса (History API) поверх того же API, что у расширения.
 // Вход — пароль, дальше cookie. Разметка — компонентами UI kit (packages/ui, #129); данные с hh.ru и от LLM — только текстом
 import "./styles.css";
-import iconsUrl from "@hh-autoapplier/ui/icons.svg";
+import icons from "@hh-autoapplier/ui/icons.svg";
 import { api, apiChanges, post, ServerUnreachable, Unauthorized } from "./api/http";
 import type { Dialog, EmployerLink, LlmOverview, Me, Stats, User, Vacancy } from "./api/types";
 import { llmAlert, paletteGroups, vacancySource, visibleSections, type Section } from "./commands";
@@ -22,11 +22,13 @@ import { vacancies } from "./pages/vacancies";
 import { isAppLink, legacyHashPath, parseRoute, path, renamedPath, type Route, type RouteName } from "./router";
 import { act, app, page, scoped, session, setStatus } from "./state";
 import { watchNav } from "./fit-nav";
+import { steady, usedControl } from "./steady";
 import { cycleTheme, initThemeButton, themeLabel } from "./theme";
-import { Alert, Button, Callout, Caption, Card, CommandPalette, Count, el, Icon, Menu, MenuItems, nodes, SearchButton, setIconSprite, Sheet, SheetLinks, TabBar, Tabs, type Child,
+import { Alert, Button, Callout, Caption, Card, CommandPalette, Count, el, Icon, Menu, MenuItems, nodes, SearchButton, injectIcons, Sheet, SheetLinks, TabBar, Tabs, type Child,
   type MenuElement, type MenuEntry, type NavAlert, type NavItem, type PaletteElement, Skeleton } from "@hh-autoapplier/ui";
 
-setIconSprite(iconsUrl);
+// Спрайт — в самой странице: внешний файл браузер подставляет с задержкой, и при каждой перерисовке значки мигают
+injectIcons(document, icons);
 
 const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const view = byId<HTMLElement>("view");
@@ -213,7 +215,11 @@ function showOffline(retry: () => Promise<void>) {
   Button("Повторить", { kind: "primary", onClick: retry })));
 }
 
-async function render() {
+// Раздел обычно приходит быстрее: старый остаётся на экране, каркас — только если ждать дольше
+const SKELETON_DELAY_MS = 300;
+
+// top — показать новое содержимое с начала страницы; иначе тот же раздел перерисовывается на месте
+async function render({ top = false }: { top?: boolean } = {}) {
   if (!session.me) return;
   stopLiveRefresh?.();
   stopLiveRefresh = undefined;
@@ -223,12 +229,29 @@ async function render() {
   if (renamed) history.replaceState(null, "", renamed);
   const route = parseRoute(location.pathname, location.search);
   buildNav(route.name);
-  if (route.name !== shownRoute) view.replaceChildren(...loading());
+  const again = route.name === shownRoute;
+  const showSkeleton = () => {
+    if (current !== page.renders) return;
+    shownRoute = null;
+    view.style.minHeight = "";
+    view.replaceChildren(...loading());
+    if (top) window.scrollTo(0, 0);
+  };
+  let skeleton: ReturnType<typeof setTimeout> | undefined;
+  if (shownRoute === null) showSkeleton();
+  else if (!again) skeleton = setTimeout(showSkeleton, SKELETON_DELAY_MS);
+  if (again) view.setAttribute("aria-busy", "true");
   try {
     let refresh: RefreshView | undefined;
     const content = await routes[route.name](route, (update) => { refresh = update; });
     if (current !== page.renders) return;
-    view.replaceChildren(...nodes(content));
+    clearTimeout(skeleton);
+    if (again && !top) steady(view, () => view.replaceChildren(...nodes(content)));
+    else {
+      view.style.minHeight = "";
+      view.replaceChildren(...nodes(content));
+      if (top) window.scrollTo(0, 0);
+    }
     revealTab(view.querySelector<HTMLElement>(".views"));
     push.rendered();
     shownRoute = route.name;
@@ -238,6 +261,7 @@ async function render() {
     if (section) document.getElementById(section)?.scrollIntoView({ block: "start" });
   } catch (e) {
     if (current !== page.renders) return;
+    clearTimeout(skeleton);
     if (e instanceof ServerUnreachable) {
       showOffline(render);
       return;
@@ -246,20 +270,22 @@ async function render() {
     shownRoute = null;
     if (e instanceof Unauthorized) showLogin();
     setStatus((e as Error).message, true);
+  } finally {
+    if (current === page.renders) view.removeAttribute("aria-busy");
   }
 }
 
 // Переход внутри веба: адрес меняется без перезагрузки; replace — без новой записи в истории, render: false — только адрес
-function navigate(url: string, { replace = false, render: draw = true }: { replace?: boolean; render?: boolean } = {}) {
+function navigate(url: string, { replace = false, render: draw = true, top: toTop = false }: { replace?: boolean; render?: boolean; top?: boolean } = {}) {
   if (url !== location.pathname + location.search) {
     if (replace) history.replaceState(null, "", url);
     else history.pushState(null, "", url);
   }
   if (!draw) return;
   setStatus(session.viewedUser ? status.textContent ?? "" : "");
-  window.scrollTo(0, 0);
   void loadCounts();
-  void render();
+  // Фильтр или вкладка того же раздела не уводят страницу наверх; остальное открывается с начала, когда содержимое готово
+  void render({ top: toTop || parseRoute(location.pathname, location.search).name !== shownRoute || !usedControl() });
 }
 
 async function loadUsers() {

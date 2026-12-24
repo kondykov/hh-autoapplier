@@ -3,11 +3,12 @@ import { api } from "../api/http";
 import type { CollectState, Dashboard, Dialog, Search, Stats as StatusStats, SystemDashboard, Telegram } from "../api/types";
 import { ago, date, plural } from "../format";
 import { path } from "../router";
-import { page, readOnly, scoped, session } from "../state";
+import { steady } from "../steady";
+import { act, page, readOnly, scoped, session } from "../state";
 import { attentionItems } from "./attention";
 import { awaitsReply } from "./dialogs";
 import { LLM_TASKS } from "./llm";
-import { Agenda, Bars, Caption, Card, Chips, el, EmptyState, Figures, Funnel, Hero, Meter, Meta, nodes, Note, pct, Pill, RankList, SectionHead, Segmented, Skeleton, StackTable,
+import { Agenda, Bars, Caption, Card, Chips, el, EmptyState, Figures, Funnel, Hero, Meter, Meta, nodes, Note, pct, Pill, RankList, SectionHead, Segmented, StackTable,
   type ChoiceOption } from "@hh-autoapplier/ui";
 import { COMPETITION_SLICES, competitionRows, dayLabel, delta, funnelRows, headline, kicker, lead, PERIODS, savedPeriod, savePeriod, seriesBars, type CompetitionSlice } from "./dashboard-data";
 
@@ -49,14 +50,19 @@ export async function dashboard(): Promise<HTMLElement> {
   let asked = 0;
   async function reload() {
     const mine = ++asked;
-    root.querySelector(".dash-body")?.replaceChildren(Skeleton({ lines: 6, block: true }));
+    // Прежние числа остаются до прихода новых: пустой каркас вдвое короче, и страница прыгала
+    const body = root.querySelector(".dash-body");
+    body?.setAttribute("aria-busy", "true");
     const [d, s] = await Promise.all([
-      load(state.period, state.source),
+      act(() => load(state.period, state.source)),
       showSystem() ? api<SystemDashboard>(`/api/dashboard/system?period=${state.period}`).catch(() => null) : null,
     ]);
     if (mine !== asked || renders !== page.renders) return;
+    body?.removeAttribute("aria-busy");
+    // Не загрузилось — причина в строке статуса, на экране прежние числа
+    if (!d) return;
     sys = s;
-    draw(d);
+    steady(root, () => draw(d));
   }
 
   function draw(d: Dashboard) {
