@@ -56,6 +56,8 @@ for (var i = 0; i < rounds; i++)
     var stopped = steps.Any(x => !x.ToString()!.Contains("StoppedBy =  }"));
     await Report();
     if (!stopped && await Calls() == before) break;
+    // Ключ не принят — ждать нечего
+    if (steps.Any(x => x.ToString()!.Contains("401"))) { Console.WriteLine("Ключ LLM отклонён, проба остановлена"); break; }
     if (stopped) await Task.Delay(TimeSpan.FromSeconds(pause));
 }
 async Task<int> Calls() { using var s = app.Services.CreateScope(); return await s.ServiceProvider.GetRequiredService<AppDbContext>().LlmCalls.CountAsync(); }
