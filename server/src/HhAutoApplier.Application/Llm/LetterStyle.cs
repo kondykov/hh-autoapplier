@@ -191,6 +191,8 @@ public static class LetterStyle
         return problems;
     }
 
+    public static int SentenceCount(string text) => Paragraphs(Split(Plain(text)).Body).SelectMany(Sentences).Count(s => !Greeting.IsMatch(s));
+
     // Письмо, похожее на пересказ резюме: должность и стаж первой фразой, россыпь технологий и цифр
     public static IReadOnlyList<string> ResumeProblems(string text)
     {

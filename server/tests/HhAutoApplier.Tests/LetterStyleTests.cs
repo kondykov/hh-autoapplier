@@ -180,4 +180,26 @@ public class LetterStyleTests
         Assert.NotEmpty(LetterStyle.Problems(text, 500));
         Assert.Empty(LetterStyle.Problems(text, 500, technical: true));
     }
+
+    // Проба 2026-12-24: сверка той же моделью пропустила сочинённый сбой
+    [Theory]
+    [InlineData("Однажды после обновления база не поднялась.")]
+    [InlineData("Я восстанавливал базу из резервной копии.")]
+    [InlineData("Прошлые задачи закрыты соглашением о неразглашении.")]
+    public void Incident_must_be_in_profile(string text)
+    {
+        Assert.NotEmpty(LetterAnswering.Problems(new LetterAnswer(text, Task: false), "Свой сервер, бэкапы базы", Card("")));
+        Assert.Empty(LetterAnswering.Problems(new LetterAnswer(text, Task: false), "Однажды восстановил базу после сбоя. Проекты под NDA.", Card("")));
+        Assert.Empty(LetterAnswering.Problems(new LetterAnswer(text, Task: true), "Свой сервер", Card("")));
+    }
+
+    [Fact]
+    public void Short_letter_is_thin_only_with_rich_profile()
+    {
+        const string letter = "Здравствуйте!\n\nПереносил API на .NET 8. Настраивал деплой.\n\nС уважением,\nИван";
+
+        Assert.NotEmpty(CoverLetterWriting.Thin(letter, new string('ф', 2000)));
+        Assert.Empty(CoverLetterWriting.Thin(letter, "Коротко"));
+        Assert.Empty(CoverLetterWriting.Thin(letter.Replace("деплой.", "деплой. Веду сервер."), new string('ф', 2000)));
+    }
 }

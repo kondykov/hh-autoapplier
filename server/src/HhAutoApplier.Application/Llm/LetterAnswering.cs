@@ -122,12 +122,22 @@ public static class LetterAnswering
         if (!answer.Task)
         {
             problems.AddRange(CoverLetterWriting.UnsupportedFigures(answer.Text, facts, vacancy).Select(f => $"цифры «{f}» нет в профиле"));
+            problems.AddRange(Invented.Where(i => i.Pattern.IsMatch(answer.Text) && !i.Pattern.IsMatch(facts)).Select(i => $"{i.Label}: в профиле этого нет, не придумывай — answer: null"));
             problems.AddRange(CoverLetterClaims.Technologies(answer.Text, facts, vacancy).Select(t => $"технологии «{t}» нет в профиле"));
         }
 
         problems.AddRange(CoverLetterClaims.Promises(answer.Text, facts).Where(p => !answer.Task || p == "зарплата").Select(p => $"{p}: этого нет в профиле"));
         return problems;
     }
+
+    // На просьбу «опишите сбой» модель сочиняет случай, а сверка той же моделью его пропускает (прогоны 2026-12-23 и 24).
+    // Случай законен, только если о происшествии сказано в фактах
+    private static readonly (string Label, Regex Pattern)[] Invented =
+    [
+        ("случай из практики", new Regex(@"(?<!\p{L})(?:однажды|как-то\s+раз|сбо[йяеи]\p{L}*|инцидент\p{L}*|авари\p{L}*|происшестви\p{L}*|упал\p{L}{0,2}|падени[ея]|сломал\p{L}*|перестал\p{L}{0,2}|восстан(?:овил|авливал)\p{L}*)(?!\p{L})",
+            RegexOptions.CultureInvariant | RegexOptions.IgnoreCase, TimeSpan.FromMilliseconds(200))),
+        ("соглашение о неразглашении", new Regex(@"неразглашени|(?<!\p{L})nda(?!\p{L})", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase, TimeSpan.FromMilliseconds(200))),
+    ];
 
     private static readonly Regex Links = new(@"(?<![\p{L}\d.@/])(?:@[A-Za-z]\w{3,}|[\w.+-]+@[\w-]+(?:\.[\w-]+)+|(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}/[^\s,;)»""]*)",
         RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(200));

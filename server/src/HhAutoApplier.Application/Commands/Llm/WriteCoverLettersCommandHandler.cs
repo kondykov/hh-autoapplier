@@ -130,6 +130,8 @@ public class WriteCoverLettersCommandHandler(
                 }
 
                 var style = CoverLetterWriting.StyleProblems(letter);
+                if (styled == 0)
+                    style = [.. style, .. CoverLetterWriting.Thin(letter, facts)];
                 if (style.Count > 0 && styled < MaxStyleAttempts)
                 {
                     db.LlmCalls.Add(ask.Answer(result, $"{LetterStyle.Error}: {string.Join("; ", style)}", clock.GetUtcNow()));
