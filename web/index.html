@@ -1,12 +1,12 @@
 <!doctype html>
-<html lang="ru">
+<html lang="ru" data-look="gazette">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>hh-autoapplier</title>
   <!-- Полоса окна приложения (PWA) — цвет фона темы, --bg в tokens.css; выбранную вручную тему ставит theme.ts -->
-  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f6f8fa">
-  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0d1117">
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#fafaf9">
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0f1114">
   <link rel="manifest" href="/manifest.webmanifest">
   <!-- Логотип (вариант A логотипа бота, #120): «hh=#» -->
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230d1117'/%3E%3Ctext x='16' y='21' font-family='Consolas,monospace' font-size='12' font-weight='700' text-anchor='middle' fill='%23e6edf3'%3Ehh%3Ctspan fill='%23f0a3a8'%3E=%23%3C/tspan%3E%3C/text%3E%3C/svg%3E">
@@ -19,7 +19,7 @@
 <body>
 <header>
   <div class="top">
-    <a class="brand" href="/dashboard" aria-label="hh-autoapplier — дашборд"><span class="mark">hh<b>=#</b></span><span class="name">autoapplier</span></a>
+    <a class="brand" href="/dashboard" aria-label="hh-autoapplier — сводка"><span class="mark">hh<b>=#</b></span><span class="name">autoapplier</span></a>
     <!-- Шапка в одну строку (#128): логотип · разделы плашками · поиск Ctrl+K · данные · меню аккаунта · тема -->
     <nav id="nav" hidden aria-label="Разделы"></nav>
     <span id="find" class="find"></span>
@@ -31,18 +31,20 @@
 </header>
 
 <main>
-  <form id="login" class="card" hidden>
+  <form id="login" class="card login" hidden>
     <h1>Вход</h1>
-    <p class="sub">Email и пароль учётной записи backend.</p>
-    <div class="bar">
-      <input id="email" type="email" placeholder="Email" autocomplete="username" aria-label="Email" required>
-      <input id="password" type="password" placeholder="Пароль" autocomplete="current-password" aria-label="Пароль" required>
-      <button class="primary">Войти</button>
-    </div>
+    <p class="sub">Email и пароль вашей учётной записи на этом сервере.</p>
+    <label class="field" for="email">Email</label>
+    <input id="email" type="email" autocomplete="username" required>
+    <label class="field" for="password">Пароль</label>
+    <input id="password" type="password" autocomplete="current-password" required>
+    <button class="primary">Войти</button>
   </form>
 
   <div class="bar" id="statusbar"><span id="status" role="status"></span></div>
   <div id="stale" role="status"></div>
+  <!-- Скрипт страницы не запустился: через несколько секунд — выход в прежний интерфейс (#248); main.ts её убирает -->
+  <p id="boot-help">Страница не загрузилась. <a href="/ui/old">Открыть прежний интерфейс</a></p>
   <section id="view"></section>
 </main>
 

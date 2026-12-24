@@ -387,12 +387,13 @@ describe("Вакансии не с hh.ru: отклик делает челове
   });
 
   it("фильтр по сайту — только когда есть выбор, скрытые — одним переключателем", async () => {
+    const siteFilter = () => [...document.querySelectorAll(".filter-select")].some((n) => n.textContent!.startsWith("Сайт"));
     await open("?view=manual");
-    expect(document.querySelector("[aria-label=Сайт]")).toBeNull();
+    expect(siteFilter()).toBe(false);
     expect(button("Показать скрытые")!.getAttribute("aria-pressed")).toBe("false");
     document.body.replaceChildren();
     await open("?view=all&hidden=1");
-    expect(document.querySelector("[aria-label=Сайт]")).not.toBeNull();
+    expect(siteFilter()).toBe(true);
     expect(button("Показать скрытые")!.getAttribute("aria-pressed")).toBe("true");
   });
 

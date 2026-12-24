@@ -900,6 +900,33 @@ public class ApiTests(ApiFactory factory) : IAsyncLifetime
         Assert.Contains("<script type=\"module\"", await page.Content.ReadAsStringAsync());
     }
 
+    // Прежний интерфейс (#248): /ui/old ставит cookie, и те же адреса отдают прежнюю страницу; /ui/new возвращает новую
+    [Fact]
+    public async Task OldInterface_IsChosenByCookie_AndReturnsToTheSameSection()
+    {
+        const string old = "src=\"/old/app.";
+        var client = factory.CreateClient();
+        Assert.DoesNotContain(old, await client.GetStringAsync("/"));
+
+        client.DefaultRequestHeaders.Referrer = new Uri(client.BaseAddress!, "/vacancies?status=Queued");
+        var page = await client.GetAsync("/ui/old");
+        Assert.Equal("/vacancies?status=Queued", page.RequestMessage!.RequestUri!.PathAndQuery);
+        var html = await page.Content.ReadAsStringAsync();
+        Assert.Contains(old, html);
+        Assert.Contains(old, await client.GetStringAsync("/"));
+        Assert.Contains(old, await client.GetStringAsync("/review"));
+        foreach (System.Text.RegularExpressions.Match file in System.Text.RegularExpressions.Regex.Matches(html, "(?:src|href)=\"(/[^\"]+)\""))
+            if (Path.HasExtension(file.Groups[1].Value))
+                Assert.Equal(HttpStatusCode.OK, (await client.GetAsync(file.Groups[1].Value)).StatusCode);
+
+        Assert.DoesNotContain(old, await client.GetStringAsync("/ui/new"));
+        Assert.DoesNotContain(old, await client.GetStringAsync("/review"));
+
+        // Чужой адрес возврата не принимается
+        client.DefaultRequestHeaders.Referrer = new Uri("https://example.com/evil");
+        Assert.Equal("/", (await client.GetAsync("/ui/new")).RequestMessage!.RequestUri!.PathAndQuery);
+    }
+
     [Theory]
     [InlineData("/api/неизвестное")]
     [InlineData("/api")]

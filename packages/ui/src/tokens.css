@@ -6,14 +6,16 @@
 /* Смысл цветов (#211): красный --bad — только отказ и ошибка, зелёный --ok — приглашение и успех, --warn — «обратите внимание».
    Главный цвет --accent выбирает человек (#222): data-accent на том же узле, что и data-theme; без него — бордовый. Пары цветов — ниже,
    в «Главный цвет». --bad разведён с каждым из них оттенком, у опасных кнопок и меток отказа ещё и крестик. --brand — логотип, не меняется.
+   --accent-fill — заливка главным цветом под --on-accent; отличается от --accent, только если цвет темы слишком светел для текста.
    Обычные количества — нейтральные: --step (полоса воронки и расхода), --bar (фон столбца). Источники вакансий — --src-*, без красного.
    --field — рамка полей ввода: 3:1 к карточке. */
 :root, :host, [data-theme="light"] {
   color-scheme: light;
   /* Светлая — парная к тёмной «как профиль» */
   --bg: #f6f8fa; --card: #ffffff; --card2: #f0f3f6; --text: #1f2328; --muted: #59636e; --border: #d0d7de; --field: #818b98; --grid: #e4e8ec;
-  --brand: #c2414c; --accent: var(--l-accent); --on-accent: var(--l-on-accent); --accent-soft: var(--l-accent-soft);
+  --brand: #c2414c; --accent: var(--l-accent); --accent-fill: var(--l-accent-fill, var(--l-accent)); --on-accent: var(--l-on-accent); --accent-soft: var(--l-accent-soft);
   --ok: #1a7f37; --on-ok: #ffffff; --bad: #9c0a0a; --warn-bg: #fff8c5; --warn: #7a5400;
+  --rej: #59636e; --rej-soft: var(--card2); --info: var(--text); --info-soft: var(--card2); --ok-soft: var(--card2); --bad-soft: var(--card2); --hair: var(--border);
   --bar: #c3cad3; --step: #7d8896; --track: #eaeef2;
   --src-hh: #57606a; --src-habr: var(--l-src-habr); --src-getmatch: #a15c00; --src-other: #818b98;
   --shadow-pop: 0 10px 30px rgba(0, 0, 0, .35);
@@ -23,8 +25,9 @@
   :root:not([data-theme="light"]), :host(:not([data-theme="light"])) {
     color-scheme: dark;
     --bg: #0d1117; --card: #161b22; --card2: #1c222b; --text: #e6edf3; --muted: #8b98a8; --border: #36414f; --field: #667080; --grid: #1a222d;
-    --brand: #f0a3a8; --accent: var(--d-accent); --on-accent: var(--d-on-accent); --accent-soft: var(--d-accent-soft);
+    --brand: #f0a3a8; --accent: var(--d-accent); --accent-fill: var(--d-accent-fill, var(--d-accent)); --on-accent: var(--d-on-accent); --accent-soft: var(--d-accent-soft);
     --ok: #7ee2a8; --on-ok: #0b2a19; --bad: #ff4b3e; --warn-bg: #2b2414; --warn: #f2c66d;
+    --rej: #8b98a8;
     --bar: #4a5566; --step: #8b98a8; --track: #1f2631;
     --src-hh: #a3afbd; --src-habr: var(--d-src-habr); --src-getmatch: #d99a4e; --src-other: #667080;
     --shadow-pop: 0 10px 30px rgba(0, 0, 0, .35);
@@ -34,8 +37,9 @@
 :host([data-theme="dark"]), [data-theme="dark"] {
   color-scheme: dark;
   --bg: #0d1117; --card: #161b22; --card2: #1c222b; --text: #e6edf3; --muted: #8b98a8; --border: #36414f; --field: #667080; --grid: #1a222d;
-  --brand: #f0a3a8; --accent: var(--d-accent); --on-accent: var(--d-on-accent); --accent-soft: var(--d-accent-soft);
+  --brand: #f0a3a8; --accent: var(--d-accent); --accent-fill: var(--d-accent-fill, var(--d-accent)); --on-accent: var(--d-on-accent); --accent-soft: var(--d-accent-soft);
   --ok: #7ee2a8; --on-ok: #0b2a19; --bad: #ff4b3e; --warn-bg: #2b2414; --warn: #f2c66d;
+  --rej: #8b98a8;
   --bar: #4a5566; --step: #8b98a8; --track: #1f2631;
   --src-hh: #a3afbd; --src-habr: var(--d-src-habr); --src-getmatch: #d99a4e; --src-other: #667080;
   --shadow-pop: 0 10px 30px rgba(0, 0, 0, .35);
@@ -62,6 +66,9 @@
 
 :root, :host {
   /* Шрифты и кегли */
+  --display: var(--sans); --letter: var(--sans);
+  /* Коды и ключи: моноширинные в любой теме */
+  --code: "Cascadia Mono", "Cascadia Code", Consolas, ui-monospace, monospace;
   --mono: "Cascadia Mono", "Cascadia Code", Consolas, ui-monospace, monospace;
   --sans: system-ui, -apple-system, "Segoe UI", sans-serif;
   --fs-2xs: 11px; --fs-xs: 12px; --fs-sm: 13px; --fs: 14px; --fs-body: 15px; --fs-h2: 17px; --fs-h1: 22px;

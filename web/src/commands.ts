@@ -15,21 +15,25 @@ export interface Section {
   title: string;
   icon?: IconName;
   tab?: boolean;
+  // Второстепенный раздел: в шапке — справа, отдельной группой
+  second?: boolean;
   count?: "review" | "dialogs";
   admin?: boolean;
 }
 export const SECTIONS: Section[] = [
-  { route: "dashboard", title: "Дашборд", icon: "dashboard", tab: true },
-  { route: "review", title: "Проверка", icon: "review", tab: true, count: "review" },
-  { route: "dialogs", title: "Ответы", icon: "dialogs", tab: true, count: "dialogs" },
+  { route: "dashboard", title: "Сводка", icon: "dashboard", tab: true },
+  { route: "review", title: "Письма", icon: "review", tab: true, count: "review" },
   { route: "vacancies", title: "Вакансии", icon: "vacancies", tab: true },
-  { route: "organizations", title: "Организации", icon: "organization" },
-  // LLM (#127) — по концепту после «Вакансий»; на телефоне — в «Ещё»
-  { route: "llm", title: "LLM", icon: "llm" },
+  { route: "dialogs", title: "Ответы", icon: "dialogs", tab: true, count: "dialogs" },
   { route: "searches", title: "Поиски", icon: "search" },
-  { route: "candidate", title: "Кандидат", icon: "resume" },
-  { route: "system", title: "Система", icon: "admin", admin: true },
+  { route: "organizations", title: "Организации", icon: "organization", second: true },
+  { route: "candidate", title: "Кандидат", icon: "resume", second: true },
+  { route: "llm", title: "LLM", icon: "llm", second: true },
+  { route: "system", title: "Система", icon: "admin", admin: true, second: true },
 ];
+
+// Прежние названия (до #248) — чтобы палитра находила раздел и по ним
+const OLD_TITLES: Partial<Record<RouteName, string>> = { dashboard: "дашборд", review: "проверка" };
 
 export const visibleSections = (isAdmin: boolean) => SECTIONS.filter((s) => !s.admin || isAdmin);
 
@@ -54,7 +58,7 @@ export interface CommandActions {
 export function paletteGroups(isAdmin: boolean, actions: CommandActions): PaletteGroup[] {
   const sections: PaletteItem[] = [];
   for (const s of visibleSections(isAdmin)) {
-    sections.push({ label: s.title, icon: s.icon, href: path(s.route), keywords: s.route });
+    sections.push({ label: s.title, icon: s.icon, href: path(s.route), keywords: `${s.route} ${OLD_TITLES[s.route] ?? ""}` });
     if (s.route === "llm")
       // «Обзор» — то же, что сам раздел LLM
       for (const sub of LLM_SUBS.filter((x) => (!x.admin || isAdmin) && !x.soon && x.id !== "overview"))
@@ -72,7 +76,7 @@ export function paletteGroups(isAdmin: boolean, actions: CommandActions): Palett
   return [{ title: "Разделы", items: sections }, { title: "Команды", items: commands }];
 }
 
-// Куда ведёт вакансия из палитры: на проверке — в «Проверку», остальные — в «Вакансии», вид «Все» с её статусом
+// Куда ведёт вакансия из палитры: на проверке — в «Письма», остальные — в «Вакансии», вид «Все» с её статусом
 // и текстом-названием (q), скрытая — со скрытыми
 export function vacancyHref(v: Pick<Vacancy, "title" | "status" | "hiddenAt">): string {
   if (v.status === "Review") return path("review");

@@ -136,7 +136,7 @@ export async function letters(): Promise<Child> {
 
   const rewrite = (l: LlmLetter) => Button(l.rewritten ? "Переписать ещё раз" : "Написать заново", { icon: "llm", onClick: async () => {
     const r = await act(() => post<{ written: number; failed: number; stoppedBy: string | null }>(`/api/llm/letters/${encodeURIComponent(l.vacancyId)}/rewrite`),
-      (r) => r.written ? `«${l.title}»: письмо переписано — одобрите его в «Проверке»` : `«${l.title}»: ${r.stoppedBy ?? "письмо снова не прошло проверку"}`);
+      (r) => r.written ? `«${l.title}»: письмо переписано — одобрите его в «Письмах»` : `«${l.title}»: ${r.stoppedBy ?? "письмо снова не прошло проверку"}`);
     if (r) void app.render();
   } });
 
@@ -144,7 +144,7 @@ export async function letters(): Promise<Child> {
     title: l.title, href: l.url ?? undefined,
     meta: [l.company, l.model ? `модель ${l.model}` : null, l.at ? date(l.at) : null],
     actions: [
-      el("a", { href: path("review"), textContent: "Открыть в «Проверке»" }),
+      el("a", { href: path("review"), textContent: "Открыть в «Письмах»" }),
       el("a", { href: path("vacancies", { view: "all", q: l.title }), textContent: "В «Вакансиях»" }),
       editable ? rewrite(l) : null,
     ],
@@ -153,7 +153,7 @@ export async function letters(): Promise<Child> {
   l.letter ? Quote(l.letter) : el("p", { className: "muted", textContent: "Черновика в журнале нет." })));
 
   return [
-    el("p", { className: "muted", textContent: `Писем на проверке из-за проверки фактов: ${items.length}. Письмо без проверки не уходит — одобрить как есть или поправить можно в «Проверке»; «Написать заново» — сразу, запрос дневного лимита.` }),
+    el("p", { className: "muted", textContent: `Писем на проверке из-за проверки фактов: ${items.length}. Письмо без проверки не уходит — одобрить как есть или поправить можно в «Письмах»; «Написать заново» — сразу, запрос дневного лимита.` }),
     ...cards,
   ];
 }

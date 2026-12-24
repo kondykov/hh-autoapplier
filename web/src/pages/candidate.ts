@@ -62,10 +62,10 @@ function candidateForm(profile: Profile): HTMLFormElement {
   readOnly() ? null : [Actions([add], { flush: true }), Toolbar([save], { after: true })]);
 }
 
-// Сохранённые ответы анкет (#205): пополняются на «Проверке», здесь — поправить, подтвердить устаревший или забыть
+// Сохранённые ответы анкет (#205): пополняются в «Письмах», здесь — поправить, подтвердить устаревший или забыть
 function savedAnswers(answers: SavedAnswer[]): HTMLElement {
   return Card({ title: "Сохранённые ответы анкет" },
-    el("p", { className: "muted", textContent: "Ответы, которые вы одобрили на «Проверке»: на такой же вопрос другого работодателя подставляются они, а не ответ LLM. Вопросы о самой компании или вакансии не запоминаются. Срок ответа — 180 дней, о зарплате и датах — 30." }),
+    el("p", { className: "muted", textContent: "Ответы, которые вы одобрили в «Письмах»: на такой же вопрос другого работодателя подставляются они, а не ответ LLM. Вопросы о самой компании или вакансии не запоминаются. Срок ответа — 180 дней, о зарплате и датах — 30." }),
     answers.length ? Disclosure(`Ответы (${answers.length})`, answers.map(savedAnswerForm), { open: answers.some((a) => a.stale) })
       : el("p", { className: "muted", textContent: "Пока пусто: ответы появятся после первой одобренной анкеты." }));
 }

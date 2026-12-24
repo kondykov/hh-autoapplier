@@ -1,0 +1,5 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": { "paths": { "@hh-autoapplier/ui": ["./ui/ui.ts"] } },
+  "include": ["src", "ui"]
+}

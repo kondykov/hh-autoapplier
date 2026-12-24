@@ -1,11 +1,11 @@
-// Клавиши «Проверки» (#128): J/K — следующая/предыдущая карточка, A — одобрить, R — отклонить, E — к письму.
+// Клавиши «Писем» (#128): J/K — следующая/предыдущая карточка, A — одобрить, X (и прежняя R) — отклонить, E — к письму.
 // Клавиша — по физической кнопке (code), поэтому работает и в русской раскладке. Не срабатывают в полях ввода,
 // с Ctrl/Alt/Cmd и при открытом диалоге
 export type ReviewKey = "next" | "prev" | "approve" | "decline" | "letter";
 
-const CODES: Record<string, ReviewKey> = { KeyJ: "next", KeyK: "prev", KeyA: "approve", KeyR: "decline", KeyE: "letter" };
+const CODES: Record<string, ReviewKey> = { KeyJ: "next", KeyK: "prev", KeyA: "approve", KeyX: "decline", KeyR: "decline", KeyE: "letter" };
 
-export const REVIEW_KEY_HINTS: [string, string][] = [["J/K", "карточки"], ["A", "одобрить"], ["R", "отклонить"], ["E", "письмо"]];
+export const REVIEW_KEY_HINTS: [string, string][] = [["J/K", "по очереди"], ["A", "одобрить"], ["X", "отклонить"], ["E", "письмо"]];
 
 // Фокус в поле: набор текста, а не команда
 export function isTyping(target: EventTarget | null): boolean {

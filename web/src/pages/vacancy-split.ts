@@ -1,8 +1,8 @@
-// Список вакансий и подробности рядом (#222): слева строки, справа карточка выбранной. Общее для «Вакансий» и «Проверки».
+// Список вакансий и подробности рядом (#222): слева строки, справа карточка выбранной. Общее для «Вакансий» и «Писем».
 // Карточки всех вакансий остаются в узле, поэтому живое обновление сохраняет черновики и итоги решений; видна одна
-import { el, SplitRow, SplitView } from "@hh-autoapplier/ui";
+import { el, nodes, SplitHead, SplitRow, SplitView, type Child, type SplitRowOptions } from "@hh-autoapplier/ui";
 import type { Vacancy } from "../api/types";
-import { plural, salary, vacancyRegions } from "../format";
+import { isManual, plural, salary, sourceName, statusPill, vacancyRegions } from "../format";
 import { app } from "../state";
 import { liveVacancyList } from "./live-vacancy-list";
 
@@ -15,6 +15,12 @@ interface VacancySplitOptions {
   score: (v: Vacancy) => number;
   // Первое в серой строке: чем эта вакансия отличается в списке
   lead?: (v: Vacancy) => string | false | null | undefined;
+  // Под названием: почему вакансия здесь
+  note?: (v: Vacancy) => SplitRowOptions["note"];
+  // Над списком: сколько осталось; зовётся при каждом изменении карточек
+  head?: (cards: HTMLElement[]) => Child;
+  // Вид «таблица»: город, зарплата, сайт и состояние — столбцами
+  table?: boolean;
   empty: string;
   keepDecided?: boolean;
 }
@@ -87,17 +93,21 @@ export function vacancySplit(options: VacancySplitOptions): VacancySplit {
     window.scrollTo(0, listTop);
   };
 
-  const node = SplitView(rows, list, { label: "Список вакансий", back: "← К списку", onBack: back });
+  const head = el("div");
+  const node = SplitView(rows, list, { head: [head, options.table ? SplitHead(["Балл", "Вакансия", "Город", "Зарплата", "Сайт", "Состояние"]) : null], label: "Список вакансий", back: "← К списку", onBack: back });
+  node.classList.toggle("table", !!options.table);
 
   // Строка — на каждую карточку: и на решённую, и на черновик вакансии, которая из списка уже вышла
   const renderRows = () => {
     const focused = (document.activeElement as HTMLElement | null)?.dataset.row;
     rows.replaceChildren(...cards().map((card) => byId.get(idOf(card)!)!).map((v) => {
-      const row = SplitRow({ href: options.link(v.id), title: v.title, score: options.score(v), flag: rejectionsText(v),
+      const row = SplitRow({ href: options.link(v.id), title: v.title, score: options.score(v), flag: options.note ? null : rejectionsText(v), note: options.note?.(v), short: v.company,
+        cells: options.table ? [vacancyRegions(v) || "—", salary(v) ?? "не указана", sourceName(v), statusPill(v.status, isManual(v))] : undefined,
         meta: [options.lead?.(v), v.company, vacancyRegions(v), v.workFormat], aside: salary(v), onSelect: () => select(v.id) });
       row.dataset.row = v.id;
       return row;
     }));
+    if (options.head) head.replaceChildren(...nodes(options.head(cards())));
     if (focused) rowOf(focused)?.focus({ preventScroll: true });
   };
 
