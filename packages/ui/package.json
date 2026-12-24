@@ -7,7 +7,8 @@
     ".": "./src/ui.ts",
     "./icons.svg": "./src/icons.svg",
     "./tokens.css": "./src/tokens.css",
-    "./ui.css": "./src/ui.css"
+    "./ui.css": "./src/ui.css",
+    "./themes.css": "./src/themes.css"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

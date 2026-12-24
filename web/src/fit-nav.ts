@@ -4,6 +4,8 @@ const STEPS = ["tight", "icons", "mini"];
 export function fitNav(top: HTMLElement, nav: HTMLElement): void {
   for (const step of ["", ...STEPS]) {
     top.classList.remove(...STEPS);
+    // Меню столбцом («Конвейер»): по ширине подгонять нечего
+    if (getComputedStyle(top).flexDirection === "column") return;
     if (step) top.classList.add(step);
     if (nav.scrollWidth <= nav.clientWidth) return;
   }

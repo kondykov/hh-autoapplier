@@ -81,18 +81,10 @@ public static class VacancyAssessment
     }
 
     // null — ответ не разобран (не JSON, нет вердикта)
-    public static LlmAssessment? Parse(string content, IReadOnlyCollection<ResumeProfile> resumes)
-    {
-        var start = content.IndexOf('{');
-        var end = content.LastIndexOf('}');
-        if (start < 0 || end <= start)
-            return null;
-
-        try
+    public static LlmAssessment? Parse(string content, IReadOnlyCollection<ResumeProfile> resumes) =>
+        LlmJson.Read(content, root =>
         {
-            using var json = JsonDocument.Parse(content[start..(end + 1)]);
-            var root = json.RootElement;
-            var verdict = Str(root, "verdict")?.Trim().ToLowerInvariant() switch
+            var verdict = LlmJson.Str(root, "verdict")?.Trim().ToLowerInvariant() switch
             {
                 "fit" => LlmVerdict.Fit,
                 "doubtful" => LlmVerdict.Doubtful,
@@ -103,28 +95,20 @@ public static class VacancyAssessment
                 return null;
 
             var score = root.TryGetProperty("score", out var s) && s.ValueKind == JsonValueKind.Number && s.TryGetInt32(out var n) ? n
-                : int.TryParse(Str(root, "score"), out var parsed) ? parsed
+                : int.TryParse(LlmJson.Str(root, "score"), out var parsed) ? parsed
                 : verdict == LlmVerdict.Fit ? 70 : verdict == LlmVerdict.Doubtful ? 50 : 10;
 
             // Резюме — только из списка; иначе остаётся выбор правил. Единственное резюме подставляется само:
             // выбирать не из чего, а модель отвечает null или строкой "null" (#67)
-            var resumeName = Str(root, "resume");
+            var resumeName = LlmJson.Str(root, "resume");
             var resume = resumes.FirstOrDefault(r => string.Equals(r.Name, resumeName?.Trim(), StringComparison.OrdinalIgnoreCase))?.Name
                          ?? (resumes.Count == 1 ? resumes.Single().Name : null);
 
-            var reason = Str(root, "reason")?.Trim();
+            var reason = LlmJson.Str(root, "reason")?.Trim();
             return new LlmAssessment(verdict.Value, Math.Clamp(score, 0, 100), resume, string.IsNullOrEmpty(reason) ? "без объяснения" : reason);
-        }
-        catch (JsonException)
-        {
-            return null;
-        }
-    }
+        });
 
     // Промпт целиком — для журнала LlmCalls
     public static string Serialize(LlmRequest request) =>
         string.Join("\n\n", request.Messages.Select(m => $"[{m.Role}]\n{m.Content}"));
-
-    private static string? Str(JsonElement e, string name) =>
-        e.TryGetProperty(name, out var p) && p.ValueKind == JsonValueKind.String ? p.GetString() : null;
 }

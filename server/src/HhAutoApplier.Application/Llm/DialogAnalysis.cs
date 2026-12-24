@@ -108,18 +108,10 @@ public static class DialogAnalysis
     }
 
     // null — ответ не разобран (не JSON, нет вида)
-    public static LlmDialogAnalysis? Parse(string content)
-    {
-        var start = content.IndexOf('{');
-        var end = content.LastIndexOf('}');
-        if (start < 0 || end <= start)
-            return null;
-
-        try
+    public static LlmDialogAnalysis? Parse(string content) =>
+        LlmJson.Read(content, root =>
         {
-            using var json = JsonDocument.Parse(content[start..(end + 1)]);
-            var root = json.RootElement;
-            var kind = Str(root, "kind")?.Trim().ToLowerInvariant() switch
+            var kind = LlmJson.Str(root, "kind")?.Trim().ToLowerInvariant() switch
             {
                 "invitation" => DialogKind.Invitation,
                 "question" => DialogKind.Question,
@@ -130,20 +122,12 @@ public static class DialogAnalysis
             if (kind is null)
                 return null;
 
-            var summary = Str(root, "summary")?.Trim();
-            var reply = Str(root, "reply")?.Trim();
+            var summary = LlmJson.Str(root, "summary")?.Trim();
+            var reply = LlmJson.Str(root, "reply")?.Trim();
             return new LlmDialogAnalysis(kind.Value, string.IsNullOrEmpty(summary) ? "без пересказа" : summary,
                 string.IsNullOrEmpty(reply) || reply.Equals("null", StringComparison.OrdinalIgnoreCase) ? null : reply.Replace("\r\n", "\n"),
                 ExternalActions(root));
-        }
-        catch (JsonException)
-        {
-            return null;
-        }
-    }
-
-    private static string? Str(JsonElement e, string name) =>
-        e.TryGetProperty(name, out var p) && p.ValueKind == JsonValueKind.String ? p.GetString() : null;
+        });
 
     private static IReadOnlyList<LlmExternalAction>? ExternalActions(JsonElement root)
     {
@@ -153,13 +137,13 @@ public static class DialogAnalysis
         var actions = new List<LlmExternalAction>();
         foreach (var item in array.EnumerateArray().Take(12))
         {
-            if (item.ValueKind != JsonValueKind.Object || Str(item, "key") is not { Length: 16 } key)
+            if (item.ValueKind != JsonValueKind.Object || LlmJson.Str(item, "key") is not { Length: 16 } key)
                 continue;
-            var due = Str(item, "dueAt");
+            var due = LlmJson.Str(item, "dueAt");
             var dueAt = due is not null && (due.EndsWith('Z') || (due.Length >= 6 && due[^6] is '+' or '-'))
                 && DateTimeOffset.TryParse(due, CultureInfo.InvariantCulture, out var parsed)
                 ? parsed : (DateTimeOffset?)null;
-            actions.Add(new(key, Str(item, "action"), dueAt));
+            actions.Add(new(key, LlmJson.Str(item, "action"), dueAt));
         }
         return actions;
     }

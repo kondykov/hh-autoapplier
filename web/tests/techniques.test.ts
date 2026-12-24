@@ -27,7 +27,7 @@ describe("адрес «Вакансий»", () => {
   it.each([
     ["status=Queued", "queued", ""],
     ["status=Rejected", "rejected", ""],
-    ["status=Failed", "all", "Failed"],
+    ["status=Failed", "failed", ""],
     ["status=Нечто", "queued", ""],
     ["view=нет", "queued", ""],
   ])("старая ссылка %s → вид %s", (q, view, status) => {
@@ -106,7 +106,9 @@ function reviewList() {
   };
   const list = el("div", {}, card(1), card(2), card(3));
   document.body.append(list);
-  bindReviewKeys(list);
+  const cards = () => [...list.querySelectorAll<HTMLElement>("article")];
+  const select = (card: HTMLElement) => cards().forEach((c) => c.classList.toggle("current", c === card));
+  bindReviewKeys({ root: list, cards, current: () => list.querySelector<HTMLElement>(".current"), select, next: (card) => select(cards()[cards().indexOf(card) + 1]) });
   return list;
 }
 const press = (target: EventTarget, code: string, extra: KeyboardEventInit = {}) =>

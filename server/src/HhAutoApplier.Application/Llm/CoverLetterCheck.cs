@@ -43,29 +43,17 @@ public static class CoverLetterCheck
     }
 
     // Неподтверждённые отрывки письма; пусто — всё подтверждается; null — ответ не разобран
-    public static IReadOnlyList<string>? Parse(string content, string letter, string facts)
-    {
-        var start = content.IndexOf('{');
-        var end = content.LastIndexOf('}');
-        if (start < 0 || end <= start)
-            return null;
-
-        try
+    public static IReadOnlyList<string>? Parse(string content, string letter, string facts) =>
+        LlmJson.Read(content, root =>
         {
-            using var json = JsonDocument.Parse(content[start..(end + 1)]);
-            if (!json.RootElement.TryGetProperty("unsupported", out var items) || items.ValueKind != JsonValueKind.Array)
+            if (!root.TryGetProperty("unsupported", out var items) || items.ValueKind != JsonValueKind.Array)
                 return null;
 
             var (inLetter, inFacts) = (Plain(EmployerData.Escape(letter)), Plain(facts));
             return items.EnumerateArray().Select(Quote).OfType<string>()
                 .Where(q => Plain(q) is { Length: > 0 } quote && inLetter.Contains(quote, StringComparison.Ordinal) && !inFacts.Contains(quote, StringComparison.Ordinal))
                 .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        }
-        catch (JsonException)
-        {
-            return null;
-        }
-    }
+        });
 
     private static string? Quote(JsonElement item) =>
         item.ValueKind == JsonValueKind.String ? item.GetString()

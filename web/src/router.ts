@@ -54,7 +54,7 @@ export function legacyHashPath(hash: string): string | null {
 }
 
 // Пути, которые не страницы веба: API, проверка живости, документация API
-const SERVER_PATHS = /^\/(api|health|openapi|scalar)(\/|$)/i;
+const SERVER_PATHS = /^\/(api|health|openapi|scalar|ui)(\/|$)/i;
 
 export interface LinkClick {
   href: string;

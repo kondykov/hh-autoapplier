@@ -188,7 +188,34 @@ describe("Проверка", () => {
     key("KeyA");
     await decided();
     expect(posts().map((r) => r.path)).toEqual(["/api/vacancies/1/review"]);
-    expect(document.querySelector("article.current h2")!.textContent).toBe("Вторая");
+    expect(document.querySelector("article:not([hidden]) h2")!.textContent).toBe("Вторая");
+  });
+
+  it("слева список, справа карточка выбранной: решённая остаётся открытой и гаснет в списке, дальше — кнопкой", async () => {
+    await open({ ...vacancy, id: "1", title: "Первая", score: 90 }, { ...vacancy, id: "2", title: "Вторая", score: 10 });
+    routes["POST /api/vacancies/1/review"] = {};
+    const rows = () => [...document.querySelectorAll<HTMLAnchorElement>(".split-row")];
+    const shown = () => [...document.querySelectorAll("article:not([hidden]) h2")].map((h) => h.textContent);
+    expect([rows().length, shown(), document.querySelector(".split")!.classList.contains("open")]).toEqual([2, ["Первая"], false]);
+    press("Одобрить");
+    await decided();
+    await vi.waitFor(() => expect(rows()[0].classList.contains("decided")).toBe(true));
+    expect(shown()).toEqual(["Первая"]);
+    press("Следующая →");
+    expect(shown()).toEqual(["Вторая"]);
+    expect(rows()[1].getAttribute("aria-current")).toBe("true");
+    // К решённой можно вернуться из списка
+    rows()[0].click();
+    expect(shown()).toEqual(["Первая"]);
+  });
+
+  it("правки письма не теряются при переходе между вакансиями", async () => {
+    await open({ ...vacancy, id: "1", score: 90 }, { ...vacancy, id: "2", score: 10 });
+    document.querySelector<HTMLTextAreaElement>("#letter-1")!.value = "Моё письмо";
+    const rows = () => [...document.querySelectorAll<HTMLAnchorElement>(".split-row")];
+    rows()[1].click();
+    rows()[0].click();
+    expect(document.querySelector<HTMLTextAreaElement>("#letter-1")!.value).toBe("Моё письмо");
   });
 
   it("кодовое слово вставляется в письмо только по кнопке", async () => {
@@ -346,12 +373,13 @@ describe("Вакансии не с hh.ru: отклик делает челове
   });
 
   it("фильтр по сайту — только когда есть выбор, скрытые — одним переключателем", async () => {
+    const siteFilter = () => [...document.querySelectorAll(".filter-select")].some((n) => n.textContent!.startsWith("Сайт"));
     await open("?view=manual");
-    expect(document.querySelector("[aria-label=Сайт]")).toBeNull();
+    expect(siteFilter()).toBe(false);
     expect(button("Показать скрытые")!.getAttribute("aria-pressed")).toBe("false");
     document.body.replaceChildren();
     await open("?view=all&hidden=1");
-    expect(document.querySelector("[aria-label=Сайт]")).not.toBeNull();
+    expect(siteFilter()).toBe(true);
     expect(button("Показать скрытые")!.getAttribute("aria-pressed")).toBe("true");
   });
 

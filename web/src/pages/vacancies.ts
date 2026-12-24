@@ -1,21 +1,20 @@
 // Вакансии: виды-вкладки (В очереди · Отправлено · Приглашения · Отказы · Все), фильтры чипами и решения по вакансии
 // вне ручной проверки. Всё состояние списка — в адресе (/vacancies?view=queued&search=…): ссылку можно открыть с телефона (#128)
 import { api, post } from "../api/http";
-import type { LetterRequest, LlmConnection, LlmProviders, Search, Vacancy } from "../api/types";
+import type { LetterRequest, LlmConnection, LlmProviders, Search, Stats, Vacancy } from "../api/types";
 import { connectionState } from "./llm";
-import { date, isManual, plural, responses, salary, sourcePill, SOURCES, STATUSES, vacancyRegions } from "../format";
+import { date, isManual, responses, salary, sourceName, sourcePill, SOURCES, statusPill, STATUSES, STATUS_LOOK, vacancyRegions } from "../format";
 import type { WatchView } from "../live-refresh";
 import { companyLink } from "./organizations";
 import { path, type Route } from "../router";
 import { act, app, readOnly, scoped } from "../state";
-import { ActionGroups, Actions, Button, Card, CardTop, Chips, Confirm, Disclosure, el, Facts, Filters, LinkButton, Menu, Meta, PageHead, Pill, Pre, Result, safeUrl, SplitRow, SplitView, StackTable, Tabs, Toast, ToggleChip, Toolbar, type Child } from "@hh-autoapplier/ui";
+import { ActionGroups, Actions, Board, Button, Card, CardTop, Chips, Confirm, Disclosure, el, Facts, Filters, FilterSelect, LinkButton, Menu, Meta, PageHead, Pill, Pre, Result, safeUrl, Segmented, StackTable, Tabs, Toast, ToggleChip, Toolbar, type Child } from "@hh-autoapplier/ui";
 import { undoable } from "../undo";
-import { liveField, liveVacancyList } from "./live-vacancy-list";
+import { liveField } from "./live-vacancy-list";
+import { rejectionsText, vacancySplit } from "./vacancy-split";
 
 // Подключения LLM сервера — для «Оценить заново через» на карточках текущего списка
 let connections: LlmConnection[] = [];
-// Вакансия, открытая в подробностях: остальные карточки списка скрыты, но живут — с черновиком и итогом решения
-let shownId: string | undefined;
 
 // Виды списка: статус вида — фильтр запроса; «Все» — любой статус, остальные статусы выбираются чипами
 export const VIEWS = [
@@ -26,6 +25,8 @@ export const VIEWS = [
   { id: "invited", label: "Приглашения", status: "Invited" },
   { id: "interview", label: "Собеседования", status: "Interview" },
   { id: "rejected", label: "Отказы", status: "Rejected" },
+  { id: "failed", label: "Ошибки", status: "Failed" },
+  { id: "skipped", label: "Отложено", status: "Skipped" },
   { id: "all", label: "Все", status: "" },
 ] as const;
 export type ViewId = (typeof VIEWS)[number]["id"];
@@ -42,6 +43,8 @@ export interface VacancyFilter {
   skip: number;
   // Текст в названии или компании (#141; переход из палитры Ctrl+K); нет — не ищем
   q?: string;
+  // Доска по состояниям вместо таблицы (#248)
+  board?: boolean;
   // Открытая вакансия (#222); нет — первая в списке, на телефоне — сам список
   id?: string;
 }
@@ -58,7 +61,8 @@ export function parseVacancyFilter(query: URLSearchParams): VacancyFilter {
   const view: ViewId = isView(viewParam) ? viewParam : status ? (VIEWS.find((v) => v.status === status)?.id ?? "all") : "queued";
   const skip = Math.max(0, Math.floor(Number(query.get("skip")) || 0));
   return { view, status: view === "all" ? status : "", search: query.get("search") ?? "", hidden: ["1", "true"].includes(query.get("hidden") ?? ""), skip,
-    q: query.get("q")?.trim() || undefined, id: query.get("id") || undefined, source: (query.get("source") ?? "") in SOURCES ? query.get("source")! : undefined };
+    q: query.get("q")?.trim() || undefined, id: query.get("id") || undefined, source: (query.get("source") ?? "") in SOURCES ? query.get("source")! : undefined,
+    board: query.get("layout") === "board" || undefined };
 }
 
 // Фильтр → адрес раздела: только непустые части, статус — только в виде «Все»
@@ -70,6 +74,7 @@ export function vacancyFilterPath(f: VacancyFilter): string {
   if (f.source) query.set("source", f.source);
   if (f.q) query.set("q", f.q);
   if (f.skip > 0) query.set("skip", String(f.skip));
+  if (f.board) query.set("layout", "board");
   if (f.id) query.set("id", f.id);
   return `/vacancies?${query}`;
 }
@@ -89,13 +94,18 @@ export function vacancyApiQuery(f: VacancyFilter, take = VACANCY_PAGE): URLSearc
 
 export async function vacancies(route: Route, watch: WatchView): Promise<Child> {
   const f = parseVacancyFilter(route.query);
+  // Из меню — без параметров: вид, который выбрали в прошлый раз
+  if (!route.query.size && savedBoard()) f.board = true;
   const endpoint = scoped(`/api/vacancies?${vacancyApiQuery(f)}`);
   const load = (signal?: AbortSignal) => api<Vacancy[]>(endpoint, { signal, cache: "no-store" });
-  const [searches, items, providers] = await Promise.all([
+  const [searches, items, providers, stats, manual] = await Promise.all([
     api<Search[]>(scoped("/api/searches")),
-    load(),
+    // У доски свои запросы: по одному на колонку
+    f.board ? [] : load(),
     // Подключения для «Оценить заново через» (#107); недоступен список — кнопки нет, остальное работает
     api<LlmProviders>("/api/llm/providers").catch(() => null),
+    api<Stats>(scoped("/api/stats")).catch(() => null),
+    api<Stats>(scoped("/api/stats?manual=true")).catch(() => null),
   ]);
   connections = providers?.providers ?? [];
   // Смена вида и страницы — новая запись в истории («назад» возвращает), фильтры — на месте текущей
@@ -103,20 +113,36 @@ export async function vacancies(route: Route, watch: WatchView): Promise<Child> 
 
   // Пока все поиски — только на hh.ru, лишней вкладки и фильтра нет
   const otherSites = f.view === "manual" || !!f.source || searches.some((s) => s.sources?.some((source) => source !== "hh"));
-  const views = Tabs(VIEWS.filter((v) => v.id !== "manual" || otherSites).map((v) => ({ href: vacancyFilterPath({ ...f, view: v.id, status: "", skip: 0, id: undefined }), label: v.label, active: v.id === f.view })), { label: "Виды" });
+  const count = (id: ViewId): number | null => {
+    if (!stats || !manual) return null;
+    if (id === "all") return Object.values(stats).reduce((a, b) => a + (b ?? 0), 0);
+    if (id === "manual") return manual.Queued ?? 0;
+    const status = VIEWS.find((v) => v.id === id)!.status as keyof Stats;
+    return (stats[status] ?? 0) - (id === "queued" ? manual.Queued ?? 0 : 0);
+  };
+  const views = Tabs(VIEWS.filter((v) => v.id !== "manual" || otherSites).map((v) => ({ href: vacancyFilterPath({ ...f, view: v.id, status: "", skip: 0, id: undefined }), label: v.label, active: v.id === f.view, total: count(v.id) })), { label: "Состояние" });
   views.classList.add("views");
   const siteOptions = Object.entries(SOURCES).filter(([value]) => f.view !== "manual" || value !== "hh");
   const chips = Filters(
-    f.view === "all" ? Chips([{ value: "", label: "любой" }, ...Object.entries(STATUSES).map(([value, label]) => ({ value, label }))], f.status,
-      (status) => go({ status }), { label: "Статус" }) : null,
-    searches.length ? Chips([{ value: "", label: "все" }, ...searches.map((s) => ({ value: s.name, label: s.name }))], f.search,
-      (search) => go({ search }), { label: "Поиск" }) : null,
+    // Состояния со своей вкладкой в списке не повторяются; выбранное ссылкой — остаётся
+    f.view === "all" ? FilterSelect("Состояние", [{ value: "", label: "любое" }, ...Object.entries(STATUSES)
+      .filter(([value]) => value === f.status || !VIEWS.some((v) => v.status === value)).map(([value, label]) => ({ value, label }))], f.status, (status) => go({ status })) : null,
+    searches.length ? FilterSelect("Поиск", [{ value: "", label: "все" }, ...searches.map((s) => ({ value: s.name, label: s.name }))], f.search,
+      (search) => go({ search })) : null,
     // Выбирать не из чего — фильтра нет: в «Откликнуться самому» сайт пока один
-    otherSites && f.view !== "queued" && (siteOptions.length > 1 || f.source) ? Chips([{ value: "", label: "все" }, ...siteOptions
-      .map(([value, { name, color }]) => ({ value, label: name, color }))], f.source ?? "", (source) => go({ source: source || undefined }), { label: "Сайт" }) : null,
+    otherSites && f.view !== "queued" && (siteOptions.length > 1 || f.source) ? FilterSelect("Сайт", [{ value: "", label: "все" }, ...siteOptions
+      .map(([value, { name }]) => ({ value, label: name }))], f.source ?? "", (source) => go({ source: source || undefined })) : null,
     // Текст из палитры: снять — чип «любой»
     f.q ? Chips([{ value: "", label: "любой" }, { value: f.q, label: `«${f.q}»` }], f.q, (q) => go({ q: q || undefined }), { label: "Текст" }) : null,
     ToggleChip("Показать скрытые", f.hidden, (hidden) => go({ hidden })));
+
+  const find = el("input", { type: "search", value: f.q ?? "", placeholder: "Название или компания", "aria-label": "Поиск по вакансиям" });
+  // Поиск по Enter и по крестику поля: каждое нажатие — запрос к серверу
+  find.onchange = () => { if (find.value.trim() !== (f.q ?? "")) go({ q: find.value.trim() || undefined }); };
+  const head = PageHead("Вакансии", null, el("div", { className: "vac-tools" }, find,
+    Segmented([{ value: false, label: "Таблица", icon: "table" }, { value: true, label: "Доска", icon: "board" }], !!f.board,
+      (board) => { saveLayout(board); go({ board: board || undefined }, false); }, { label: "Вид списка" })));
+  if (f.board) return [head, chips, await board(f, otherSites, count, watch)];
 
   const pager = (count: number) => count || f.skip ? Toolbar([
     Button("← Назад", { disabled: f.skip === 0, onClick: () => go({ skip: Math.max(0, f.skip - VACANCY_PAGE) }, false) }),
@@ -124,78 +150,16 @@ export async function vacancies(route: Route, watch: WatchView): Promise<Child> 
     el("span", { className: "muted", textContent: count ? `${f.skip + 1}–${f.skip + count}` : "" }),
   ], { after: true }) : null;
 
-  // Слева строки, справа карточка выбранной (#222). Карточки всех вакансий страницы остаются в узле, чтобы живое обновление
-  // сохраняло черновики и итоги решений, как раньше; видна одна
-  const list = el("div");
-  const rows = el("div");
-  let selected = f.id;
-  let current = items;
-  const link = (id?: string) => vacancyFilterPath({ ...f, id });
-  const cards = () => [...list.querySelectorAll<HTMLElement>("[data-live-vacancy]")];
-  const show = () => {
-    // Карточка вне списка (черновик, решённая) тоже может быть открыта
-    const ids = cards().map((card) => card.dataset.liveVacancy!);
-    const found = selected !== undefined && ids.includes(selected);
-    shownId = found ? selected : ids[0];
-    split.classList.toggle("open", found);
-    for (const card of cards()) card.hidden = card.dataset.liveVacancy !== shownId;
-    for (const row of rows.children) {
-      const id = (row as HTMLElement).dataset.row;
-      if (id === shownId) row.setAttribute("aria-current", "true");
-      else row.removeAttribute("aria-current");
-      row.classList.toggle("decided", cards().some((card) => card.dataset.liveVacancy === id && card.classList.contains("decided")));
-    }
-  };
-  let listTop = savedTop();
-  const select = (id: string) => {
-    const opening = !split.classList.contains("open");
-    // Место в списке — в записи истории: вернуться к нему можно и «← К списку», и «Назад» браузера
-    if (opening) history.replaceState({ listTop: window.scrollY }, "");
-    listTop = opening ? window.scrollY : listTop;
-    selected = id;
-    // «Назад» браузера возвращает к списку: первое открытие — новая запись, переход между вакансиями — на месте
-    app.navigate(link(id), { replace: !opening, render: false });
-    show();
-    split.querySelector(".split-detail")?.scrollTo?.({ top: 0 });
-    if (narrow()) split.scrollIntoView?.({ block: "start" });
-  };
-  const back = () => {
-    selected = undefined;
-    app.navigate(link(), { replace: true, render: false });
-    show();
-    window.scrollTo(0, listTop);
-  };
-  const split = SplitView(rows, list, { label: "Список вакансий", back: "← К списку", onBack: back });
-  const renderRows = () => {
-    const focused = (document.activeElement as HTMLElement | null)?.dataset.row;
-    const known = new Set(current.map((v) => v.id));
-    // Черновик вышедшей из списка вакансии: строка остаётся, иначе к нему не вернуться
-    const left = cards().filter((card) => !known.has(card.dataset.liveVacancy!)).map((card) => vacancyById.get(card.dataset.liveVacancy!)).filter((v) => v !== undefined);
-    rows.replaceChildren(...[...current, ...left].map((v) => vacancyRow(v, link(v.id), () => select(v.id), f.view === "all")));
-    if (focused) [...rows.children].find((row): row is HTMLElement => (row as HTMLElement).dataset.row === focused)?.focus({ preventScroll: true });
-  };
-  const vacancyById = new Map<string, Vacancy>();
-  const update = liveVacancyList(list, vacancyCard, { empty: "Ничего нет." });
-  const refresh = (fresh: Vacancy[]) => {
-    const before = current.findIndex((v) => v.id === shownId);
-    for (const v of fresh) vacancyById.set(v.id, v);
-    current = fresh;
-    const changed = update(fresh);
-    // Открытая ушла из списка (отправлена, решена в другом месте) — на её месте следующая; на телефоне — снова список
-    if (shownId && !cards().some((card) => card.dataset.liveVacancy === shownId)) selected = split.classList.contains("open") && narrow() ? undefined : fresh[Math.min(before, fresh.length - 1)]?.id;
-    renderRows();
-    show();
-    return changed;
-  };
+  // В виде «Все» статусы разные — статус первым в строке
+  const split = vacancySplit({ id: f.id, link: (id) => vacancyFilterPath({ ...f, id }), card: vacancyCard, score, empty: "Ничего нет.", table: true,
+    lead: (v) => f.view === "all" && statusText(v, v.status) });
+  split.update(items);
   const pagination = el("div", {}, pager(items.length));
-  refresh(items);
-  // Решение и отмена меняют карточку — строка гаснет и возвращается вместе с ней
-  new MutationObserver(() => { renderRows(); show(); }).observe(list, { subtree: true, childList: true, attributes: true, attributeFilter: ["class"] });
   let pageCount = items.length;
   watch(async (signal) => {
     const fresh = await load(signal);
     signal.throwIfAborted();
-    const changed = refresh(fresh);
+    const changed = split.update(fresh);
     if (fresh.length === pageCount) return changed;
     pageCount = fresh.length;
     const nextPager = pager(pageCount);
@@ -203,22 +167,86 @@ export async function vacancies(route: Route, watch: WatchView): Promise<Child> 
     else pagination.replaceChildren();
     return true;
   });
-  // Узел встаёт на страницу после возврата отсюда — прокрутка следующим кадром
-  if (!f.id && listTop) requestAnimationFrame(() => window.scrollTo(0, listTop));
-  return [PageHead("Вакансии"), views, chips, split, pagination];
+  return [head, views, chips, split.node, pagination];
 }
 
-const savedTop = () => (history.state as { listTop?: number } | null)?.listTop ?? 0;
-const narrow = () => window.matchMedia?.("(max-width: 720px)").matches ?? false;
+// Вид помнит браузер: «Вакансии» из меню открываются доской, если её выбрали в прошлый раз
+function saveLayout(board: boolean): void {
+  try {
+    if (board) localStorage.setItem("vacancyLayout", "board");
+    else localStorage.removeItem("vacancyLayout");
+  } catch { /* хранилище недоступно: вид — только в адресе */ }
+}
+export function savedBoard(): boolean {
+  try { return localStorage.getItem("vacancyLayout") === "board"; } catch { return false; }
+}
+
+// ── Доска (#248): колонка на состояние, справа — выбранная вакансия ───
+const BOARD_VIEWS: ViewId[] = ["queued", "manual", "applied", "invited", "interview", "rejected", "failed"];
+const BOARD_TAKE = 30;
+
+async function board(f: VacancyFilter, otherSites: boolean, count: (id: ViewId) => number | null, watch: WatchView): Promise<HTMLElement> {
+  const views = BOARD_VIEWS.filter((id) => id !== "manual" || otherSites);
+  const load = (signal?: AbortSignal) => Promise.all(views.map((view) =>
+    api<Vacancy[]>(scoped(`/api/vacancies?${vacancyApiQuery({ ...f, view, status: "", skip: 0 }, BOARD_TAKE)}`), { signal, cache: "no-store" })));
+  let columns = await load();
+  let version = JSON.stringify(columns);
+  let selected = f.id;
+  const filtered = !!(f.q || f.search || f.source || f.hidden);
+  const root = el("div", { className: "board-page" });
+  const detail = el("div", { className: "board-detail" });
+  const link = (id?: string) => vacancyFilterPath({ ...f, id });
+
+  const drawBoard = () => {
+    const old = root.querySelector<HTMLElement>(".board");
+    // Прокрутка читается до замены узла: у снятого она нулевая
+    const left = old?.scrollLeft ?? 0;
+    const tops = [...root.querySelectorAll(".board-cards")].map((c) => c.scrollTop);
+    const next = Board(views.map((view, i) => ({
+      title: VIEWS.find((v) => v.id === view)!.label, icon: view === "manual" ? "hand" as const : STATUS_LOOK[VIEWS.find((v) => v.id === view)!.status].icon,
+      // С фильтром общего числа нет: сервер его не отдаёт
+      total: Math.max(filtered ? 0 : count(view) ?? 0, columns[i].length), all: vacancyFilterPath({ ...f, view, board: undefined, id: undefined }),
+      cards: columns[i].map((v) => ({ href: link(v.id), title: v.title, score: score(v), active: v.id === selected,
+        lines: [[v.company, vacancyRegions(v)].filter(Boolean).join(" · "), [salary(v), sourceName(v)].filter(Boolean).join(" · ")], onSelect: () => select(v.id) })),
+    })), { label: "Вакансии по состояниям" });
+    if (old) old.replaceWith(next); else root.prepend(next);
+    next.scrollLeft = left;
+    root.querySelectorAll(".board-cards").forEach((c, i) => { c.scrollTop = tops[i] ?? 0; });
+  };
+  const drawDetail = () => {
+    const v = columns.flat().find((x) => x.id === selected);
+    root.classList.toggle("open", !!v);
+    detail.replaceChildren(...(v ? [Button("Закрыть", { icon: "x", size: "sm", onClick: () => select(undefined) }), vacancyCard(v)] : []));
+  };
+  const select = (id: string | undefined) => {
+    selected = id;
+    app.navigate(link(id), { replace: true, render: false });
+    drawBoard();
+    drawDetail();
+    if (id && window.matchMedia?.("(max-width: 1100px)").matches) detail.scrollIntoView?.({ block: "start" });
+  };
+  drawBoard();
+  root.append(detail);
+  drawDetail();
+
+  watch(async (signal) => {
+    const fresh = await load(signal);
+    signal.throwIfAborted();
+    const next = JSON.stringify(fresh);
+    if (next === version) return false;
+    // Открытую карточку не перерисовываем, пока в ней идёт действие или набран текст
+    const before = JSON.stringify(columns.flat().find((v) => v.id === selected));
+    version = next;
+    columns = fresh;
+    drawBoard();
+    const typed = [...detail.querySelectorAll("input")].some((input) => input.value) || detail.querySelector('[aria-busy="true"]');
+    if (!typed && JSON.stringify(columns.flat().find((v) => v.id === selected)) !== before) drawDetail();
+    return true;
+  });
+  return root;
+}
+
 const score = (v: Vacancy) => v.llmScore ?? v.score;
-const rejectionsText = (v: Vacancy) => v.employerRejections ? `отказывал ${plural(v.employerRejections.count, "раз", "раза", "раз")}` : null;
-
-// В виде «Все» статусы разные — статус первым в строке
-function vacancyRow(v: Vacancy, href: string, onSelect: () => void, withStatus: boolean): HTMLElement {
-  const row = SplitRow({ href, title: v.title, score: score(v), flag: rejectionsText(v), meta: [withStatus && statusText(v, v.status), v.company, vacancyRegions(v), v.workFormat], aside: salary(v), onSelect });
-  row.dataset.row = v.id;
-  return row;
-}
 
 // Решения по вакансии вне ручной проверки: пропущенную или упавшую — снова в очередь, ожидающую — пропустить (забыть).
 // Обратимые (#128) — сразу и с «Отменить» в тосте: скрыть ↔ вернуть, пропустить из очереди ↔ в очередь, пропущенную в очередь ↔ снова пропустить.
@@ -253,16 +281,16 @@ function manualActions(v: Vacancy, onApplied: () => string): Child[] {
   return [LinkButton("Открыть вакансию", v.url, { kind: "primary" }), copy, applied];
 }
 
-function vacancyActions(v: Vacancy, pill: HTMLElement): HTMLElement | null {
+function vacancyActions(v: Vacancy, pill: { set: (status: string) => void }): HTMLElement | null {
   if (readOnly()) return null;
-  if (v.status === "Review") return Actions([el("a", { href: path("review"), textContent: "Решить в «Проверке» →" })]);
+  if (v.status === "Review") return Actions([el("a", { href: path("review"), textContent: "Решить в «Письмах» →" })]);
 
   const result = Result();
   // Итог на месте кнопок; карточка приглушается («решено»), статус в шапке — новый
   const finish = (text: string, status?: string) => {
     Card.decide(result);
     result.textContent = text;
-    if (status) pill.textContent = statusText(v, status);
+    if (status) pill.set(status);
     return `«${v.title}»: ${status ? statusText(v, status) : text}`;
   };
   // После отмены — карточка как была (до решения)
@@ -374,9 +402,14 @@ function letterText(letter: string): HTMLElement {
 }
 
 function vacancyCard(v: Vacancy): HTMLElement {
-  const pill = Pill(statusText(v, v.status));
+  let pill = statusPill(v.status, isManual(v));
+  const setPill = (status: string) => {
+    const next = statusPill(status, isManual(v));
+    pill.replaceWith(next);
+    pill = next;
+  };
   const onSite = responses(v);
-  return Card({ as: "article", "data-live-vacancy": v.id, tabIndex: -1, hidden: shownId !== undefined && shownId !== v.id,
+  return Card({ as: "article", "data-live-vacancy": v.id, tabIndex: -1,
     head: CardTop({ score: score(v), sub: [v.company, vacancyRegions(v)].filter(Boolean).join(" · "), aside: salary(v) ?? "зарплата не указана",
       title: el("h2", {}, el("a", { href: safeUrl(v.url), target: "_blank", rel: "noopener", textContent: v.title, title: "Открыть вакансию" })),
       pills: [pill, sourcePill(v), rejectionsPill(v), v.hiddenAt ? Pill("скрыта") : null, v.vacancyArchived ? Pill("в архиве") : null] }) },
@@ -391,5 +424,5 @@ function vacancyCard(v: Vacancy): HTMLElement {
     : v.status === "Queued" && isManual(v) ? Meta("письма пока нет") : null,
   v.history?.length ? Disclosure(`История (${v.history.length})`,
     StackTable([{ title: "Когда" }, { title: "Статус" }, { title: "Причина" }], v.history.map((h) => [date(h.at), STATUSES[h.to] ?? h.to, h.reason ?? ""]))) : null,
-  vacancyActions(v, pill));
+  vacancyActions(v, { set: setPill }));
 }

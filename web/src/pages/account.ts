@@ -6,8 +6,8 @@ import { date } from "../format";
 import { act, app, me } from "../state";
 import { notificationSettings } from "./notifications";
 import { browserNotifications } from "./web-push";
-import { chooseAccent, currentAccent } from "../theme";
-import { ACCENTS, Button, Card, Chips, Confirm, el, Field, Form, FormGrid, PageHead, safeUrl, Secret, StackTable, Toolbar, type Child } from "@hh-autoapplier/ui";
+import { ACCENT_CHOICES, chooseAccent, chooseLook, currentAccent, currentLook } from "../theme";
+import { Button, Card, Chips, Confirm, el, Field, Form, FormGrid, LOOKS, PageHead, safeUrl, Secret, Segmented, StackTable, Toolbar, type Child } from "@hh-autoapplier/ui";
 
 export async function account(): Promise<Child> {
   const user = me();
@@ -80,8 +80,8 @@ export async function account(): Promise<Child> {
 
   return [
     PageHead("Аккаунт", `${user.name}, роль ${user.role}`),
-    Card({ title: "Оформление", id: "appearance" }, Chips(ACCENTS, currentAccent(), chooseAccent, { label: "Главный цвет" }),
-      el("p", { className: "muted small", textContent: "Запоминается в этом браузере. У расширения свой выбор, в его настройках." })),
+    Card({ title: "Оформление", id: "appearance" }, Toolbar([Segmented(LOOKS, currentLook(), chooseLook, { label: "Тема" })]), Chips(ACCENT_CHOICES, currentAccent(), chooseAccent, { label: "Главный цвет" }),
+      el("p", { className: "muted small", textContent: "Запоминается в этом браузере. Светлый и тёмный вид переключаются в меню под именем. У расширения свой выбор, в его настройках." })),
     user.viaApiKey ? el("p", { className: "card", textContent: "Вход по токену: пароль, токены и Telegram меняются только после входа по паролю." }) : passwordForm,
     Card({ title: "Токены расширения", id: "tokens" }, tokenForm, issued, tokensTable),
     Card({ title: "Telegram", id: "telegram" }, el("div", {}, telegramView(telegram))),

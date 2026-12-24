@@ -61,23 +61,16 @@ public static class LetterRequestExtraction
         ], Temperature: 0.1, MaxTokens: MaxTokens, Json: true);
 
     // Просьбы по порядку; пустой список — модель ответила, что просьб нет. null — неизвестно: пусто, не JSON, нет массива, не тот формат
-    public static IReadOnlyList<LetterRequest>? Parse(string content, Vacancy vacancy)
-    {
-        var start = content.IndexOf('{');
-        var end = content.LastIndexOf('}');
-        if (start < 0 || end <= start)
-            return null;
-
-        try
+    public static IReadOnlyList<LetterRequest>? Parse(string content, Vacancy vacancy) =>
+        LlmJson.Read(content, root =>
         {
-            using var json = JsonDocument.Parse(content[start..(end + 1)]);
             // Пустой объект — так GigaChat-2-Max отвечает «просьб нет» (2026-11-15). Принимается, только если в вакансии нет
             // признаков просьбы к письму: иначе модель, отвечающая {} на всё, тихо теряла бы кодовые слова и вопросы
-            if (json.RootElement.ValueKind == JsonValueKind.Object && !json.RootElement.EnumerateObject().Any())
+            if (root.ValueKind == JsonValueKind.Object && !root.EnumerateObject().Any())
                 return MayAskSomething(vacancy) ? null : [];
 
-            if (json.RootElement.ValueKind != JsonValueKind.Object
-                || !json.RootElement.TryGetProperty("requests", out var requests)
+            if (root.ValueKind != JsonValueKind.Object
+                || !root.TryGetProperty("requests", out var requests)
                 || requests.ValueKind != JsonValueKind.Array
                 || requests.GetArrayLength() > MaxRequests
                 || requests.EnumerateArray().Any(r => r.ValueKind != JsonValueKind.Object && !IsKnownType(r)))
@@ -90,12 +83,7 @@ public static class LetterRequestExtraction
                     ? LetterRequest.Extracted(Type(r.GetString()), null, null, vacancy.Description)
                     : LetterRequest.Extracted(Type(Text(r, "type")), Text(r, "quote"), Text(r, "value"), vacancy.Description))
                 .ToList();
-        }
-        catch (JsonException)
-        {
-            return null;
-        }
-    }
+        });
 
     private static string? Text(JsonElement item, string name)
     {

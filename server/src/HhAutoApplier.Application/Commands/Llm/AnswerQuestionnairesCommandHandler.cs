@@ -74,17 +74,17 @@ public class AnswerQuestionnairesCommandHandler(
                 if (!usage.TryTake(application.UserId))
                     break;
 
-                var prompt = VacancyAssessment.Serialize(request);
+                var ask = new LlmAttempt(QuestionnaireAnswering.Purpose, application.VacancyId, application.UserId, request);
                 LlmResult result;
                 try
                 {
-                    result = await llm.CompleteAsync(request with { Purpose = QuestionnaireAnswering.Purpose, Provider = choices.For(application.UserId, QuestionnaireAnswering.Purpose) }, ct);
+                    result = await ask.SendAsync(llm, choices, ct);
                 }
                 catch (LlmUnavailableException e)
                 {
                     // Лимит или провайдер недоступен: остальные ждут следующего запуска
-                    if (!e.NotSent)
-                        db.LlmCalls.Add(LlmCall.Failed(QuestionnaireAnswering.Purpose, application.VacancyId, "", prompt, e.Message, clock.GetUtcNow()).For(application.UserId));
+                    if (ask.Failure(e, clock.GetUtcNow()) is { } failure)
+                        db.LlmCalls.Add(failure);
                     await db.SaveChangesAsync(ct);
                     stoppedBy = e.Message;
                     break;
@@ -101,11 +101,7 @@ public class AnswerQuestionnairesCommandHandler(
                     : incomplete is not null ? $"{QuestionnaireAnswering.IncompleteError}: {incomplete}"
                     : problems.Count > 0 ? $"{QuestionnaireAnswering.FiguresError}: {string.Join("; ", problems)}"
                     : null;
-                db.LlmCalls.Add((error is not null
-                    ? LlmCall.Rejected(QuestionnaireAnswering.Purpose, application.VacancyId, result.Model, prompt, result.Content,
-                        error, result.PromptTokens, result.CompletionTokens, clock.GetUtcNow())
-                    : LlmCall.Succeeded(QuestionnaireAnswering.Purpose, application.VacancyId, result.Model, prompt, result.Content,
-                        result.PromptTokens, result.CompletionTokens, clock.GetUtcNow())).For(application.UserId).Via(result.Connection));
+                db.LlmCalls.Add(ask.Answer(result, error, clock.GetUtcNow()));
                 if (answers is null || (incomplete is null && problems.Count == 0))
                     break;
 

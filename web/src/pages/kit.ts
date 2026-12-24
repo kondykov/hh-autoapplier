@@ -5,8 +5,9 @@ import { path, type Route } from "../router";
 import { me } from "../state";
 import { currentTheme, setTheme, type Theme } from "../theme";
 import {
-  ActionGroups, Actions, Badge, Bars, Button, Callout, Caption, Card, CardHead, CardTop, Checks, Chips, Confirm, Count, Disclosure, el, EmptyState, Facts, Field, Filters, Form, FormGrid, Funnel, Icon, ICONS, KeyHints, LinkButton, Meta, Meter,
+  ActionGroups, Actions, Badge, Bars, Button, Callout, Caption, Card, CardHead, CardTop, Checks, Chips, Confirm, Count, Disclosure, el, EmptyState, Facts, Field, Filters, FilterSelect, Form, FormGrid, Funnel, Icon, ICONS, KeyHints, LinkButton, Meta, Meter,
   Menu, Note, PageHead, Pill, Pre, Quote, RankList, Result, SandboxFrame, Secret, Segmented, Sheet, SheetLinks, Skeleton, SplitRow, SplitView, StackTable, Stat, Stats, Strong, Tabs, Toast, ToggleChip,
+  Agenda, Board, Figures, Hero, Paper, Progress, SectionHead, SplitHead, Switch,
   FilterList, PickRow, SelectionBar, type PickElement, Alert, CommandPalette, SearchButton,
   type Child, type MenuElement, type PaletteElement, type SelectionBarElement, type SheetElement,
 } from "@hh-autoapplier/ui";
@@ -23,7 +24,7 @@ function kitGallery(): HTMLElement {
   const busyButton = Button("Сохраняю…", { kind: "primary" });
   busyButton.disabled = true;
   busyButton.setAttribute("aria-busy", "true");
-  const tokens = ["--bg", "--card", "--card2", "--text", "--muted", "--border", "--field", "--accent", "--accent-soft", "--ok", "--bad", "--warn", "--warn-bg", "--bar", "--step", "--track", "--src-hh", "--src-habr", "--src-getmatch", "--src-other"];
+  const tokens = ["--bg", "--card", "--card2", "--text", "--muted", "--border", "--field", "--accent", "--accent-soft", "--ok", "--ok-soft", "--bad", "--bad-soft", "--rej", "--rej-soft", "--info", "--info-soft", "--warn", "--warn-bg", "--hair", "--bar", "--step", "--track", "--src-hh", "--src-habr", "--src-getmatch", "--src-other"];
   const segValue = { v: 30 };
   const chipValue = { v: "hh" };
   const sheet = Sheet(SheetLinks([{ href: KIT, label: "Обзор", icon: "overview", active: true }, { href: KIT, label: "Поиски", icon: "search" }, { href: KIT, label: "Резюме", icon: "resume" }]), { title: "Нижний лист" });
@@ -55,7 +56,7 @@ function kitGallery(): HTMLElement {
   const palette = CommandPalette({
     hotkey: false,
     groups: () => [
-      { title: "Разделы", items: [{ label: "Дашборд", icon: "dashboard", href: KIT }, { label: "LLM · Отсев", icon: "llm", href: KIT }, { label: "Система", icon: "admin", href: KIT }] },
+      { title: "Разделы", items: [{ label: "Сводка", icon: "dashboard", href: KIT }, { label: "LLM · Отсев", icon: "llm", href: KIT }, { label: "Система", icon: "admin", href: KIT }] },
       { title: "Команды", items: [{ label: "Тема: тёмная", icon: "moon", hint: "сменить", onRun: () => { Toast("Тема"); } },
         { label: "Запустить сбор вакансий", icon: "download", hint: "администратор", onRun: () => { Toast("Сбор запущен"); } }] },
     ],
@@ -69,7 +70,7 @@ function kitGallery(): HTMLElement {
   return el("div", {},
     sec("Токены",
       el("div", { className: "kit-swatches" }, tokens.map((t) => el("div", {}, el("i", { style: `background:var(${t})` }), t))),
-      el("p", { className: "muted small", textContent: "Шрифты: --sans (текст), --mono (числа, метки, логотип). Радиусы --r-xs…--r-xl, отступы --sp-1…--sp-6 (шаг 4px), касание --tap 44px." })),
+      el("p", { className: "muted small", textContent: "Шрифты: --sans (текст), --display (заголовки и крупные числа), --letter (письма), --mono (числа, метки), --code (логотип, код). Радиусы --r-xs…--r-xl, отступы --sp-1…--sp-6 (шаг 4px), касание --tap 44px." })),
     sec("Иконки", el("div", { className: "kit-icons" }, ICONS.map((name) => el("div", {}, Icon(name), name)))),
     sec("Button",
       row("виды", Button("Обычная"), Button("Primary", { kind: "primary" }), Button("Ok", { kind: "ok" }), Button("Danger", { kind: "danger" }), Button("Ghost", { kind: "ghost" })),
@@ -77,11 +78,12 @@ function kitGallery(): HTMLElement {
       row("размеры", Button("sm", { size: "sm" }), Button("обычная"), Button("lg", { size: "lg", kind: "primary" })),
       row("с иконкой", Button("Скопировать", { icon: "copy" }), Button("Вернуть", { icon: "undo", kind: "ghost" }), Button("Тема", { icon: "theme", iconOnly: true }), Button("Ещё", { icon: "more", iconOnly: true })),
       row("состояния", Button("Выключена", { disabled: true }), Button("Primary выкл.", { kind: "primary", disabled: true }), busyButton,
-        Button("Нажмите — занята 1,5 с", { kind: "primary", onClick: wait() }))),
+        Button("Нажмите — занята 1,5 с", { kind: "primary", onClick: wait() })),
+      row("с клавишей", Button("Отклонить", { icon: "x", keys: "X" }), Button("Одобрить", { icon: "check", kind: "primary", keys: "A" }))),
     sec("Pill, Badge, Count",
-      row("Pill", Pill("в очереди"), Pill("приглашение", { tone: "ok" }), Pill("ошибка", { tone: "bad" }), Pill("на проверке", { tone: "accent" }), Pill("отказывал 2 раза", { tone: "warn" }), Pill("hh.ru", { dot: "var(--src-hh)" }), Pill("Хабр Карьера", { dot: "var(--src-habr)" })),
-      row("Badge", Badge("Приглашение", { tone: "ok" }), Badge("Вопрос", { tone: "warn" }), Badge("Отказ", { tone: "bad" }), Badge("Прочее")),
-      row("Count", el("span", {}, "Проверка", Count(7)), el("span", {}, "Ответы", Count(120)))),
+      row("Pill", Pill("в очереди"), Pill("приглашение", { tone: "ok" }), Pill("ошибка", { tone: "bad", icon: "alert" }), Pill("отказ", { tone: "rej", icon: "minus" }), Pill("в очереди", { tone: "info", icon: "clock" }), Pill("на проверке", { tone: "accent" }), Pill("отказывал 2 раза", { tone: "warn" }), Pill("hh.ru", { dot: "var(--src-hh)" }), Pill("Хабр Карьера", { dot: "var(--src-habr)" })),
+      row("Badge", Badge("Приглашение", { tone: "ok" }), Badge("Вопрос", { tone: "warn" }), Badge("Отказ", { tone: "rej" }), Badge("Прочее")),
+      row("Count", el("span", {}, "Письма", Count(7)), el("span", {}, "Ответы", Count(120)))),
     sec("Card",
       el("div", { className: "cols" },
         Card({ title: "C# разработчик (выдуманная)", href: "https://example.com/vacancy/1", meta: ["ООО «Пример»", "Москва", "от 250 000 ₽", "удалённо", "балл 82"],
@@ -90,16 +92,39 @@ function kitGallery(): HTMLElement {
         Card({ title: "Решённая карточка", meta: "одобрено, в очереди", decided: true, actions: [Result("одобрено, в очереди")] }, Quote("Здравствуйте! Приглашаем на собеседование в четверг."))),
       Card({ tight: true }, "Плотная карточка (tight) — строка навыка в профиле.")),
     sec("Tabs, Segmented, Chips",
-      Tabs([{ href: KIT, label: "Дашборд", active: true }, { href: KIT, label: "Проверка", count: 7 }, { href: KIT, label: "Ответы", count: 4 }, { href: KIT, label: "Вакансии" }], { label: "Пример вкладок" }),
+      Tabs([{ href: KIT, label: "Сводка", active: true }, { href: KIT, label: "Письма", count: 7 }, { href: KIT, label: "Ответы", count: 4 }, { href: KIT, label: "Вакансии", total: 95 }], { label: "Пример вкладок" }),
       el("div", { style: "height:12px" }),
       row("Segmented", Segmented(PERIODS.map((p) => ({ value: p as number, label: `${p} дн` })), segValue.v, (v) => { segValue.v = v; }, { label: "Период" })),
       Chips(AGGREGATORS, chipValue.v, (v) => { chipValue.v = v; }, { label: "Агрегатор" }),
       Filters(Chips([{ value: "", label: "все" }, { value: "dotnet", label: "dotnet" }], "", () => {}, { label: "Поиск" }),
-        Chips([{ value: "", label: "все" }, { value: "hh", label: "hh.ru", color: "var(--src-hh)" }], "", () => {}, { label: "Сайт" }), ToggleChip("Показать скрытые", false, () => {}))),
+        Chips([{ value: "", label: "все" }, { value: "hh", label: "hh.ru", color: "var(--src-hh)" }], "", () => {}, { label: "Сайт" }), ToggleChip("Показать скрытые", false, () => {})),
+      Filters(FilterSelect("Поиск", [{ value: "", label: "все" }, { value: "dotnet", label: "dotnet" }], "dotnet", () => {}), FilterSelect("Сайт", [{ value: "", label: "все" }, { value: "hh", label: "hh.ru" }], "", () => {}),
+        ToggleChip("Показать скрытые", false, () => {}))),
     sec("CardHead, ActionGroups",
       Card({ head: CardHead(el("a", { href: KIT, textContent: "Разработчик .NET" }), Pill("ждёт вашего отклика"), Pill("Хабр Карьера", { dot: "var(--src-habr)" })), meta: ["Компания", "Удалённо"] },
         ActionGroups([LinkButton("Открыть вакансию", KIT, { kind: "primary" }), Button("Скопировать письмо", { icon: "copy" }), Button("Я откликнулся", { kind: "ok" })],
           [el("input", { placeholder: "Причина (необязательно)", "aria-label": "Причина пропуска" }), Button("Пропустить", { kind: "danger" })]))),
+    sec("Hero, Agenda, SectionHead, Figures",
+      Hero("Сводка на утро · среда, 23 декабря", "Вас ждут 7 дел. И есть хорошие новости.", "За 30 дней: 3 приглашения и 1 собеседование."),
+      Agenda([{ value: 5, label: "писем проверить", note: "Робот сомневается или ждёт вашего слова", link: "Начать проверку", href: KIT },
+        { value: 2, label: "ответа компаниям", note: "Черновики готовы, осталось прочитать", link: "Ответить", href: KIT },
+        { value: 0, label: "ошибок", note: "Всё ушло", link: "Посмотреть", href: KIT }], { label: "Ждёт вашего решения" }),
+      SectionHead("Итоги за 30 дней", "31 отклик"),
+      Figures([{ value: 128, label: "найдено", icon: "search", note: "+24% к прошлым 30 дн", trend: "up" }, { value: 31, label: "отправлено", icon: "send", note: "-12% к прошлым 30 дн", trend: "down" },
+        { value: 7, label: "отказов", icon: "minus", note: "23% от отправленных" }, { value: 3, label: "приглашения", icon: "star" }])),
+    sec("SplitHead и cells: список таблицей",
+      el("div", { className: "split table", style: "grid-template-columns:minmax(0,1fr)" }, el("div", { className: "split-side" }, SplitHead(["Балл", "Вакансия", "Город", "Зарплата", "Сайт", "Состояние"]),
+        el("div", { className: "split-list" }, SplitRow({ href: KIT, title: "Backend-разработчик C#", score: 88, meta: ["Пример Софт", "Москва"], short: "Пример Софт", aside: "от 250 000 ₽",
+          cells: ["Москва", "от 250 000 ₽", "hh.ru", Pill("в очереди", { tone: "info", icon: "clock" })], onSelect: () => Toast("Строка") }))))),
+    sec("Paper, Progress, Switch",
+      el("div", { className: "cols" },
+        Card({}, Paper([Icon("pencil"), "Письмо: текст можно править прямо здесь"], "gpt-oss-120b", el("textarea", { value: "Здравствуйте!\n\nПять лет пишу backend на C# и ASP.NET Core.", "aria-label": "Письмо" }))),
+        Card({}, row("Progress", Progress(3, 8)), row("длинный", Progress(20, 60)),
+          row("Switch", Switch(true, { label: "Поиск dotnet", onChange: wait(500) }), Switch(false, { label: "Поиск golang", onChange: wait(500) }), Switch(false, { label: "Выключенный", disabled: true, onChange: () => {} }))))),
+    sec("Board",
+      Board([{ title: "В очереди", icon: "clock", total: 12, all: KIT, cards: [{ href: KIT, title: "Backend-разработчик C#", score: 88, lines: ["Пример Софт · Москва", "от 250 000 ₽"], active: true, onSelect: () => Toast("Карточка доски") },
+        { href: KIT, title: "Инженер-программист .NET", score: 71, lines: ["Демо Лаб · Казань"], onSelect: () => Toast("Карточка доски") }] },
+        { title: "Приглашения", icon: "star", total: 0, all: KIT, cards: [] }], { label: "Пример доски" })),
     sec("Stat",
       Stats([
         Stat({ value: 128, label: "собрано вакансий", note: "+24% к прошлым 30 дн", trend: "up" }),
@@ -112,13 +137,13 @@ function kitGallery(): HTMLElement {
       el("div", { className: "cols" },
         Card({}, Caption("Meter"), row("70%", Meter(70, 100)), row("ok", Meter(3, 10, { color: "var(--ok)" })), row("bad", Meter(1, 10, { color: "var(--bad)" })), row("0", Meter(0, 10)),
           Caption("Funnel"), Funnel([{ label: "Собрано", value: 128, base: null }, { label: "Оценено LLM", value: 96, base: 128 }, { label: "Отправлено", value: 31, base: 96 },
-            { label: "Приглашение", value: 3, base: 31, color: "var(--ok)" }, { label: "Отказ", value: 7, base: 31, color: "var(--bad)" }], { note: "% — от предыдущего шага" })),
+            { label: "Приглашение", value: 3, base: 31, color: "var(--ok)" }, { label: "Отказ", value: 7, base: 31, color: "var(--rej)" }], { note: "% — от предыдущего шага" })),
         Card({}, Caption("Bars"), Bars(Array.from({ length: 14 }, (_, i) => {
           const sent = [2, 4, 1, 0, 5, 3, 6, 2, 0, 1, 4, 7, 3, 2][i];
           const answered = Math.min(sent, [1, 1, 0, 0, 2, 1, 3, 0, 0, 1, 2, 2, 1, 1][i]);
           const inv = i % 5 === 0 ? Math.min(1, answered) : 0;
-          return { total: Math.max(sent, answered), title: `день ${i + 1}: отправлено ${sent}`, parts: [{ value: inv, tone: "ok" as const }, { value: answered - inv, tone: "bad" as const }] };
-        }), { from: "5 нояб.", to: "сегодня", legend: [{ label: "отправлено", color: "var(--bar)" }, { label: "ответили отказом", color: "var(--bad)" }, { label: "приглашение", color: "var(--ok)" }] }),
+          return { total: Math.max(sent, answered), title: `день ${i + 1}: отправлено ${sent}`, parts: [{ value: inv, tone: "ok" as const }, { value: answered - inv, tone: "rej" as const }] };
+        }), { from: "5 нояб.", to: "сегодня", legend: [{ label: "отправлено", color: "var(--bar)" }, { label: "ответили отказом", color: "var(--rej)" }, { label: "приглашение", color: "var(--ok)" }] }),
         Caption("RankList"), RankList([["оценка N ниже N", 5], ["стоп-слово «…»", 3], ["LLM", 1]])))),
     sec("FilterList, PickRow, SelectionBar",
       el("div", { className: "cols narrow-left" },
@@ -163,12 +188,12 @@ function kitGallery(): HTMLElement {
       row("Sheet", sheetButton),
       row("Menu", menu),
       row("Menu (button)", menuButton),
-      row("KeyHints", KeyHints([["J/K", "карточки"], ["A", "одобрить"], ["R", "отклонить"], ["E", "письмо"]]))),
+      row("KeyHints", KeyHints([["J/K", "карточки"], ["A", "одобрить"], ["X", "отклонить"], ["E", "письмо"]]))),
     // Шапка и палитра команд (#128): поле поиска открывает палитру (в витрине — без Ctrl+K: он у палитры шапки)
     sec("SearchButton, CommandPalette, Alert",
       row("SearchButton", SearchButton("Найти вакансию, команду…", { onClick: () => palette.open() }), compactSearch),
       row("Alert", el("span", {}, "LLM", Alert({ tone: "warn", title: "Groq на паузе до 15:20" })), el("span", {}, "LLM", Alert({ tone: "bad", title: "сбой связи через VPN" })),
-        Tabs([{ href: KIT, label: "Проверка", count: 2 }, { href: KIT, label: "LLM", active: true, alert: { tone: "warn", title: "пауза провайдера" } }], { label: "Разделы со знаком" }))),
+        Tabs([{ href: KIT, label: "Письма", count: 2 }, { href: KIT, label: "LLM", active: true, alert: { tone: "warn", title: "пауза провайдера" } }], { label: "Разделы со знаком" }))),
     sec("EmptyState, Skeleton",
       el("div", { className: "cols" },
         Card({}, EmptyState("На проверке ничего нет.", { icon: "check" }), EmptyState("Без иконки — как в разделах.")),

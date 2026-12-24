@@ -61,7 +61,6 @@ function transferCardState(previous: HTMLElement, next: HTMLElement): boolean {
     const open = disclosures.get(blockTitle(detail));
     if (open !== undefined) detail.open = open;
   }
-  if (previous.classList.contains("current")) next.classList.add("current");
   return true;
 }
 

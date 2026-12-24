@@ -78,7 +78,7 @@ describe("живое обновление карточек", () => {
 
   it("фокус остаётся на той же кнопке, а если её больше нет — на карточке", async () => {
     const queued = { ...vacancy, status: "Queued" };
-    const refresh = await mount(vacancies, parseRoute("/vacancies"), [], [queued], { providers: [] },
+    const refresh = await mount(vacancies, parseRoute("/vacancies"), [], [queued], { providers: [] }, {}, {},
       [{ ...queued, score: 60 }], [{ ...queued, status: "Applied" }]);
     button("Пропустить")!.focus();
     await refresh();
