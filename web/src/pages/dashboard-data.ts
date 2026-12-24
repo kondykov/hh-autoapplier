@@ -1,5 +1,27 @@
 // Дашборд (#121): числа считает сервер (GET /api/dashboard), здесь — подписи и раскладка для kit. Без DOM — проверяется тестами
 import type { CompetitionRow, Dashboard } from "../api/types";
+import { plural } from "../format";
+
+// Первая полоса (#248): сколько дел ждёт и что нового за период
+export function headline(todo: number, good: number): string {
+  const tasks = todo ? `Вас ${todo % 10 === 1 && todo % 100 !== 11 ? "ждёт" : "ждут"} ${plural(todo, "дело", "дела", "дел")}.` : "Всё разобрано.";
+  return good ? `${tasks} И есть хорошие новости.` : tasks;
+}
+
+export function lead(d: Pick<Dashboard, "period" | "totals">): string {
+  const { invited, interviews, sent } = d.totals;
+  const news = [invited && plural(invited, "приглашение", "приглашения", "приглашений"), interviews && plural(interviews, "собеседование", "собеседования", "собеседований")].filter(Boolean).join(" и ");
+  const period = `За ${plural(d.period, "день", "дня", "дней")}`;
+  if (news) return `${period}: ${news}. Письма и черновики готовит робот, решение за вами.`;
+  return sent ? `${period} отправлено ${plural(sent, "отклик", "отклика", "откликов")}, приглашений пока нет.` : `${period} откликов не было.`;
+}
+
+// Надзаголовок: время суток и дата
+export function kicker(now = new Date()): string {
+  const h = now.getHours();
+  const part = h < 5 ? "ночь" : h < 12 ? "утро" : h < 18 ? "день" : "вечер";
+  return `Сводка на ${part} · ${now.toLocaleDateString("ru-RU", { weekday: "long", day: "numeric", month: "long" })}`;
+}
 
 // Конкуренция (#148): разрезы исходов по числу откликов на вакансию
 export const COMPETITION_SLICES = [
@@ -43,7 +65,7 @@ export function delta(a: number, b: number, period: number): { trend?: "up" | "d
   return { trend: d > 0 ? "up" : d < 0 ? "down" : null, note: `${d > 0 ? "+" : ""}${d}% к прошлым ${period} дн` };
 }
 
-const STEP_COLORS: Record<string, string> = { invited: "var(--ok)", interview: "var(--ok)", rejected: "var(--bad)" };
+const STEP_COLORS: Record<string, string> = { invited: "var(--ok)", interview: "var(--ok)", rejected: "var(--rej)" };
 
 // Шаги воронки для Funnel: процент — от шага base (у отказа — от отправленных)
 export function funnelRows(d: Dashboard): { label: string; value: number; base: number | null; color?: string }[] {
@@ -55,14 +77,14 @@ export function funnelRows(d: Dashboard): { label: string; value: number; base: 
 export const dayLabel = (t: string | number) =>
   new Date(t).toLocaleDateString("ru-RU", { day: "numeric", month: "short", timeZone: "Europe/Moscow" });
 
-// Столбцы откликов: высота — больше из «отправлено» и «ответили»; внутри — приглашения и собеседования (ok) и отказы (bad)
+// Столбцы откликов: высота — больше из «отправлено» и «ответили»; внутри — приглашения и собеседования (ok) и отказы (rej)
 export function seriesBars(d: Dashboard) {
   const week = d.series.bucket > 1;
   return {
     items: d.series.points.map((p) => ({
       total: Math.max(p.sent, p.answered),
       title: `${dayLabel(p.at)}${week ? " (неделя)" : ""}: отправлено ${p.sent}, ответов ${p.answered}, приглашений ${p.invited}, собеседований ${p.interviews}`,
-      parts: [{ value: p.invited, tone: "ok" as const }, { value: Math.max(0, p.answered - p.invited), tone: "bad" as const }],
+      parts: [{ value: p.invited, tone: "ok" as const }, { value: Math.max(0, p.answered - p.invited), tone: "rej" as const }],
     })),
     from: d.series.points.length ? dayLabel(d.series.points[0].at) : "",
     week,

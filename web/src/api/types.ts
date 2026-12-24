@@ -337,7 +337,7 @@ export interface LlmCall {
   vacancyId: string | null;
 }
 
-// GET /api/llm/letters: rewritten — письмо уже переписано и ждёт одобрения в «Проверке»
+// GET /api/llm/letters: rewritten — письмо уже переписано и ждёт одобрения в «Письмах»
 export interface LlmLetter {
   vacancyId: string;
   title: string;

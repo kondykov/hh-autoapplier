@@ -1,11 +1,25 @@
 // Подписи и форматы, общие для разделов
-import { el, Pill } from "@hh-autoapplier/ui";
+import { el, Pill, type IconName, type Tone } from "@hh-autoapplier/ui";
 import type { Vacancy } from "./api/types";
 
 export const STATUSES: Record<string, string> = {
   New: "новая", Pending: "ждёт оценки", Review: "на проверке", Questionnaire: "анкета", Queued: "в очереди",
   Applied: "отклик отправлен", Invited: "приглашение", Interview: "собеседование", Rejected: "отказ", Skipped: "пропущена", Failed: "ошибка",
 };
+
+// Вид состояния (#248): значок и тон. Отказ — итог (серый с минусом), ошибка — сбой (красный с треугольником)
+export const STATUS_LOOK: Record<string, { icon: IconName; tone?: Tone }> = {
+  New: { icon: "clock" }, Pending: { icon: "clock" }, Review: { icon: "review", tone: "warn" }, Questionnaire: { icon: "review", tone: "warn" },
+  Queued: { icon: "clock", tone: "info" }, Applied: { icon: "send" }, Invited: { icon: "star", tone: "ok" }, Interview: { icon: "calendar", tone: "ok" },
+  Rejected: { icon: "minus", tone: "rej" }, Skipped: { icon: "pause" }, Failed: { icon: "alert", tone: "bad" },
+};
+// Метка состояния; manual — ждёт отклика человека
+export function statusPill(status: string, manual = false): HTMLSpanElement {
+  if (status === "Queued" && manual) return Pill("ждёт вашего отклика", { icon: "hand", tone: "warn" });
+  const pill = Pill(STATUSES[status] ?? status, STATUS_LOOK[status]);
+  if (!STATUS_LOOK[status]?.tone) pill.classList.add("plain");
+  return pill;
+}
 
 export const date = (value: string | number | null | undefined): string =>
   (value ? new Date(value).toLocaleString("ru-RU", { dateStyle: "short", timeStyle: "short" }) : "");
