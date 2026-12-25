@@ -329,6 +329,26 @@ public class LetterRequestsDomainTests
         Assert.Equal("LLM сомневается: мало опыта; письмо: проверить — похоже на шаблон; просьбы к письму: проверить ответы", application.StatusReason);
     }
 
+    // На проде причина «письмо: проверить» оставалась после удачного повтора
+    [Fact]
+    public void New_letter_drops_note_about_previous_one()
+    {
+        const string text = "Расскажите о проекте.";
+        var doubtful = WithRequests(text, [LetterRequest.Extracted(LetterRequestType.Other, text, null, text)], LlmVerdict.Doubtful);
+        doubtful.NoteLetter("похоже на шаблон; длинное");
+        doubtful.SetCoverLetter(Letter, "model", Now);
+        Assert.StartsWith("LLM сомневается: мало опыта; просьбы к письму: ", doubtful.StatusReason);
+        Assert.DoesNotContain("письмо: проверить", doubtful.StatusReason);
+
+        var rejected = Pending();
+        rejected.RecordLetterRequests([], null);
+        Fit(rejected, skipReview: true);
+        rejected.RequireLetterReview("цифры не из фактов: 15", Now);
+        rejected.SetCoverLetter(Letter, "model", Now);
+        Assert.Equal((VacancyStatus.Review, "письмо написано заново, посмотрите его"), (rejected.Status, rejected.StatusReason));
+        Assert.False(rejected.LetterRejected);
+    }
+
     [Fact]
     public void Resolving_replaces_previous_block_when_profile_is_filled()
     {

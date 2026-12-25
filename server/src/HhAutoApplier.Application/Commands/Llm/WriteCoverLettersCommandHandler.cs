@@ -246,7 +246,7 @@ public class WriteCoverLettersCommandHandler(
         if (!usage.TryTake(application.UserId))
             return new LetterCheck([], "исчерпана доля запросов к LLM", null);
 
-        var ask = new LlmAttempt(CoverLetterCheck.Purpose, application.VacancyId, application.UserId, CoverLetterCheck.BuildRequest(letter, facts));
+        var ask = new LlmAttempt(CoverLetterCheck.Purpose, application.VacancyId, application.UserId, CoverLetterCheck.BuildRequest(letter, facts, application.Vacancy.Title, application.Vacancy.Company));
         LlmResult result;
         try
         {
@@ -259,7 +259,7 @@ public class WriteCoverLettersCommandHandler(
             return new LetterCheck([], e.Message, e.Message);
         }
 
-        var claims = CoverLetterCheck.Parse(result.Content, letter, facts);
+        var claims = CoverLetterCheck.Parse(result.Content, letter, facts, application.Vacancy.Title, application.Vacancy.Company);
         db.LlmCalls.Add(ask.Answer(result, claims is null ? LlmCall.Unparsed : null, clock.GetUtcNow()));
         return new LetterCheck(claims, null, null);
     }

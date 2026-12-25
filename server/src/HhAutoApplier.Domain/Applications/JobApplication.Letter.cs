@@ -141,6 +141,18 @@ public partial class JobApplication
         text = text.Trim();
         CoverLetter = text.Length > MaxCoverLetterLength ? text[..MaxCoverLetterLength] : text;
         (CoverLetterModel, CoverLetterAt) = (model, at);
+        DropLetterNote();
+    }
+
+    // Замечание относилось к прежнему письму: новое проверено заново. Остальная причина остаётся, решает по-прежнему человек
+    private void DropLetterNote()
+    {
+        if (Status != VacancyStatus.Review || StatusReason?.IndexOf(LetterReviewPrefix, StringComparison.Ordinal) is not { } start || start < 0)
+            return;
+
+        var requests = StatusReason.IndexOf(LetterRequestsPrefix, start, StringComparison.Ordinal);
+        var rest = (StatusReason[..start] + (requests >= 0 ? StatusReason[requests..] : "")).TrimEnd(' ', ';');
+        StatusReason = rest.Length > 0 ? rest : LetterRequestsReviewReason() ?? LetterRewritten;
     }
 
     // Сбросить письмо, чтобы LLM написала его заново (поменялись резюме, шаблон или промпт)
@@ -184,6 +196,8 @@ public partial class JobApplication
     public const string ManualLetter = "manual";
 
     public const string LetterReviewPrefix = "письмо: проверить";
+
+    private const string LetterRewritten = "письмо написано заново, посмотрите его";
 
     private const string LetterRequestsPrefix = "просьбы к письму";
 

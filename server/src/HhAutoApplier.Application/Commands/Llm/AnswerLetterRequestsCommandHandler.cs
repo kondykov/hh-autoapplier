@@ -179,11 +179,11 @@ public class AnswerLetterRequestsCommandHandler(
             return (none, NotChecked, null);
 
         var text = string.Join("\n\n", answers.Values);
-        var ask = new LlmAttempt(CoverLetterCheck.Purpose, application.VacancyId, application.UserId, CoverLetterCheck.BuildRequest(text, facts));
+        var ask = new LlmAttempt(CoverLetterCheck.Purpose, application.VacancyId, application.UserId, CoverLetterCheck.BuildRequest(text, facts, application.Vacancy.Title, application.Vacancy.Company));
         try
         {
             var result = await ask.SendAsync(llm, choices, ct);
-            var claims = CoverLetterCheck.Parse(result.Content, text, facts);
+            var claims = CoverLetterCheck.Parse(result.Content, text, facts, application.Vacancy.Title, application.Vacancy.Company);
             db.LlmCalls.Add(ask.Answer(result, claims is null ? LlmCall.Unparsed : null, clock.GetUtcNow()));
             return claims is null
                 ? (none, NotChecked, null)
