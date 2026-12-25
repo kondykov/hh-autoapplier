@@ -181,7 +181,7 @@ export async function rejects(route: Route): Promise<Child> {
   sync();
 
   const more = data.matched > data.items.length && f.n < 500
-    ? el("p", {}, el("a", { href: rejectsPath(f, { n: f.n + PAGE }), textContent: `Показать ещё (${data.items.length} из ${data.matched})` }))
+    ? el("p", {}, el("a", { href: rejectsPath(f, { n: f.n + PAGE }), "data-stay": "", textContent: `Показать ещё (${data.items.length} из ${data.matched})` }))
     : el("p", { className: "muted small", textContent: `Показано ${data.items.length} из ${data.matched}` });
   return [
     filters,

@@ -35,7 +35,8 @@ export async function dialogs(route: Route): Promise<Child> {
   if (external) {
     const resolved = links.filter(link => link.state !== "Pending");
     return [
-      PageHead("Ответы компаниям"), tabs,
+      // Заголовок той же высоты, что у «Сообщений»: вкладки при переключении стоят на месте
+      PageHead("Ответы компаниям", `Ждут действий: ${pending.length}. Анкеты и тесты вне hh.ru робот не заполняет: откройте ссылку и отметьте, что сделали.`, el("div", { className: "keys" })), tabs,
       pending.length ? pending.map(externalLinkCard) : EmptyState("Анкет и тестов, которые ждут действий, нет."),
       resolved.length ? Disclosure(`Обработанные ссылки (${resolved.length})`, resolved.map(externalLinkCard)) : null,
     ];

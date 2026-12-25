@@ -109,7 +109,7 @@ export async function vacancies(route: Route, watch: WatchView): Promise<Child> 
   ]);
   connections = providers?.providers ?? [];
   // Смена вида и страницы — новая запись в истории («назад» возвращает), фильтры — на месте текущей
-  const go = (next: Partial<VacancyFilter>, replace = true) => app.navigate(vacancyFilterPath({ ...f, skip: 0, id: undefined, ...next }), { replace });
+  const go = (next: Partial<VacancyFilter>, replace = true) => app.navigate(vacancyFilterPath({ ...f, skip: 0, id: undefined, ...next }), { replace, top: next.skip !== undefined });
 
   // Пока все поиски — только на hh.ru, лишней вкладки и фильтра нет
   const otherSites = f.view === "manual" || !!f.source || searches.some((s) => s.sources?.some((source) => source !== "hh"));
