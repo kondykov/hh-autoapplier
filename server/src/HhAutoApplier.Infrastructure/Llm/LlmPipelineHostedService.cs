@@ -7,6 +7,7 @@ using HhAutoApplier.Application.Dtos;
 using HhAutoApplier.Application.Errors;
 using HhAutoApplier.Application.Llm;
 using HhAutoApplier.Application.Notifications;
+using HhAutoApplier.Domain.Applications;
 using HhAutoApplier.Domain.Notifications;
 using HhAutoApplier.Domain.Vacancies;
 using Microsoft.EntityFrameworkCore;
@@ -79,6 +80,10 @@ public class LlmPipelineHostedService(
                 results.Add((await services.GetRequiredService<AnswerQuestionnairesCommandHandler>().Handle(new AnswerQuestionnairesCommand { Limit = Batch }, stop)).Value);
             if (await db.JobApplications.AnyAsync(a => (a.Status == VacancyStatus.Queued || a.Status == VacancyStatus.Review) && a.CoverLetter == null, stop))
                 results.Add((await services.GetRequiredService<WriteCoverLettersCommandHandler>().Handle(new WriteCoverLettersCommand { Limit = Batch }, stop)).Value);
+            // После писем: ответы на прочие просьбы работодателя вписываются в готовое письмо
+            if (await db.JobApplications.AnyAsync(a => (a.Status == VacancyStatus.Queued || a.Status == VacancyStatus.Review)
+                                                       && a.LetterRequestsState == LetterRequestsState.Found && a.CoverLetter != null, stop))
+                results.Add((await services.GetRequiredService<AnswerLetterRequestsCommandHandler>().Handle(new AnswerLetterRequestsCommand { Limit = Batch }, stop)).Value);
             if (await db.EmployerMessages.AnyAsync(m => m.Kind == null, stop))
                 results.Add((await services.GetRequiredService<AnalyzeDialogsCommandHandler>().Handle(new AnalyzeDialogsCommand { Limit = Batch }, stop)).Value);
 
@@ -111,6 +116,7 @@ public class LlmPipelineHostedService(
         LlmEvaluationResultDto r => r.StoppedBy,
         QuestionnaireAnswersResultDto r => r.StoppedBy,
         CoverLettersResultDto r => r.StoppedBy,
+        LetterAnswersResultDto r => r.StoppedBy,
         DialogsAnalysisResultDto r => r.StoppedBy,
         LlmUnavailableError e => e.Message,
         _ => null,

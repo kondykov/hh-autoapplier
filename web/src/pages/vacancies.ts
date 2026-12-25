@@ -364,11 +364,13 @@ function vacancyActions(v: Vacancy, pill: { set: (status: string) => void }): HT
   }
   return null;
 }
-// Просьбы работодателя к письму (#72). Цитата — только для чтения: в письмо идёт лишь проверенное значение
+// Просьбы работодателя к письму (#72). Цитата — только для чтения: в письмо идёт проверенное значение или ответ LLM по фактам профиля (#249)
 const LETTER_REQUESTS: Record<string, string> = { Arithmetic: "Пример", Salary: "Зарплата", TestTask: "Тестовое", CodeWord: "Кодовое слово", Other: "Прочее" };
 
 export function letterRequestLine(r: LetterRequest): HTMLElement {
-  const state = r.closed ? (r.answer ? `закрыта: ${r.answer}` : "решено человеком") : (r.problem ?? `ответ: ${r.answer} — допишется к письму`);
+  // Ответ LLM на прочую просьбу — целый абзац: он уже в письме, здесь не повторяется
+  const written = r.type === "Other" ? "ответ LLM в письме, проверьте его" : `в письме: ${r.answer}`;
+  const state = r.closed ? (r.answer ? written : "решено человеком") : (r.problem ?? `ответ: ${r.answer} — допишется к письму`);
   return el("div", { className: "reason" }, el("b", { textContent: LETTER_REQUESTS[r.type] ?? r.type }), r.text ? ` — ${r.text}` : "", el("br"), state);
 }
 

@@ -100,7 +100,7 @@ function reviewCard(v: Vacancy, next: NextReview): HTMLElement {
   });
   const fields = () => [letter, ...answerFields.flatMap((f) => f?.inputs ?? [])];
 
-  // Кодовое слово вставляется только по подтверждению, значения из профиля — по кнопке после его заполнения. Ссылки и контакты не выполняются
+  // Новые кодовые слова сервер вписывает сам, кнопка — для просьб, извлечённых до #249. Значения из профиля — по кнопке после его заполнения
   const resolveRequests = (confirmCodeWords: number[]) => act(() => post<Vacancy>(vacancyPath(v, "letter-requests/resolve"), { confirmCodeWords }),
     (updated) => { node.replaceWith(reviewCard({ ...updated, employerRejections: v.employerRejections }, next)); return `«${v.title}»: письмо обновлено`; });
   const requestRows = (v.letterRequests ?? []).map((r, i) => {
@@ -109,6 +109,12 @@ function reviewCard(v: Vacancy, next: NextReview): HTMLElement {
   });
   const needsProfile = (v.letterRequests ?? []).some((r) => !r.closed && (r.type === "Salary" || r.type === "TestTask"));
   const refresh = needsProfile && !readOnly() && v.letterRequestsState === "Found" ? Button("Подставить из профиля", { onClick: () => resolveRequests([]) }) : null;
+
+  // Просьбы без ответа, а в профиль дописали ссылку или факты: LLM пишет письмо и ответы заново. Правка человека не затирается
+  const rewrite = v.letterRequestsState === "Found" && v.coverLetter && v.coverLetterModel !== "manual" && !readOnly()
+    ? Button("Написать письмо заново", { icon: "llm", onClick: () => act(
+      () => post<{ written: number; stoppedBy: string | null }>(`/api/llm/letters/${encodeURIComponent(v.id)}/rewrite`),
+      (r) => r.written ? `«${v.title}»: письмо написано, ответы на просьбы появятся в течение пары минут` : `«${v.title}»: письмо не написано${r.stoppedBy ? `: ${r.stoppedBy}` : ""}`) }) : null;
 
   // Карточка после решения остаётся на месте с итогом: если убрать её, следующая подъедет под курсор и лишний клик решит за неё
   async function decide(body: object, done: string) {
@@ -155,7 +161,7 @@ function reviewCard(v: Vacancy, next: NextReview): HTMLElement {
   el("div", { className: "letter-main" },
     Callout(v.statusReason ?? v.llmReason ?? "LLM сомневается"),
     v.letterRequestsState === "Failed" ? letterRequestsBlock(v) : null,
-    requestRows.length ? Disclosure(`Просьбы к письму (${requestRows.length})`, [requestRows, refresh ? Actions([refresh]) : null], { open: true }) : null,
+    requestRows.length ? Disclosure(`Просьбы к письму (${requestRows.length})`, [requestRows, refresh || rewrite ? Actions([refresh, rewrite]) : null], { open: true }) : null,
     Paper([Icon("pencil"), el("label", { for: letter.id, textContent: readOnly() ? "Письмо" : "Письмо: текст можно править прямо здесь" })],
       v.coverLetterModel ? (v.coverLetterModel === "manual" ? "ваше" : v.coverLetterModel) : null, letter),
     questions.length ? Disclosure(`Анкета (${questions.length})`,

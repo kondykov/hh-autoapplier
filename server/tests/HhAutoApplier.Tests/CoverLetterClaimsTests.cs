@@ -166,11 +166,14 @@ public class CoverLetterClaimsTests
 
     [Theory]
     [InlineData("Использую docker и postgres каждый день.")]
-    [InlineData("Работал с Django.")]
     [InlineData("Пишу на ASP.NET Core.")]
     [InlineData("Пишу на C#, знаю dotnet.")]
     public void Technologies_InFacts_SynonymsCaseAndBounds(string letter) =>
         Assert.Empty(Technologies(letter));
+
+    // «Go» внутри другого слова не ищется, само слово — не из фактов
+    [Fact]
+    public void Technologies_WordOutsideDictionary_IsNamedWhole() => Assert.Equal(["Django"], Technologies("Работал с Django."));
 
     [Theory]
     [InlineData("Готов освоить Kafka.")]

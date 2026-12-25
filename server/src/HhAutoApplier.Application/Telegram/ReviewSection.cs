@@ -242,7 +242,7 @@ public class ReviewSection(
         var text = new StringBuilder($"\n\n{B($"Просьбы к письму ({v.LetterRequests.Count})")}");
         foreach (var r in v.LetterRequests)
         {
-            var state = r.Closed ? r.Answer is { } a ? $"закрыта: {a}" : "решено человеком" : r.Problem ?? $"ответ: {r.Answer} — допишется к письму";
+            var state = r.Closed ? r.Answer is { } a ? r.Type == LetterRequestType.Other ? "ответ LLM в письме, проверьте его" : $"в письме: {a}" : "решено человеком" : r.Problem ?? $"ответ: {r.Answer} — допишется к письму";
             text.Append($"\n— {B(RequestType(r.Type))}{(string.IsNullOrWhiteSpace(r.Text) ? "" : E($" — {Cut(r.Text, 300)}"))}\n  {E(state)}");
         }
 
