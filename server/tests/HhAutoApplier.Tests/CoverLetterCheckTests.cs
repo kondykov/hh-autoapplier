@@ -54,6 +54,7 @@ public class CoverLetterCheckTests
     [InlineData("готов применить опыт внедрения Kafka")]
     [InlineData("готов развивать сервисы, которые проектировал на Kafka")]
     [InlineData("быстро освоил Terraform")]
+    [InlineData("готов развивать продукт, управляя командой")]
     [InlineData("готов освоить React, с Vue работаю ежедневно")]
     public void Parse_IntentWithExperience_StaysAClaim(string quote) => Assert.Equal([quote], Parsed($"Здравствуйте! {quote}.", quote));
 
