@@ -15,6 +15,9 @@ public static class FactFigures
     private static readonly Regex Bound = new($@"(?<![\p{{L}}])(до|более|свыше|больше|почти)\s+({Number})",
         RegexOptions.CultureInvariant | RegexOptions.IgnoreCase, TimeSpan.FromMilliseconds(200));
 
+    // «60% → 85%» в фактах — то же, что «с 60% до 85%»
+    private static readonly Regex Arrow = new($@"\d\s*(?:%|\p{{L}}+\.?)?\s*(?:→|->)\s*({Number})", RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(200));
+
     // «3+», «8 000+» — в фактах разрешает «более 3», «более 8 000»
     private static readonly Regex AtLeast = new($@"({Number})\s*\+", RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(200));
 
@@ -83,7 +86,7 @@ public static class FactFigures
     public static IReadOnlyList<string> Unsupported(string text, string facts, string? candidateFacts = null)
     {
         var known = Figures(facts).ToHashSet();
-        var bounded = Bounds(facts).ToHashSet();
+        var bounded = Bounds(facts).Concat(Arrow.Matches(facts).Select(m => ("до", Normalize(m.Groups[1].Value)))).ToHashSet();
         var unknown = Figures(text).Where(f => !known.Contains(f));
         var atLeast = AtLeast.Matches(facts).Select(m => Normalize(m.Groups[1].Value)).ToHashSet();
         var narrowed = Bounds(text).Where(b => !bounded.Contains(b) && !(b.Word is "более" or "свыше" or "больше" && atLeast.Contains(b.Figure)))

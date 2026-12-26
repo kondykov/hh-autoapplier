@@ -202,4 +202,26 @@ public class LetterStyleTests
         Assert.Empty(CoverLetterWriting.Thin(letter, "Коротко"));
         Assert.Empty(CoverLetterWriting.Thin(letter.Replace("деплой.", "деплой. Веду сервер."), new string('ф', 2000)));
     }
+
+    // Проба 2026-12-27: причину модель придумала
+    [Fact]
+    public void Invented_cause_is_cut_or_reported()
+    {
+        const string facts = "Настроил exchange-топологию, обработка с минут до 2–3 секунд. Убрал тяжёлые JOIN, добавил индексы";
+
+        Assert.Equal("Обработка занимала минуты. Я настроил топологию.",
+            CoverLetterWriting.WithoutCauses("Обработка занимала минуты из-за отсутствия нормальной маршрутизации. Я настроил топологию.", facts));
+        Assert.Equal("Запросы тормозили из-за тяжёлых JOIN.", CoverLetterWriting.WithoutCauses("Запросы тормозили из-за тяжёлых JOIN.", facts));
+
+        const string middle = "Занимался базой, где из-за отсутствия индексов росла нагрузка.";
+        Assert.Equal(middle, CoverLetterWriting.WithoutCauses(middle, facts));
+        Assert.Contains(CoverLetterWriting.StyleProblems(middle, facts), p => p.StartsWith("причины «из-за"));
+    }
+
+    [Fact]
+    public void Arrow_in_facts_allows_range_in_words()
+    {
+        Assert.Empty(FactFigures.Unsupported("Точность выросла с 60% до 85%.", "Точность: 60% → 85%"));
+        Assert.NotEmpty(FactFigures.Unsupported("Точность до 60%.", "Точность: 60% → 85%"));
+    }
 }

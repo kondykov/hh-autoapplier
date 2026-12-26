@@ -112,7 +112,7 @@ public class WriteCoverLettersCommandHandler(
                     break;
                 }
 
-                letter = LetterStyle.WithFrame(LetterStyle.Polish(letter), resume?.LetterTemplate);
+                letter = LetterStyle.WithFrame(CoverLetterWriting.WithoutCauses(LetterStyle.Polish(letter), facts), resume?.LetterTemplate);
 
                 // Письмо сверяется только с фактами о кандидате: ни текст вакансии, ни неверное письмо в повторном запросе фактами не считаются
                 var figures = CoverLetterWriting.UnsupportedFigures(letter, facts, application.Vacancy);
@@ -129,7 +129,7 @@ public class WriteCoverLettersCommandHandler(
                     continue;
                 }
 
-                var style = CoverLetterWriting.StyleProblems(letter);
+                var style = CoverLetterWriting.StyleProblems(letter, facts);
                 if (styled == 0)
                     style = [.. style, .. CoverLetterWriting.Thin(letter, facts)];
                 if (style.Count > 0 && styled < MaxStyleAttempts)
@@ -150,7 +150,7 @@ public class WriteCoverLettersCommandHandler(
                 if (check.Claims is { Count: > 0 } wrong && CoverLetterCheck.Cut(letter, wrong) is { } cut)
                 {
                     letter = cut;
-                    style = CoverLetterWriting.StyleProblems(letter);
+                    style = CoverLetterWriting.StyleProblems(letter, facts);
                 }
                 else if (check.Claims is not { Count: 0 } && check.Unchecked is null)
                 {
@@ -189,7 +189,7 @@ public class WriteCoverLettersCommandHandler(
                 {
                     application.SetCoverLetter(letter, kept.Model, clock.GetUtcNow());
                     application.CloseLetterRequests(profile, resume?.LetterTemplate, clock.GetUtcNow());
-                    if (CoverLetterWriting.StyleProblems(letter) is { Count: > 0 } style)
+                    if (CoverLetterWriting.StyleProblems(letter, facts) is { Count: > 0 } style)
                         NoteStyle(application, style, unverified ? "; утверждения не сверены с резюме" : "");
                     else if (unverified)
                         Note(application, "утверждения не сверены с резюме");

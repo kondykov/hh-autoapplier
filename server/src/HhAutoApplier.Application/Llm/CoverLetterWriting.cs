@@ -47,7 +47,7 @@ public static class CoverLetterWriting
         Ты пишешь сопроводительное письмо к отклику на hh.ru от имени соискателя.
         Нужно короткое письмо по-русски под конкретную вакансию: 3–5 предложений, до 500 знаков без приветствия и подписи. Ниже «резюме» — это резюме вместе с профилем.
         Порядок:
-        - найди в вакансии одну главную задачу, похожую на то, что кандидат уже делал. Первое предложение — что именно он делал. Не начинай с должности и стажа («Я разработчик с 3 годами опыта»): они есть в резюме;
+        - найди в вакансии одну главную задачу, похожую на то, что кандидат уже делал. Есть дело на языке или стеке вакансии — бери его, даже если другое эффектнее. Первое предложение — что именно он делал. Не начинай с должности и стажа («Я разработчик с 3 годами опыта»): они есть в резюме;
         - потом одно-два предложения с подробностью об этом же деле, по которой видно, что человек делал это сам;
         - последнее — ещё одно совпадение с вакансией. На нём и закончи: чего кандидат не умеет, не пиши.
         Меньше трёх предложений — слишком общо. Если у выбранного дела в фактах есть цифра с результатом, возьми одну, самую сильную, вместе с делом и проектом, к которым она относится.
@@ -57,6 +57,7 @@ public static class CoverLetterWriting
         - один проект или место работы не пиши во множественном числе («перенёс монолит», не «переносил монолиты»);
         - требование вакансии, которого в резюме нет, кандидату не приписывай: промолчи о нём. Ничего из списка «Нет в фактах» в письме не упоминай, даже словами «знаком» и «не работал»;
         - технологию называй, только если она есть в фактах. Не пиши, что делал что-то в проекте, если в фактах это дело с ним не связано;
+        - причину («из-за…») называй, только если она есть в фактах. Два разных дела не соединяй в одно;
         - не называй места работы кандидата; у должности без описанных задач не придумывай обязанности;
         - навык, у которого в профиле только название без дел, не бери: не пиши «писал на нём», выбери дело с описанием;
         - ключевые слова без описания — это направления, а не опыт: не указывай по ним стаж и достижения.
@@ -127,8 +128,31 @@ public static class CoverLetterWriting
     private const int RichFacts = 1500;
 
     // Чем письмо похоже на шаблон или на пересказ резюме
-    public static IReadOnlyList<string> StyleProblems(string letter) =>
-        [.. LetterStyle.ResumeProblems(letter), .. LetterStyle.Problems(letter, MaxLength)];
+    public static IReadOnlyList<string> StyleProblems(string letter, string facts) =>
+        [.. LetterStyle.ResumeProblems(letter), .. LetterStyle.Problems(letter, MaxLength), .. Causes(letter, facts).Select(c => $"причины «{c.Value.Trim(' ', ',')}» нет в фактах, убери её")];
+
+    // Причины «из-за…» модель придумывает для связности, а сверка той же моделью их пропускает (проба 2026-12-27).
+    // Хвост фразы убирает код, причину в середине — повтор
+    public static string WithoutCauses(string letter, string facts)
+    {
+        foreach (var cause in Causes(letter, facts).Where(c => !AfterConjunction.IsMatch(letter[..c.Index])).Reverse())
+            letter = letter.Remove(cause.Index, cause.Length);
+        return letter;
+    }
+
+    private static IReadOnlyList<Match> Causes(string letter, string facts)
+    {
+        var known = Plain(facts);
+        return Cause.Matches(letter).Where(m => Word.Matches(Plain(m.Groups[1].Value)).Any(w => !known.Contains(w.Value[..Math.Min(w.Length, 6)], StringComparison.Ordinal))).ToList();
+    }
+
+    private static string Plain(string text) => text.ToLowerInvariant().Replace('ё', 'е');
+
+    private static readonly Regex Cause = new(@",?[ \t]+из-за[ \t]+([^,.!?\n]+)", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase, TimeSpan.FromMilliseconds(200));
+
+    private static readonly Regex AfterConjunction = new(@"(?:^|[.!?,\n]|(?<!\p{L})(?:где|что|а|и|но|котор\p{L}+|когда|поэтому))\s*$", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase, TimeSpan.FromMilliseconds(200));
+
+    private static readonly Regex Word = new(@"\p{L}{4,}", RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(200));
 
     // Цифры письма, которых нет в фактах о кандидате в том же виде (как у анкет: цифры вакансии фактом не считаются). Модель перефразирует
     // цифры вопреки промпту («на 30–40%» превращается в «до 30 %») и выполняет просьбы вакансии — такое письмо работодателю уходить не должно
