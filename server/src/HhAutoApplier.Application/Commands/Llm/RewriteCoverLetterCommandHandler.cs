@@ -12,11 +12,11 @@ public class RewriteCoverLetterCommandHandler(IAppDbContext db, ICurrentUser cur
 {
     public async Task<RewriteCoverLetterResult> Handle(RewriteCoverLetterCommand command, CancellationToken ct = default)
     {
-        // Только своё и только письмо, отклонённое проверкой: остальные письма переписывает «Сбросить письма» администратора
+        // Только своё: письмо, отклонённое проверкой, или с просьбами без ответа (в профиль дописали ссылку или зарплату): остальные письма переписывает «Сбросить письма» администратора
         var application = await db.AllApplications()
             .SingleOrDefaultAsync(a => a.VacancyId == command.VacancyId && a.UserId == current.Id && a.Status == VacancyStatus.Review, ct);
-        if (application is null || !application.LetterRejected)
-            return new NotFoundError($"Письмо, отклонённое проверкой, для вакансии {command.VacancyId} не найдено");
+        if (application is null || !(application.LetterRejected || application.LetterRequestsState == LetterRequestsState.Found))
+            return new NotFoundError($"Письмо, отклонённое проверкой или с просьбами без ответа, для вакансии {command.VacancyId} не найдено");
 
         // Уже переписанное LLM — заново; поправленное человеком не трогаем
         if (application.CoverLetter is not null)

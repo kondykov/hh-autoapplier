@@ -73,6 +73,17 @@ public static class CoverLetterClaims
 
     private static readonly Regex Version = new(@"\G\s*\(?\d+(?:[.,]\d+)*\+?\)?", Options, Timeout);
 
+    private static readonly Regex LatinWord = new(@"(?<![\p{L}\d@./_+-])[A-Za-z][A-Za-z0-9]{2,}(?![\p{L}\d@_])(?!\.[A-Za-z])", Options, Timeout);
+
+    private static readonly Regex Employer = new(@"(?<!\p{L})(?:у\s+вас|ваш\p{L}*|ваканси\p{L}*|в\s+описании)(?!\p{L})", Options, Timeout);
+
+    // Слова профессии, а не названия технологий: в фактах могут стоять по-русски
+    private static readonly HashSet<string> CommonWords = new(
+        ["api", "backend", "frontend", "fullstack", "back", "front", "end", "full", "stack", "legacy", "devops", "dev", "ops", "web", "sql", "rest", "json", "xml",
+         "http", "https", "unit", "code", "review", "email", "mail", "telegram", "pet", "project", "open", "source", "production", "prod", "middle", "senior", "junior",
+         "developer", "engineer", "crud", "mvp", "crm", "erp", "b2b", "b2c", "bug", "highload", "latency", "pipeline", "merge", "request", "the", "and", "asp", "net", "core", "framework"],
+        StringComparer.OrdinalIgnoreCase);
+
     // Обещания и ответы на просьбы вакансии, которых нет в фактах о кандидате. Фраза из шаблона законна: шаблон входит в факты
     public static IReadOnlyList<string> Promises(string letter, string facts) =>
         Promises_.Where(p => p.Letter.IsMatch(letter) && !p.Facts.IsMatch(facts)).Select(p => p.Label).ToList();
@@ -87,9 +98,49 @@ public static class CoverLetterClaims
 
         var text = WithoutNames(letter, vacancy);
         var inTitle = StackExtractor.Extract(vacancy.Title).ToHashSet();
-        return StackExtractor.Find(text)
+        var found = StackExtractor.Find(text).ToList();
+        // Чего нет в словаре — restic, Ansible, Figma: слово латиницей, которого нет ни в фактах, ни среди общих слов профессии
+        var names = LatinWord.Matches(text)
+            .Where(m => !found.Any(t => m.Index < t.Index + t.Length && t.Index < m.Index + m.Length)
+                        && !CommonWords.Contains(m.Value) && !facts.Contains(m.Value, StringComparison.OrdinalIgnoreCase)
+                        && !Intended(text, m.Index) && !AboutEmployer(text, m.Index) && !NamesRole(text, m.Index))
+            .Select(m => (m.Index, Name: m.Value));
+        return found
             .Where(t => !known.Contains(t.Name) && !Intended(text, t.Index) && !(inTitle.Contains(t.Name) && NamesRole(text, t.Index)))
+            .Select(t => (t.Index, t.Name)).Concat(names)
             .OrderBy(t => t.Index).Select(t => t.Name).Distinct().ToList();
+    }
+
+    // Технологии вакансии, которых в фактах нет: список уходит в промпт, иначе недорогая модель приписывает их кандидату.
+    // Названия вне словаря — только с большой буквы: строчная латиница в описании — обычно команды и куски конфигурации
+    public static IReadOnlyList<string> Missing(Vacancy vacancy, string facts)
+    {
+        var known = StackExtractor.Extract(facts).ToHashSet();
+        foreach (var (from, to) in Implied.Where(i => known.Contains(i.From)).ToList())
+            known.Add(to);
+
+        var text = WithoutNames(vacancy.Description, vacancy);
+        var found = StackExtractor.Find(text).ToList();
+        var names = LatinWord.Matches(text)
+            .Where(m => char.IsUpper(m.Value[0]) && !found.Any(t => m.Index < t.Index + t.Length && t.Index < m.Index + m.Length)
+                        && !CommonWords.Contains(m.Value) && !facts.Contains(m.Value, StringComparison.OrdinalIgnoreCase))
+            .Select(m => (m.Index, Name: m.Value));
+        return found.Where(t => !known.Contains(t.Name)).Select(t => (t.Index, t.Name)).Concat(names)
+            .OrderBy(t => t.Index).Select(t => t.Name).Distinct(StringComparer.OrdinalIgnoreCase).Take(MaxMissing).ToList();
+    }
+
+    private const int MaxMissing = 15;
+
+    // Предложения письма с технологиями не из фактов вырезаются: это дешевле второго запроса. null — письмо пишется заново
+    public static string? Cut(string letter, IReadOnlyList<string> technologies) =>
+        LetterStyle.Without(letter, technologies, (sentence, name) => Bounded(Regex.Escape(name)).IsMatch(sentence));
+
+    // «У вас, судя по описанию, Magento» — о работодателе; «у вас, как и я делал в Magento» — уже об опыте
+    private static bool AboutEmployer(string text, int index)
+    {
+        var (sentence, _) = Around(text, index, SentenceBreak);
+        var before = text[sentence..index];
+        return Employer.Matches(before).LastOrDefault() is { } word && !Experience.IsMatch(before[(word.Index + word.Length)..]);
     }
 
     // Письмо без цифр, которые не заявляют ничего о кандидате: название компании и должности, «1С» и «2ГИС» из них,

@@ -33,10 +33,11 @@ public static class LetterRequestExtraction
         Значения type:
         - "arithmetic" — написать результат арифметического примера; value — выражение дословно из текста, только левая часть, без знака равенства и звёздочек после него;
         - "salary" — указать желаемую зарплату;
-        - "test_task" — написать о готовности выполнить тестовое задание;
-        - "code_word" — вставить в письмо кодовое слово; value — само слово дословно из текста;
-        - "other" — всё прочее: вопрос о кандидате, ссылка, контакт, переход на сайт, сообщение в мессенджер и любые действия вне письма.
-        У salary, test_task и other value — пустая строка. quote — короткая цитата просьбы из текста, до 200 знаков.
+        - "test_task" — написать, готов ли кандидат выполнить тестовое задание. Если задание дано прямо в вакансии и ответ на него просят прислать, это "other";
+        - "code_word" — вставить в письмо кодовое слово или начать письмо с него («письмо начинается со слова …»); value — само слово дословно из текста, без кавычек;
+        - "other" — всё прочее: вопрос о кандидате, рассказ об опыте, разбор задания, ссылка, контакт, переход на сайт, сообщение в мессенджер и любые действия вне письма.
+        У salary, test_task и other value — пустая строка. quote — цитата просьбы из текста дословно, до 300 знаков, вместе с условием или заменой («если всё под NDA, опишите…»).
+        Если просят прислать список, каждый его пункт — отдельная просьба, а вводная фраза («В отклике пришлите:») просьбой не считается.
         Требования к кандидату, задачи и условия работы просьбами не считаются: нужна явная просьба написать что-то в письме или отклике.
         {{EmployerData.Instruction}}
         """;
@@ -78,11 +79,10 @@ public static class LetterRequestExtraction
 
             // Модель иногда отвечает одними типами: {"requests": ["test_task"]} (GigaChat-2-Max, 2026-11-15) — это известный тип без
             // цитаты и значения. Незнакомая строка по-прежнему делает ответ неразобранным
-            return requests.EnumerateArray()
+            return LetterRequest.Normalized(requests.EnumerateArray()
                 .Select(r => r.ValueKind == JsonValueKind.String
                     ? LetterRequest.Extracted(Type(r.GetString()), null, null, vacancy.Description)
-                    : LetterRequest.Extracted(Type(Text(r, "type")), Text(r, "quote"), Text(r, "value"), vacancy.Description))
-                .ToList();
+                    : LetterRequest.Extracted(Type(Text(r, "type")), Text(r, "quote"), Text(r, "value"), vacancy.Description)), vacancy.Description);
         });
 
     private static string? Text(JsonElement item, string name)

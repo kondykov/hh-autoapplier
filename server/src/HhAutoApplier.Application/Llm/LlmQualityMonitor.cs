@@ -21,7 +21,9 @@ public class LlmQualityMonitor(IAppDbContext db, Notifier notifier, TimeProvider
     {
         var now = clock.GetUtcNow();
         var since = now - Window;
-        var calls = await db.LlmCalls.AsNoTracking().Where(c => c.CreatedAt > since && c.Model != "")
+        var calls = await db.LlmCalls.AsNoTracking().Where(c => c.CreatedAt > since && c.Model != ""
+                                                                     // Стиль — не ошибка в фактах: такой текст просто пишется ещё раз
+                                                                     && (c.Error == null || !c.Error.StartsWith(LetterStyle.Error)))
             .Select(c => new { c.Purpose, c.Error }).ToListAsync(ct);
         var problems = calls.Where(c => c.Error is not null).ToList();
         if (problems.Count < MinProblems || problems.Count * MinShareDivisor < calls.Count)
@@ -45,6 +47,7 @@ public class LlmQualityMonitor(IAppDbContext db, Notifier notifier, TimeProvider
         VacancyAssessment.Purpose => "оценка вакансий",
         CoverLetterWriting.Purpose => "письма",
         CoverLetterCheck.Purpose => "проверка писем",
+        LetterAnswering.Purpose => "ответы на просьбы к письму",
         QuestionnaireAnswering.Purpose => "анкеты",
         LetterRequestExtraction.Purpose => "просьбы к письму",
         DialogAnalysis.Purpose => "разбор сообщений",

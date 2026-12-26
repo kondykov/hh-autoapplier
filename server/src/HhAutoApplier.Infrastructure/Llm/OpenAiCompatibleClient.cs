@@ -68,7 +68,9 @@ public class OpenAiCompatibleClient : ILlmClient
             _profile.Temperature(request.Temperature),
             request.MaxTokens,
             // Без json_object JSON задаётся промптом: разбор и так берёт объект из текста ответа
-            request.Json && _opt.UsesJsonObject() ? new ResponseFormat("json_object") : null);
+            request.Json && _opt.UsesJsonObject() ? new ResponseFormat("json_object") : null,
+            // Другие модели на незнакомый параметр отвечают ошибкой
+            _opt.Model.Contains("gpt-oss", StringComparison.OrdinalIgnoreCase) ? request.Reasoning : null);
 
         for (var attempt = 0; ; attempt++)
         {
@@ -196,7 +198,8 @@ public class OpenAiCompatibleClient : ILlmClient
         [property: JsonPropertyName("messages")] List<ChatMessage> Messages,
         [property: JsonPropertyName("temperature")] double Temperature,
         [property: JsonPropertyName("max_tokens")] int MaxTokens,
-        [property: JsonPropertyName("response_format"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ResponseFormat? ResponseFormat);
+        [property: JsonPropertyName("response_format"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ResponseFormat? ResponseFormat,
+        [property: JsonPropertyName("reasoning_effort"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ReasoningEffort);
 
     private record ChatMessage([property: JsonPropertyName("role")] string Role, [property: JsonPropertyName("content")] string? Content);
 

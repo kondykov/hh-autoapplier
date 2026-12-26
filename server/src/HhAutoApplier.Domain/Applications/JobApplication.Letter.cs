@@ -51,17 +51,38 @@ public partial class JobApplication
         AnswerLetterRequests(requests, template, at);
     }
 
+    // Привести к нынешнему виду просьбы, извлечённые раньше: номера просьб для ответов LLM берутся после этого
+    public void NormalizeLetterRequests()
+    {
+        if (LetterRequestsState == LetterRequestsState.Found)
+            LetterRequests = LetterRequest.Normalized(LetterRequests, Vacancy.Description);
+    }
+
+    // Значение есть, а в письме его ещё нет: кодовое слово, распознанное в просьбе, извлечённой раньше
+    public bool HasReadyAnswers => LetterRequests.Any(r => r.CanClose && !r.Closed);
+
+    // Ответы LLM на прочие просьбы: номер в списке (с единицы) → текст. Отклик остаётся на проверке: письмо с ответами одобряет человек
+    public void AnswerLetterRequests(IReadOnlyDictionary<int, string> answers, string? note, string? template, DateTimeOffset at)
+    {
+        if (Status is not (VacancyStatus.Queued or VacancyStatus.Review) || LetterRequestsState != LetterRequestsState.Found || CoverLetter is null)
+            throw new DomainException("Ответы на просьбы вписываются только в готовое письмо отклика с незакрытыми просьбами");
+
+        AnswerLetterRequests(LetterRequests.Select((r, i) => answers.TryGetValue(i + 1, out var answer) ? r.WithAnswer(answer) : r).ToList(), template, at);
+        if (note is not null)
+            StatusReason = $"{StatusReason}; {note}";
+    }
+
     // Новые значения заменяют прежний блок в письме. Закрыта только просьба, значение которой действительно попало в письмо
     private void AnswerLetterRequests(List<LetterRequest> requests, string? template, DateTimeOffset at)
     {
-        var previous = LetterAnswers.Block(LetterRequests.Where(r => r.Closed));
+        var previous = LetterRequests.Where(r => r.Closed).ToList();
         if (CoverLetter is null)
         {
             LetterRequests = requests;
             return;
         }
 
-        var letter = LetterAnswers.Compose(LetterAnswers.Strip(CoverLetter, previous), LetterAnswers.Block(requests), template);
+        var letter = LetterAnswers.Compose(LetterAnswers.Strip(CoverLetter, previous), requests, template);
         if (letter.Length > MaxCoverLetterLength)
         {
             LetterRequests = requests.Select(r => r.WithClosed(false)).ToList();
@@ -72,21 +93,28 @@ public partial class JobApplication
         CoverLetter = letter;
         LetterRequests = requests.Select(r => r.WithClosed(r.CanClose)).ToList();
         if (LetterRequests.All(r => r.Closed))
+        {
             LetterRequestsState = LetterRequestsState.Closed;
+            ReviewLetterRequests(LetterRequestsAnswered, at);
+        }
         else
-            ReviewLetterRequests(LetterRequestsReviewReason(true), at);
+        {
+            ReviewLetterRequests(LetterRequestsReviewReason(), at);
+        }
     }
 
-    // Отклик уже на проверке остаётся со своей причиной: сомнение LLM видно человеку и после письма
+    // Отклик уже на проверке остаётся со своей причиной: сомнение LLM видно человеку и после письма. Обновляется только часть о просьбах
     private void ReviewLetterRequests(string? reason, DateTimeOffset at)
     {
         if (Status == VacancyStatus.Queued)
             MoveTo(VacancyStatus.Review, reason, at);
+        else if (StatusReason?.IndexOf(LetterRequestsPrefix, StringComparison.Ordinal) is { } index and >= 0)
+            StatusReason = StatusReason[..index] + reason;
     }
 
-    // Почему отклик с просьбами идёт на проверку; null — может идти в очередь. Незакрываемые и сбой — всегда, как ошибки анкеты;
-    // закрываемые сервером — как текстовые ответы анкет (#58): кроме поиска «без проверки» (reviewClosable = false)
-    private string? LetterRequestsReviewReason(bool reviewClosable)
+    // Почему отклик с просьбами идёт на проверку; null — может идти в очередь. Отклик с просьбами проверяет человек,
+    // даже если у поиска стоит «без проверки» (решение владельца 2026-12-23)
+    private string? LetterRequestsReviewReason()
     {
         if (LetterRequestsState == LetterRequestsState.Failed)
             return LetterRequestsFailed;
@@ -98,10 +126,7 @@ public partial class JobApplication
         if (problems.Count > 0)
             return $"{LetterRequestsPrefix}: {string.Join("; ", problems)}";
 
-        // Письмо человека после «Оценить заново»: сервер его не пишет, значит, и блок сам не появится
-        if (reviewClosable || CoverLetter is not null)
-            return $"{LetterRequestsPrefix}: проверить ответы";
-        return null;
+        return LetterRequestsAnswered;
     }
 
     // Письмо готовится до отклика: для отклика в очереди или на проверке
@@ -116,6 +141,18 @@ public partial class JobApplication
         text = text.Trim();
         CoverLetter = text.Length > MaxCoverLetterLength ? text[..MaxCoverLetterLength] : text;
         (CoverLetterModel, CoverLetterAt) = (model, at);
+        DropLetterNote();
+    }
+
+    // Замечание относилось к прежнему письму: новое проверено заново. Остальная причина остаётся, решает по-прежнему человек
+    private void DropLetterNote()
+    {
+        if (Status != VacancyStatus.Review || StatusReason?.IndexOf(LetterReviewPrefix, StringComparison.Ordinal) is not { } start || start < 0)
+            return;
+
+        var requests = StatusReason.IndexOf(LetterRequestsPrefix, start, StringComparison.Ordinal);
+        var rest = (StatusReason[..start] + (requests >= 0 ? StatusReason[requests..] : "")).TrimEnd(' ', ';');
+        StatusReason = rest.Length > 0 ? rest : LetterRequestsReviewReason() ?? LetterRewritten;
     }
 
     // Сбросить письмо, чтобы LLM написала его заново (поменялись резюме, шаблон или промпт)
@@ -127,7 +164,7 @@ public partial class JobApplication
         (CoverLetter, CoverLetterModel, CoverLetterAt) = (null, null, null);
         // Блок ушёл вместе с письмом: просьбы снова ждут закрытия. Закрытый без просьб — это одобренный человеком сбой извлечения
         if (LetterRequestsState is LetterRequestsState.Found or LetterRequestsState.Closed)
-            (LetterRequests, LetterRequestsState) = (LetterRequests.Select(r => r.WithClosed(false)).ToList(),
+            (LetterRequests, LetterRequestsState) = (LetterRequests.Select(r => r.Reopened()).ToList(),
                 LetterRequests.Count == 0 ? LetterRequestsState.Failed : LetterRequestsState.Found);
     }
 
@@ -140,6 +177,18 @@ public partial class JobApplication
         MoveTo(VacancyStatus.Review, $"{LetterReviewPrefix} — {reason}", at);
     }
 
+    // Замечание к письму отклика, который уже на проверке по своей причине. Встаёт перед частью о просьбах: та обновляется отдельно
+    public void NoteLetter(string note)
+    {
+        if (Status != VacancyStatus.Review)
+            throw new DomainException($"Замечание к письму пишется только на проверке, сейчас {Status}");
+
+        var text = $"{LetterReviewPrefix} — {note}";
+        var index = StatusReason?.IndexOf(LetterRequestsPrefix, StringComparison.Ordinal) ?? -1;
+        StatusReason = index >= 0 ? $"{StatusReason![..index]}{text}; {StatusReason[index..]}"
+            : string.IsNullOrEmpty(StatusReason) ? text : $"{StatusReason}; {text}";
+    }
+
     // На проверке из-за письма LLM, а не сомнительной оценки
     public bool LetterRejected => StatusReason?.StartsWith(LetterReviewPrefix, StringComparison.Ordinal) == true;
 
@@ -148,7 +197,11 @@ public partial class JobApplication
 
     public const string LetterReviewPrefix = "письмо: проверить";
 
+    private const string LetterRewritten = "письмо написано заново, посмотрите его";
+
     private const string LetterRequestsPrefix = "просьбы к письму";
+
+    private const string LetterRequestsAnswered = $"{LetterRequestsPrefix}: проверить ответы";
 
     private const string LetterRequestsFailed = $"{LetterRequestsPrefix}: не удалось разобрать, проверить вручную";
 
