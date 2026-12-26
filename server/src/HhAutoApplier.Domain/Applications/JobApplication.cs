@@ -227,7 +227,7 @@ public partial class JobApplication
         }
 
         var doubtful = verdict == Vacancies.LlmVerdict.Doubtful;
-        var requests = LetterRequestsReviewReason(reviewDoubtful);
+        var requests = LetterRequestsReviewReason();
         var why = string.Join("; ", new[] { doubtful ? $"LLM сомневается: {reason}" : null, requests }.Where(r => r is not null));
         MoveTo((doubtful && reviewDoubtful) || requests is not null ? VacancyStatus.Review : VacancyStatus.Queued, why == "" ? null : why, at);
     }
@@ -347,7 +347,7 @@ public partial class JobApplication
             throw new DomainException($"Из статуса {Status} в очередь вернуть нельзя");
 
         if (AwaitsClosingLetter)
-            MoveTo(VacancyStatus.Review, LetterRequestsReviewReason(true), at);
+            MoveTo(VacancyStatus.Review, LetterRequestsReviewReason(), at);
         else
             MoveTo(VacancyStatus.Queued, null, at);
     }

@@ -68,6 +68,19 @@ public class LlmProviderTests
         Assert.Equal(0, json.GetProperty("temperature").GetDouble());
     }
 
+    // Параметр понимают только gpt-oss, остальным он не уходит
+    [Theory]
+    [InlineData("openai/gpt-oss-120b", true)]
+    [InlineData("qwen/qwen3.8-27b", false)]
+    public async Task ReasoningEffort_OnlyForGptOss(string model, bool sent)
+    {
+        var http = new Script(HttpStatusCode.OK);
+
+        await Create(http, new LlmOptions { ApiKey = "groq-key", Model = model }).CompleteAsync(Ask with { Reasoning = "low" }, default);
+
+        Assert.Equal(sent, JsonDocument.Parse(Assert.Single(http.Requests).Body).RootElement.TryGetProperty("reasoning_effort", out _));
+    }
+
     [Theory]
     [InlineData(LlmOptions.NoJsonMode, false)]
     [InlineData("NONE", false)]

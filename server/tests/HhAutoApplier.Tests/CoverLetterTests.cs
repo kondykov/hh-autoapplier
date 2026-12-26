@@ -47,7 +47,7 @@ public class CoverLetterTests
         var text2 = VacancyAssessment.Serialize(CoverLetterWriting.BuildRequest(Card(), bare));
         Assert.Contains("опыт не известен", text2);
         Assert.Contains("Шаблона письма нет — пиши без имени, подписи и контактов", text2);
-        Assert.Contains("имя кандидата, подпись и контакты — только из шаблона", text2);
+        Assert.Contains("приветствие, подпись и контакты возьми из него дословно", text2);
     }
 
     // #92: прямые ссылки — к теневому бану hh.ru; адрес остаётся текстом, контакт не теряется
