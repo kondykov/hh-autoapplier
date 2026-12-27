@@ -86,22 +86,10 @@ public class HabrSource : IVacancySource
         return status == HttpStatusCode.Gone || HabrPageParser.IsArchived(state.RootElement) ? VacancyPageState.Archived : VacancyPageState.Available;
     }
 
-    // Сеть и таймаут — остановка только этого сайта: сбор с остальных продолжается
     private async Task<(HttpStatusCode Status, string Body)> GetAsync(string url, CancellationToken ct)
     {
-        try
-        {
-            using var response = await _http.GetAsync(url, ct);
-            return (response.StatusCode, await response.Content.ReadAsStringAsync(ct));
-        }
-        catch (HttpRequestException)
-        {
-            throw Blocked("сайт не отвечает");
-        }
-        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
-        {
-            throw Blocked("сайт не ответил вовремя");
-        }
+        using var response = await SiteRequest.GetAsync(_http, url, Name, _collector, ct);
+        return (response.StatusCode, await response.Content.ReadAsStringAsync(ct));
     }
 
     // work_format=REMOTE — единственный формат в параметрах hh.ru

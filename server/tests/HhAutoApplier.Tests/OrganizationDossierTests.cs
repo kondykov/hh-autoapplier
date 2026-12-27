@@ -66,7 +66,7 @@ public class OrganizationDossierTests
         var (http, llm) = (new Web(pages), new Model(answer, retry ?? answer));
         var hh = Options.Create(new HhOptions());
         var options = new OrganizationSearchOptions { DailyRequestLimit = limit, WebSearchUrl = web }.Resolve(new LlmOptions());
-        return (new OwnOrganizationSearch(llm, new HhWebSource(new HttpClient(http), hh, TimeProvider.System),
+        return (new OwnOrganizationSearch(llm, new HhWebSource(new HttpClient(http), hh, Options.Create(new CollectorOptions { DelayMinMs = 0, DelayMaxMs = 0 }), TimeProvider.System),
             new CompanySiteReader(new HttpClient(http), hh, NullLogger<CompanySiteReader>.Instance),
             new WebSearchClient(new HttpClient(http), options, NullLogger<WebSearchClient>.Instance), options, new LlmBudget(TimeProvider.System),
             Options.Create(new CollectorOptions { DelayMinMs = 0, DelayMaxMs = 0 }), NullLogger<OwnOrganizationSearch>.Instance), http, llm);

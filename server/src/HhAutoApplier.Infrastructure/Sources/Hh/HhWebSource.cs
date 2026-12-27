@@ -26,10 +26,13 @@ public class HhWebSource : IVacancySource
 
     private readonly TimeProvider _clock;
 
-    public HhWebSource(HttpClient http, IOptions<HhOptions> options, TimeProvider clock)
+    private readonly CollectorOptions _collector;
+
+    public HhWebSource(HttpClient http, IOptions<HhOptions> options, IOptions<CollectorOptions> collector, TimeProvider clock)
     {
         _http = http;
         _clock = clock;
+        _collector = collector.Value;
         _http.BaseAddress = new Uri("https://hh.ru/");
         _http.DefaultRequestHeaders.UserAgent.ParseAdd(options.Value.UserAgent);
         _http.DefaultRequestHeaders.AcceptLanguage.ParseAdd("ru-RU,ru;q=0.9");
@@ -62,9 +65,22 @@ public class HhWebSource : IVacancySource
 
         if (part is not null) url += "&" + part.Params;
 
-        using var state = await LoadStateAsync(url, ct) ?? throw Blocked("на странице поиска нет данных");
+        using var state = await LoadSearchAsync(url, ct) ?? throw Blocked("на странице поиска нет данных");
         var vacancies = HhPageParser.ParseSearch(state.RootElement, search.Name, _clock.GetUtcNow()) ?? throw Blocked("на странице поиска нет выдачи");
         return new SearchPage(vacancies, HhPageParser.TotalResults(state.RootElement), HhPageParser.ExternalCards(state.RootElement));
+    }
+
+    // Ошибка сервера hh.ru останавливает только его: остальные сайты собираются дальше (#260)
+    private async Task<JsonDocument?> LoadSearchAsync(string url, CancellationToken ct)
+    {
+        try
+        {
+            return await LoadStateAsync(url, ct);
+        }
+        catch (HttpRequestException e) when (e.StatusCode is { } status)
+        {
+            throw Blocked($"ответ {(int)status} на поиск");
+        }
     }
 
     public async Task<VacancyPageState> LoadDetailsAsync(Vacancy vacancy, CancellationToken ct)
@@ -134,7 +150,7 @@ public class HhWebSource : IVacancySource
     // такой ответ ничего не говорит о вакансии, по нему нельзя закрывать отклики как «вакансия недоступна»
     private async Task<JsonDocument?> LoadStateAsync(string url, CancellationToken ct, bool vacancyPage = false)
     {
-        using var response = await _http.GetAsync(url, ct);
+        using var response = await SiteRequest.GetAsync(_http, url, Name, _collector, ct);
         // Раньше кода ответа: он уже не от hh.ru. С https на http HttpClient сам не переходит — адрес берётся из Location
         if (vacancyPage && Destination(response) is { } destination && HhPageParser.IsEmployerPage(destination))
             throw new EmployerPageException();
@@ -159,7 +175,7 @@ public class HhWebSource : IVacancySource
     // Контрольный запрос после 403 на странице вакансии: главная с данными страницы, без капчи
     private async Task<bool> HomeOpensAsync(CancellationToken ct)
     {
-        using var response = await _http.GetAsync("", ct);
+        using var response = await SiteRequest.GetAsync(_http, "", Name, _collector, ct);
         if (response.StatusCode != HttpStatusCode.OK || IsCaptcha(response))
             return false;
 

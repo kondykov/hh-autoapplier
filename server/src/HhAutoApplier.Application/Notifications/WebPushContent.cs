@@ -18,7 +18,7 @@ public sealed record WebPushContent(string Title, string Body, string Path)
         NotificationKind.Questionnaire => new("Анкета без ответа", "Отклик пропущен: LLM не ответила на анкету.", "/vacancies?status=Skipped"),
         NotificationKind.LlmUnavailable => new("Работа LLM", "Сбой, исчерпан лимит или связь восстановлена.", "/llm"),
         NotificationKind.LlmQuality => new("LLM часто ошибается", "Много ответов не прошло проверку.", "/llm"),
-        NotificationKind.SourceBlocked => new("Сбор вакансий остановлен", "Источник заблокировал сбор.", "/system"),
+        NotificationKind.SourceBlocked => new("Сбор вакансий остановлен", "Сайт вакансий не отвечает или заблокировал сбор.", "/system"),
         _ => null,
     };
 }

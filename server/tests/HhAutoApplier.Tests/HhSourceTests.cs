@@ -182,7 +182,9 @@ public class HhSourceTests
     }
 
     private static HhWebSource Source(HttpStatusCode status, string body = "", string? finalPath = null) =>
-        new(new HttpClient(new StubHandler(status, body, finalPath)), Options.Create(new HhOptions()), TimeProvider.System);
+        new(new HttpClient(new StubHandler(status, body, finalPath)), Options.Create(new HhOptions()), NoPauses, TimeProvider.System);
+
+    private static readonly IOptions<CollectorOptions> NoPauses = Options.Create(new CollectorOptions { DelayMinMs = 0, DelayMaxMs = 0 });
 
     private static readonly SearchProfile Search = SearchProfile.Create("dotnet", "C#", null, null, null, true);
 
@@ -210,7 +212,7 @@ public class HhSourceTests
     public async Task Source_SplitsByExperience_AndReadsTotal()
     {
         var handler = new CapturingHandler(Page("""{"vacancySearchResult":{"totalResults":2345,"vacancies":[{"vacancyId":1,"name":"C#"}]}}"""));
-        var source = new HhWebSource(new HttpClient(handler), Options.Create(new HhOptions()), TimeProvider.System);
+        var source = new HhWebSource(new HttpClient(handler), Options.Create(new HhOptions()), NoPauses, TimeProvider.System);
 
         var parts = source.Parts(Search);
         var page = await source.SearchAsync(Search, 2, parts[1], default);
@@ -260,10 +262,13 @@ public class HhSourceTests
     public async Task Source_ServerError_IsTemporary_NotUnavailable(HttpStatusCode status) =>
         Assert.Equal(VacancyPageState.TemporaryError, await Source(status).LoadDetailsAsync(Card("1", "x"), default));
 
-    // Выдача — по-прежнему ошибка прохода: без неё сбору нечего делать
+    // Источников несколько: ошибка выдачи hh.ru останавливает его, а не весь проход (#260)
     [Fact]
-    public async Task Source_ServerErrorOnSearch_StillThrows() =>
-        await Assert.ThrowsAsync<HttpRequestException>(() => Source(HttpStatusCode.BadGateway).SearchAsync(Search, 0, null, default));
+    public async Task Source_ServerErrorOnSearch_StopsOnlyThisSite()
+    {
+        var error = await Assert.ThrowsAsync<SourceBlockedException>(() => Source(HttpStatusCode.BadGateway).SearchAsync(Search, 0, null, default));
+        Assert.Equal(("hh.ru", "ответ 502 на поиск"), (error.SourceName, error.Reason));
+    }
 
     [Theory]
     [InlineData(HttpStatusCode.Forbidden, null)]
@@ -318,7 +323,7 @@ public class HhSourceTests
     [InlineData("https://rabota.example.ru/apply", VacancyPageState.External)]
     public async Task Source_VacancyRedirectsToEmployer_IsExternal(string location, VacancyPageState expected)
     {
-        Assert.Equal(expected, await new HhWebSource(new HttpClient(new RedirectHandler(location)), Options.Create(new HhOptions()), TimeProvider.System)
+        Assert.Equal(expected, await new HhWebSource(new HttpClient(new RedirectHandler(location)), Options.Create(new HhOptions()), NoPauses, TimeProvider.System)
             .LoadDetailsAsync(Card("140503155", "x"), default));
         // Переход уже выполнен HttpClient: чужой сайт мог ответить и ошибкой
         Assert.Equal(expected, await Source(HttpStatusCode.Forbidden, "", location).LoadDetailsAsync(Card("1", "x"), default));
@@ -364,7 +369,7 @@ public class HhSourceTests
     public async Task Source_ForbiddenVacancy_HomeOpens_IsUnavailable()
     {
         var handler = new RouteHandler(HttpStatusCode.Forbidden, HttpStatusCode.OK);
-        var source = new HhWebSource(new HttpClient(handler), Options.Create(new HhOptions()), TimeProvider.System);
+        var source = new HhWebSource(new HttpClient(handler), Options.Create(new HhOptions()), NoPauses, TimeProvider.System);
 
         Assert.Equal(VacancyPageState.Unavailable, await source.LoadDetailsAsync(Card("139119374", "x"), default));
         Assert.Equal(1, handler.HomeRequests);
@@ -377,7 +382,7 @@ public class HhSourceTests
     public async Task Source_ForbiddenVacancy_HomeBlocked_StopsCollection(HttpStatusCode home, string? homePath)
     {
         var handler = new RouteHandler(HttpStatusCode.Forbidden, home, homePath);
-        var source = new HhWebSource(new HttpClient(handler), Options.Create(new HhOptions()), TimeProvider.System);
+        var source = new HhWebSource(new HttpClient(handler), Options.Create(new HhOptions()), NoPauses, TimeProvider.System);
 
         await Assert.ThrowsAsync<SourceBlockedException>(() => source.LoadDetailsAsync(Card("1", "x"), default));
     }
@@ -387,7 +392,7 @@ public class HhSourceTests
     public async Task Source_ForbiddenSearch_NoHomeCheck()
     {
         var handler = new RouteHandler(HttpStatusCode.Forbidden, HttpStatusCode.OK);
-        var source = new HhWebSource(new HttpClient(handler), Options.Create(new HhOptions()), TimeProvider.System);
+        var source = new HhWebSource(new HttpClient(handler), Options.Create(new HhOptions()), NoPauses, TimeProvider.System);
 
         await Assert.ThrowsAsync<SourceBlockedException>(() => source.SearchAsync(Search, 0, null, default));
         Assert.Equal(0, handler.HomeRequests);
