@@ -129,7 +129,7 @@ public class HabrSourceTests
     public async Task NetworkFailure_BlocksOnlyThisSite()
     {
         var (source, _) = Create(_ => throw new HttpRequestException("нет сети"));
-        await Assert.ThrowsAsync<SourceBlockedException>(() => source.SearchAsync(Search("C#"), 0, null, CancellationToken.None));
+        await Assert.ThrowsAsync<SourceUnreachableException>(() => source.SearchAsync(Search("C#"), 0, null, CancellationToken.None));
     }
 
     [Fact]

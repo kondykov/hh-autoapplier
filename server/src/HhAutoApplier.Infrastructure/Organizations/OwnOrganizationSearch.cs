@@ -108,7 +108,7 @@ public sealed class OwnOrganizationSearch(
         {
             return await hh.LoadEmployerAsync(vacancyId, PauseAsync, ct);
         }
-        catch (HttpRequestException e)
+        catch (Exception e) when (e is HttpRequestException or SourceUnreachableException)
         {
             // Сбой сети или 5xx: досье можно собрать и по вакансиям
             logger.LogWarning("Досье о компании: карточка работодателя на hh.ru не открылась — {Reason}", e.Message);
